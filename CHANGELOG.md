@@ -2,6 +2,19 @@
 
 Newest first. Model details: [MODEL_CARD.md](MODEL_CARD.md). Older release notes: [docs/notes/](docs/notes/).
 
+## EdgeLab: paper log (engine vs no-vig price), closing price, results, backtest helper (2026-11-30)
+
+* New `paper_log_v63.py`, run by the slate workflow every 30 min (`python paper_log_v63.py update || echo ...`). For games
+  starting within 3 h it records every pre-game skater's `scorer_patterns_v62` chance, the no-vig fair % (`odds_scorers_v59`
+  median implied x 0.86), best book + price, books count, spread (`odds_board_v61.spread_cents`) and flags (fewer than 3
+  books, books disagree, stale price). The last pre-puck-drop scan is the closing price; started games are frozen. Results
+  (scored / no goal / void = did not play) come from the NHL score feed + boxscore. Injured players (ESPN) are never logged.
+* Prices: The Odds API with the `ODDS_API_KEY` repo secret (~2 credits per game per run, window only), else or on any feed
+  error the free ESPN DraftKings props (one book, flagged). Store: `snapshots/paper/<day>.json` (compact arrays, < 100 KB).
+* `backtest(start, end, top_n)`: top N per night by edge x confidence -> hits, win rate, flat $1 P&L at the closing best price
+  (early "closes" counted as fallbacks). EdgeLab shows tonight's log read-only below the engine list.
+* Paper only: no bet placement, stakes, Kelly or numerology; never feeds the Model / NP / engine / accuracy logs.
+
 ## Numbers: omit injured players from gematria results (2026-11-23)
 
 * Anyone listed as injured on the existing public ESPN injuries feed (the same

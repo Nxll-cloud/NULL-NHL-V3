@@ -272,7 +272,8 @@ def test_section_html_probability_framing_escapes_and_mobile(window):
 
 
 def test_display_only_and_wired_into_edgelab_only():
-    hits = [f.name for f in ROOT.rglob('*.py') if not f.name.startswith('test_') and f.name != 'scorer_patterns_v62.py'
+    # V6.3 paper_log_v63 (t251u) reads the engine's chance into its own paper log only (snapshots/paper/); see test_v63_paper_log
+    hits = [f.name for f in ROOT.rglob('*.py') if not f.name.startswith('test_') and f.name not in ('scorer_patterns_v62.py', 'paper_log_v63.py')
             and f.parent.name != 'tabs' and re.search(r'^\s*(import|from) scorer_patterns_v62', f.read_text(errors='ignore'), re.M)]
     assert hits == []
     el = (ROOT / 'tabs' / 'edgelab.py').read_text()
