@@ -28,16 +28,22 @@ def day_digits(day):
     return digits, sum(digits)
 
 
+def universal_day_label(day):
+    """Numbers-tab display of tonight's Universal Day (month + day + yearSum chain)."""
+    import daily_patterns_v60 as _dp
+    return _dp.universal_day_label(day)
+
+
 def tonight_strip(day, day_num, analyses, boards=None):
     """'Tonight's numbers': the day number big with its derivation, the three ciphers, and slate counts."""
-    digits, total = day_digits(day)
-    chain = '+'.join(str(x) for x in digits) + f' = {total}' + (f' → {day_num}' if total != day_num else '')
+    import daily_patterns_v60 as _dp
+    label, deriv = _dp.universal_day_label(day), _dp.universal_day_derivation(day)
     games = len(analyses or [])
     arenas_hit = sum(1 for b in boards or [] if b.get('arena_hit'))
     day_players = sum(1 for b in boards or [] for p in b.get('all_players') or [] if p.get('day'))
     day_hits = sum(len(r['matches']) for r in analyses or [])
-    cards = [f'''<div class="ntn hero"><span class="lbl">Universal day</span><strong class="big">{esc(day_num)}</strong>
-<p>{esc(chain)}</p><em>A player whose name reduces to <b>{esc(day_num)}</b> scores a <b>DAY</b> match</em></div>''']
+    cards = [f'''<div class="ntn hero"><span class="lbl">Universal day</span><strong class="big">{esc(label)}</strong>
+<p>{esc(deriv)}</p><em>A player whose name reduces to <b>{esc(day_num)}</b> scores a <b>DAY</b> match</em></div>''']
     for name, rule, how in CIPHERS:
         cards.append(f'<div class="ntn"><span class="lbl">{esc(name)}</span><strong>{esc(rule)}</strong><p>{esc(how)}</p></div>')
     facts = (f'<div class="ntf"><span><b>{games}</b> games</span><span><b>{day_hits}</b> team/arena names equal {esc(day_num)}</span>'

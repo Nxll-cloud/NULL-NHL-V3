@@ -1,8 +1,9 @@
 """Null's Playbook V5.8 · numbers tab (V5.8 layout: numbers_v58_ui; values/logic unchanged). Executed by tabs.run_tab() inside the app's namespace (split from app.py, unchanged logic)."""
 import html as _num_html
 _day_num=num_universal_day(np_day)
+_ud_label=numv58.universal_day_label(np_day)
 st.markdown(v5.tab_head('NULL’S PLAYBOOK · NUMBERS','Numerology & Gematria','Daily numbers · team names · game arenas · player name roots',
-    chips=[(f'Universal day {_day_num}','gem'),('D = day','day'),('T = team','team'),('A = arena','arena'),('Entertainment only','warn')],tone='gem'),unsafe_allow_html=True)
+    chips=[(f'Universal day {_ud_label}','gem'),('D = day','day'),('T = team','team'),('A = arena','arena'),('Entertainment only','warn')],tone='gem'),unsafe_allow_html=True)
 # V5.8: one hero (tab head), then "Tonight's numbers" (day number + ciphers, each with its plain meaning), then grouped controls.
 st.caption('Symbolic patterns for entertainment only. These values do not predict scoring or betting outcomes.')
 v5.html_block(st,numv58.reference_patterns_html(),extra_class='v58-num')  # Display-only reference; never a matching/scoring input.
@@ -101,7 +102,7 @@ if _analyses:  # V5.8: Player | Match type (date / arena) | Number
     v5.html_block(st,(gmx.table_html(*gmx.match_table(_gm_targets,_day_num),_day_num,loaded=_gm_targets is not None,pmap=_num_pmap,lifepath=_num_lp_sel)
                       if _num_lp_sel else gmx.table_html(*gmx.match_table(_gm_targets,_day_num),_day_num,loaded=_gm_targets is not None,pmap=_num_pmap)),extra_class='v58-num')
 with st.expander('ⓘ How numbers are calculated'):
-    st.write('Universal day: sum every digit of YYYY-MM-DD and reduce to one digit. English ordinal: A=1 through Z=26. Full reduction: reduce each letter to a single digit, sum, and reduce again. Reverse ordinal: A=26 through Z=1. Punctuation and spaces are ignored. Arena names come from the game schedule.')
+    st.write('Universal day: month + calendar day + the digit sum of the year, then reduce by digit sum and keep every step (for 2026-12-01: 12 + 1 + 10 = 23/5). A DAY match uses the final single digit. English ordinal: A=1 through Z=26. Full reduction: reduce each letter to a single digit, sum, and reduce again. Reverse ordinal: A=26 through Z=1. Punctuation and spaces are ignored. Arena names come from the game schedule.')
 if not _analyses:
     st.info('No scheduled NHL games found for the selected date.')
 else:

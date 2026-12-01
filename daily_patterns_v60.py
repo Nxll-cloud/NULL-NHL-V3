@@ -153,6 +153,25 @@ def _fmt(c):
     return '/'.join(str(x) for x in c)
 
 
+def universal_day_parts(d):
+    """Date, yearSum, and the Universal Day chain (same formula as compute())."""
+    if isinstance(d, str):
+        d = _date.fromisoformat(d)
+    y = _dsum(d.year)
+    return d, y, chain(d.month + d.day + y)
+
+
+def universal_day_label(d):
+    """Chain text, e.g. '23/5' for 2026-12-01, '43/7' for 2026-11-22, '9' when already one digit."""
+    return _fmt(universal_day_parts(d)[2])
+
+
+def universal_day_derivation(d):
+    """Human-readable formula, e.g. '12 + 1 + 10 = 23/5'."""
+    d, y, c = universal_day_parts(d)
+    return f'{d.month} + {d.day} + {y} = {_fmt(c)}'
+
+
 def compute(d):
     """Formula entry for a datetime.date (or ISO string). Same shape as registry entries plus source='auto'."""
     if isinstance(d, str):
