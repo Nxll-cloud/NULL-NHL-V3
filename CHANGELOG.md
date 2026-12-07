@@ -2,6 +2,15 @@
 
 Newest first. Model details: [MODEL_CARD.md](MODEL_CARD.md). Older release notes: [docs/notes/](docs/notes/).
 
+## Odds board: show PropLine prices when tonight's snapshot is missing (2026-12-07)
+
+* The Odds tab built the multi-book board's slate only from `np_snapshot['games']`. On a day with no saved snapshot
+  (today, before the workflow has run) every PropLine quote was dropped as "event not on this slate" and the board
+  showed "No games on this slate", even with a working `PROPLINE_API_KEY`.
+* The board now uses the same `schedule_cached` fallback as the Home tab, and will also build the slate from the
+  odds rows themselves, so a live feed still renders. Added an end-to-end regression test with a mocked PropLine
+  response.
+
 ## Odds provider switched to PropLine (2026-12-07)
 
 * New `propline_api_v68.py`: the one PropLine client. Key = Streamlit secret `PROPLINE_API_KEY` (any capitalisation, a

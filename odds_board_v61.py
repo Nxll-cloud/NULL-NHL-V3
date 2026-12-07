@@ -458,16 +458,53 @@ def game_key_for(games, choice):
     return ''
 
 
+def games_from_quotes(quotes):
+    """Schedule-shaped game dicts taken from odds rows (home/away + commence_time).
+
+    Used when the saved slate snapshot is missing, so a working PropLine feed is not wiped
+    with "event not on this slate" / "No games on this slate".
+    """
+    out, seen = [], set()
+    if not isinstance(quotes, pd.DataFrame) or quotes.empty:
+        return out
+    for q in quotes.to_dict('records'):
+        away = hpg._team(q.get('away_team') or q.get('Away') or q.get('away'))
+        home = hpg._team(q.get('home_team') or q.get('Home') or q.get('home'))
+        if not away or not home or (away, home) in seen:
+            continue
+        seen.add((away, home))
+        start = elp.text(q.get('commence_time') or q.get('Start (UTC)') or q.get('start') or '')
+        key = elp.ident(q.get('event_id') or q.get('game_id') or q.get('Game ID')) or f'{away}@{home}'
+        out.append({'Game ID': key, 'Away': away, 'Home': home, 'Start (UTC)': start, 'Status': 'FUT'})
+    return out
+
+
+def merge_slate_games(games, quotes=None):
+    """Snapshot/schedule games plus any matchups found only in the odds rows, in that order."""
+    out = [g for g in (games or []) if isinstance(g, dict)]
+    have = {(s['away'], s['home']) for s in hpg._slate_games(out)}
+    for g in games_from_quotes(quotes):
+        if (g['Away'], g['Home']) not in have:
+            out.append(g)
+            have.add((g['Away'], g['Home']))
+    return out
+
+
 def normalize(quotes, games, day, now=None, market_filter=MARKET_FILTERS[0]):
     """Shared-schema quotes -> canonical rows for the board, scoped to the slate date (every game).
     Started and finished games stay in; the optional Pre-game only filter drops them later.
+    A missing snapshot is not fatal: matchups are taken from the odds rows themselves.
     -> (list of dicts, report)."""
     now = now or datetime.now(timezone.utc)
     report = {'received': len(quotes) if isinstance(quotes, pd.DataFrame) else 0, 'excluded': Counter()}
     out = []
     if not isinstance(quotes, pd.DataFrame) or quotes.empty:
         return out, report
+    # Only fill the slate from odds rows when no schedule/snapshot games were given. A provided
+    # slate still filters out off-slate events (test_started_games_and_off_slate_events_are_excluded).
     slate = hpg._slate_games(games)
+    if not slate:
+        slate = hpg._slate_games(games_from_quotes(quotes))
     want_lines = LINE_FILTERS.get(market_filter, ())
     want_props = market_filter in ('Anytime goal (Yes)', 'All player props', 'Everything')
     for q in quotes.to_dict('records'):

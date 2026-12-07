@@ -109,7 +109,13 @@ else:
 import odds_board_v61 as _obd
 with safe_section('Multi-book odds board'):
     st.markdown(ui.section('Multi-book odds board','Same line across every sportsbook · green is the best price','📊','odds'),unsafe_allow_html=True)
+    # Same fallback as Home: a missing tonight snapshot (common before the workflow runs) must not blank the board.
     _obd_games=(np_snapshot or {}).get('games') or []
+    if not _obd_games:
+        try:
+            _obd_games=list(schedule_cached(np_day) or [])
+        except Exception:
+            _obd_games=[]
     _obd_c1,_obd_c2=st.columns([3,2])
     with _obd_c1:
         _obd_market=st.selectbox('Market',list(_obd.MARKET_FILTERS),index=0,key='v61_obd_market')
@@ -141,6 +147,8 @@ with safe_section('Multi-book odds board'):
         _obd_quotes=pd.concat(_obd_parts,ignore_index=True) if _obd_parts else pd.DataFrame()
     # V6.2: when the keyed feeds give no row for this market group, fall back to ESPN's free DraftKings prices (1 book,
     # labelled) and say why the multi-book feed is empty. Nothing changes when the keyed feeds have rows.
+    if not _obd_games:
+        _obd_games=_obd.games_from_quotes(_obd_quotes)
     _obd_primary_canon,_obd_primary_rep=_obd.normalize(_obd_quotes,_obd_games,np_day,market_filter=_obd_market)
     _obd_primary_reason=None if _obd_primary_canon else _obd.empty_reason(_obd_market,_np_source,bool(_np_key),_np_live_error,_np_shared_error,
         _np_shared_quotes,_obd_primary_rep,_obd_games,lines_error=_obd_lerr,n_rows_unfiltered=0,pregame_only=_obd_pre)
@@ -150,6 +158,10 @@ with safe_section('Multi-book odds board'):
         _obd_quotes,_obd_used,_obd_fb_notes=_obd.with_espn_fallback(_obd_quotes,_obd_games,np_day,_obd_market,_np_source,
             espn_props=lambda:(np_espn_scorer_quotes(np_day,_obd_idx) or ([],[]))[0],espn_lines=lambda:np_espn_lines(np_day))
         _obd_notes=list(_obd_notes)+list(_obd_fb_notes)
+        if not _obd_games:
+            _obd_games=_obd.games_from_quotes(_obd_quotes)
+    elif not _obd_games:
+        _obd_games=_obd.games_from_quotes(_obd_quotes)
     _obd_canon,_obd_rep=_obd.normalize(_obd_quotes,_obd_games,np_day,market_filter=_obd_market)
     _obd_all=_obd.build_rows(_obd_canon)
     # V6.3: every book the feeds returned is a column; this picker (default = all) only narrows the view.
