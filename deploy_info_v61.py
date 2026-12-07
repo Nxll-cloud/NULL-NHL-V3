@@ -183,6 +183,25 @@ def odds_key_entries(secrets=None, environ=None):
     return entries
 
 
+def missing_key_help(secrets=None, environ=None):
+    """Accurate 'no odds key' help: which secret names are recognised (primary / fallback) and which names exist in
+    this app's secrets (names only, never values; section names and their key names are listed too)."""
+    environ = os.environ if environ is None else environ
+    top = _items(secrets) if secrets is not None else []
+    present = []
+    for k, v in top:
+        if isinstance(v, Mapping):
+            present.append(f'[{k}] (' + ', '.join(str(sk) for sk, _ in _items(v)) + ')')
+        else:
+            present.append(str(k))
+    env_hits = [n for n in ENV_NAMES + BACKUP_NAMES if isinstance(environ.get(n), str) and environ.get(n).strip()]
+    return ('No Odds API key found. Recognised primary names (any capitalisation): ODDS_API_KEY, THE_ODDS_API_KEY. '
+            'Recognised fallback names: ' + ', '.join(BACKUP_NAMES[:3]) + ', PAID_ODDS_API_KEY, FREE_ODDS_API_KEY, ... '
+            '(a fallback-named key alone is used as the only key). '
+            'Secret names present in this app: ' + (', '.join(present) if present else 'none') + '. '
+            'Environment variables: ' + (', '.join(env_hits) if env_hits else 'none') + '.')
+
+
 def extra_caption(extra):
     """Sidebar stamp addition, same style as the primary 'Odds key: found (...)': locations only."""
     x = extra or {}

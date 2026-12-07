@@ -257,7 +257,7 @@ def fetch_game_lines(api_key, *, regions='us', markets=GAME_MARKETS, timeout=12,
         if api_key is not None and not isinstance(api_key, str):
             raise OddsFeedError('ODDS_API_KEY must be a string in top-level Streamlit secrets.', code='configuration')
         if not api_key or not api_key.strip():
-            raise OddsFeedError('No API key configured. Add ODDS_API_KEY to Streamlit secrets or upload CSV.', code='missing_key')
+            raise OddsFeedError('No API key configured. Add ODDS_API_KEY (or PAID_ODDS_API_KEY) to Streamlit secrets or upload CSV.', code='missing_key')
     if any(m not in LINE_LABELS for m in str(markets).split(',')):
         raise OddsFeedError('Invalid markets configuration')
     s = session or requests.Session()

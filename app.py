@@ -471,6 +471,11 @@ def np_extra_keys():
     except Exception:
         return {'backup':None,'sgo':None,'other':[]}
 _np_extra_keys=np_extra_keys()
+try:   # names only, never values: shown when no odds key was recognised
+    from deploy_info_v61 import missing_key_help as _np_mkh
+    _np_key_help='' if (_np_key_pool.has_keys() or _np_key) else _np_mkh(st.secrets)
+except Exception:
+    _np_key_help=''
 def np_odds_regions():
     # V6.4: default is all us+us2 books plus Pinnacle via The Odds API `bookmakers` parameter (25 keys = 3 credits
     # per event per market). Optional secrets, neither is a credential:

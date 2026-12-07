@@ -90,6 +90,8 @@ def _credits_int(value):
 
 # How long to wait before probing a key that was exhausted or rejected, in case credits reset.
 EXHAUST_RETRY_SEC = 300
+# A 429 while credits remain (or are unknown) is usually a per-second rate burst, not an empty account: retry soon.
+BURST_RETRY_SEC = 20
 
 
 def _role_label(role):
@@ -166,6 +168,25 @@ class KeyPool:
             return False
         return True
 
+    def paused_error(self):
+        """OddsFeedError for 'keys exist but every one is paused after an earlier failure'. Names and states only,
+        never values. Not a 'no key configured' error: the key was found."""
+        now = self.clock()
+        with self.lock:
+            parts, wait, code = [], None, 'quota'
+            for e in self._entries:
+                left = max(0, int((e.get('blocked_until') or 0) - now))
+                wait = left if wait is None else min(wait, left)
+                if e['state'] == 'rejected':
+                    code = 'auth'
+                    parts.append(f"{e['name']}: rejected by The Odds API (HTTP {e.get('http_status') or '401/403'})")
+                else:
+                    rem = e.get('credits_remaining')
+                    parts.append(f"{e['name']}: out of credits or rate-limited" + (f' (remaining {rem})' if rem is not None else ''))
+        msg = ('The Odds API key was found but is paused after an earlier failure: ' + '; '.join(parts)
+               + f'. Retrying in about {wait or 0} s.')
+        return OddsFeedError(msg, code=code, status=_error_status(code))
+
     def pick(self, skip=None):
         skip = set(skip or ())
         now = self.clock()
@@ -196,7 +217,8 @@ class KeyPool:
                 elif (error_code == 'quota' or http == 429 or (rem is not None and rem <= 0)
                       or (rem is not None and min_credits and rem < min_credits)):
                     e['state'] = 'exhausted'
-                    e['blocked_until'] = self.clock() + EXHAUST_RETRY_SEC
+                    burst = (http == 429 or error_code == 'quota') and (rem is None or rem > max(min_credits, 0))
+                    e['blocked_until'] = self.clock() + (BURST_RETRY_SEC if burst else EXHAUST_RETRY_SEC)
                 else:
                     e['state'] = 'ok'
                     e['blocked_until'] = 0
@@ -267,8 +289,7 @@ def request_json(session, url, params, timeout, *, api_key=None, key_pool=None, 
             if entry is None:
                 if last is not None:
                     raise last
-                raise OddsFeedError('No API key configured. Add ODDS_API_KEY to Streamlit secrets or upload CSV.',
-                                    code='missing_key')
+                raise key_pool.paused_error()
             try:
                 req = {'params': {**(params or {}), 'apiKey': entry['value']}, 'timeout': timeout}
                 if headers is not None:
@@ -323,7 +344,7 @@ def request_json(session, url, params, timeout, *, api_key=None, key_pool=None, 
             raise err
     # Single key, no pool
     if not api_key or not str(api_key).strip():
-        raise OddsFeedError('No API key configured. Add ODDS_API_KEY to Streamlit secrets or upload CSV.',
+        raise OddsFeedError('No API key configured. Add ODDS_API_KEY (or PAID_ODDS_API_KEY) to Streamlit secrets or upload CSV.',
                             code='missing_key')
     try:
         req = {'params': {**(params or {}), 'apiKey': api_key}, 'timeout': timeout}
@@ -371,7 +392,7 @@ def fetch_odds(api_key, *, regions="us", markets=DEFAULT_MARKETS, bookmakers=Non
         if api_key is not None and not isinstance(api_key,str):
             raise OddsFeedError("ODDS_API_KEY must be a string in top-level Streamlit secrets.", code="configuration")
         if not api_key or not str(api_key).strip():
-            raise OddsFeedError("No API key configured. Add ODDS_API_KEY to Streamlit secrets or upload CSV.", code="missing_key")
+            raise OddsFeedError("No API key configured. Add ODDS_API_KEY (or PAID_ODDS_API_KEY) to Streamlit secrets or upload CSV.", code="missing_key")
     if not markets or any(not m.replace('_','').isalnum() for m in markets.split(',')):
         raise OddsFeedError("Invalid markets configuration")
     scope = query_scope(regions, bookmakers)

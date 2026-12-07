@@ -9,7 +9,7 @@ api_df=_np_live_quotes
 if _np_live_error:
     st.warning(f'Live prices unavailable: {_np_live_error}')
 elif not _np_key:
-    st.info('Connect your odds feed in app secrets to enable automatic price comparison. CSV import is also available.')
+    st.info('Connect your odds feed in app secrets to enable automatic price comparison. CSV import is also available.'+((' '+_np_key_help) if _np_key_help else ''))
 elif _np_live_warnings:
     st.caption(f'Coverage notice: {len(_np_live_warnings)} events could not be retrieved.')
 with st.expander('⚙️ Import & display preferences',expanded=False):
