@@ -187,3 +187,11 @@
  .stApp *,.stApp *::before,.stApp *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
 }
 /* ===== end V6.0 premium polish layer ===== */
+
+/* --- Price-gap leader: its empty/placeholder card must stay readable on iPad and phones (reason text, no 420px void). --- */
+@media (max-width:1180px){
+ .v55 .pc.empty.odds{min-height:300px}
+ .v55 .pc.empty.odds .ebody b{font-size:1.35rem;line-height:1.15}
+ .v55 .pc.empty.odds .ebody p{font-size:1rem;line-height:1.45}
+ .v55 .pc.empty.odds .ghost{font-size:7rem}
+}

@@ -96,7 +96,20 @@ def scope(quotes, games, day, now=None):
     return clean.drop(columns=['_home', '_away'], errors='ignore'), disc, report
 
 
-def empty_reason(source, has_key, live_error, shared_error, quotes, report, discrepancies, has_leader):
+def _yes_books(quotes):
+    """Sportsbook names quoting the Yes side of anytime goal (any slate/game state), for the empty-state wording."""
+    try:
+        if not isinstance(quotes, pd.DataFrame) or quotes.empty or 'sportsbook' not in quotes:
+            return []
+        ok = [elp.name_key(m) in ANYTIME and elp.text(sel).casefold() == 'yes'
+              for m, sel in zip(quotes.get('market', ''), quotes.get('selection', ''))] if {'market', 'selection'} <= set(quotes.columns) else []
+        books = {elp.text(b) for b, k in zip(quotes['sportsbook'], ok) if k} - {''}
+        return sorted(books)
+    except Exception:
+        return []
+
+
+def empty_reason(source, has_key, live_error, shared_error, quotes, report, discrepancies, has_leader, rankings_ready=True):
     """(title, body) for an empty Price-gap leader card; honest about why nothing is shown."""
     if has_leader:
         return None, None
@@ -113,12 +126,21 @@ def empty_reason(source, has_key, live_error, shared_error, quotes, report, disc
                     'Check the key name in the app\u2019s Secrets settings, or upload a CSV in Odds. Nothing is invented.')
         return 'No live quotes right now', 'The odds feed returned no anytime-goal quotes (markets may be posted later or suspended).'
     ex = (report or {}).get('excluded') or {}
+    books = _yes_books(quotes)
+    if (not isinstance(discrepancies, pd.DataFrame) or discrepancies.empty) and len(books) == 1:
+        return ('Only one sportsbook quoting',
+                f'Only {books[0]} is returning anytime-goal prices, so there is nothing to compare. A price gap needs 2+ sportsbooks '
+                '(check the Odds tab feed line for the books returned).')
     detail = '; '.join(f'{k} ({v})' for k, v in sorted(ex.items(), key=lambda kv: -kv[1])[:3])
     if not isinstance(discrepancies, pd.DataFrame) or discrepancies.empty:
         return ('No pre-game price gap tonight',
                 'No player on tonight\u2019s unstarted games has a Yes anytime-goal price at 2+ books.' + (f' Excluded: {detail}.' if detail else ''))
+    if not rankings_ready:
+        return ('Waiting for player rankings',
+                f'{len(discrepancies)} price gap{"" if len(discrepancies) == 1 else "s"} found. The leader appears as soon as this slate\u2019s player rankings finish loading.')
     return ('No distinct match for the gap',
-            'Price gaps exist, but none maps to a unique player in that game who is not already a leader above.')
+            f'{len(discrepancies)} price gap{"" if len(discrepancies) == 1 else "s"} found, but none maps to a unique ranked player '
+            'in that game who is not already a leader above.')
 
 
 def matchup_odds_note(quotes, discrepancies, game):

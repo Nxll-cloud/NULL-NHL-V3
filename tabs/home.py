@@ -49,7 +49,7 @@ _v5_state=v5state.build_state(day=np_day,season=SEASON,games=np_games,ranked=np_
     snapshot_at=np_snapshot['updated_at'] if np_snapshot is not None else None,
     rosters_fn=v55_rosters_cached,logs_fn=v55_logs_cached,price_label=price_label,track_badges=None)  # V5.8: no track badges on Home
 _v5_state['odds_empty']=hpg.empty_reason(_np_source,bool(_np_key),_np_live_error,_np_shared_error,_np_shared_quotes,_hpg_report,_hpg_disc,
-                                          bool(_home_leaders.get('odds')))
+                                          bool(_home_leaders.get('odds')),rankings_ready=bool(np_ready))
 # V5.9: goalie weak-spot identifier on the Matchup targets rows (display only; goalie = the same listed starter the model uses).
 if np_flags.show_goalie_weak(st.secrets):
     try:
