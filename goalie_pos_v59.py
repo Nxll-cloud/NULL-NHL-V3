@@ -7,7 +7,11 @@ Data (api-web.nhle.com, cached on disk, never raises, offline -> no chip):
   2. ``gamecenter/{id}/play-by-play`` for his games in the WINDOW (current + previous season, regular season +
      playoffs, before the slate day): each shot on goal / goal with ``goalieInNetId`` = him, shooter position from the
      game's ``rosterSpots.positionCode``. All strengths (5v5, PP, PK) count; empty-net events (no goalie in net) and
-     shootouts are excluded. Per game only the per-goalie {pos: [shots, goals]} counts are cached (tiny files).
+     shootouts are excluded. Per game only compact per-goalie counts are cached (tiny files, schema SCHEMA = 2):
+     per shooter {shooter_id: [shots, goals]} (+ his name / position / team in that game) and per opposing club
+     {team: [shots, goals]}. Schema-1 files (position counts only) are re-extracted once; if the refetch fails
+     their position counts still feed the position chip (the shooter/team tables just skip those games).
+  3. V6.9 leaderboard (``leaderboard`` / ``team_table``): the SAME play-by-play summed over every club he faced.
 
 Baseline: LEAGUE = every 2025-26 regular-season game (1312 play-by-plays, same rules): goals / shots by position.
 Defensemen score far less per shot (5.9%) than forwards (~12%), so each position is judged against its OWN rate.
@@ -32,7 +36,8 @@ import h2h_v56 as h2h
 
 API = gweak.API
 CACHE_DIR = Path(os.environ.get('PLAYBOOK_GPOS_CACHE', Path(__file__).resolve().parent / 'data' / 'goalie_pos_cache'))
-CACHE_CAP_BYTES = 3 * 1024 * 1024
+CACHE_CAP_BYTES = 6 * 1024 * 1024      # V6.9: records now carry shooters (~1.5 KB/game, was ~0.3 KB)
+SCHEMA = 2
 POS = ('C', 'L', 'R', 'D')
 LABEL = {'C': 'C', 'L': 'LW', 'R': 'RW', 'D': 'D'}
 NAME = {'C': 'centers', 'L': 'left wings', 'R': 'right wings', 'D': 'defensemen'}
@@ -57,16 +62,33 @@ def window(current_season, n=WINDOW_SEASONS):
     return h2h.seasons_since(current_season, 20002001)[-n:]
 
 
+def window_label(current_season, n=WINDOW_SEASONS):
+    seasons = window(current_season, n)
+    return f'{h2h.season_label(seasons[0])} to {h2h.season_label(seasons[-1])}'
+
+
 def extract(pbp):
-    """play-by-play -> {'game_id', 'state', 'g': {goalie_id: {pos: [shots, goals]}}}. Shots = SOG + goals."""
+    """play-by-play -> compact schema-2 record.
+
+    {'v': 2, 'game_id', 'state',
+     'g': {goalie_id: {'s': {shooter_id: [shots, goals]}, 't': {shooter_team: [shots, goals]}}},
+     'p': {shooter_id: [name, position, team]}}      (only shooters who took a counted shot). Shots = SOG + goals."""
     pbp = pbp or {}
-    pos = {}
+    abbr = {}
+    for side in ('awayTeam', 'homeTeam'):
+        t = pbp.get(side) or {}
+        if t.get('id') is not None:
+            abbr[t['id']] = t.get('abbrev') or ''
+    pos, names, rteam = {}, {}, {}
     for s in pbp.get('rosterSpots') or []:
         try:
-            pos[int(s['playerId'])] = s.get('positionCode')
+            pid = int(s['playerId'])
         except (KeyError, TypeError, ValueError):
             continue
-    out = {}
+        pos[pid] = s.get('positionCode')
+        names[pid] = ' '.join(x for x in ((s.get('firstName') or {}).get('default', ''), (s.get('lastName') or {}).get('default', '')) if x)
+        rteam[pid] = abbr.get(s.get('teamId'), '')
+    out, who = {}, {}
     for e in pbp.get('plays') or []:
         kind = e.get('typeDescKey')
         if kind not in ('shot-on-goal', 'goal') or (e.get('periodDescriptor') or {}).get('periodType') == 'SO':
@@ -76,13 +98,30 @@ def extract(pbp):
         shooter = d.get('scoringPlayerId') if kind == 'goal' else d.get('shootingPlayerId')
         if goalie is None or shooter is None:      # empty net / unknown shooter
             continue
-        p = pos.get(int(shooter))
+        sid = int(shooter)
+        p = pos.get(sid)
         if p not in POS:
             continue
-        c = out.setdefault(str(int(goalie)), {}).setdefault(p, [0, 0])
-        c[0] += 1
-        c[1] += int(kind == 'goal')
-    return {'game_id': int(pbp.get('id') or 0), 'state': pbp.get('gameState'), 'g': out}
+        team = abbr.get(d.get('eventOwnerTeamId')) or rteam.get(sid, '')
+        g = out.setdefault(str(int(goalie)), {'s': {}, 't': {}})
+        is_goal = int(kind == 'goal')
+        for bucket, key in ((g['s'], str(sid)), (g['t'], team)):
+            if not key:
+                continue
+            c = bucket.setdefault(key, [0, 0])
+            c[0] += 1
+            c[1] += is_goal
+        who[str(sid)] = [names.get(sid, ''), p, team]
+    return {'v': SCHEMA, 'game_id': int(pbp.get('id') or 0), 'state': pbp.get('gameState'), 'g': out, 'p': who}
+
+
+def migrate(rec):
+    """Schema-1 record ({'g': {goalie: {pos: [shots, goals]}}}) -> schema-2 shape that only carries position counts
+    ('pos' per goalie, no shooters/teams). Used when the play-by-play cannot be refetched; leaderboards skip such games."""
+    g = {gid: {'pos': {p: list(c) for p, c in (pc or {}).items() if p in POS}, 's': {}, 't': {}, 'legacy': True}
+         for gid, pc in ((rec or {}).get('g') or {}).items()}
+    return {'v': SCHEMA, 'game_id': int((rec or {}).get('game_id') or 0), 'state': (rec or {}).get('state'), 'g': g, 'p': {},
+            'legacy': True}
 
 
 def _cache_path(game_id, root):
@@ -90,21 +129,38 @@ def _cache_path(game_id, root):
 
 
 def game_counts(game_id, getter, root=None, timeout=15):
-    """Cached per-goalie position counts for one finished game. Returns (record or None, error or None)."""
+    """Cached per-goalie counts for one finished game. Returns (record or None, error or None).
+    A schema-1 file on disk is refetched once (and overwritten); if that fails its position counts are kept via migrate()."""
     root = Path(root or CACHE_DIR)
     rec = gweak._read(_cache_path(game_id, root))
-    if rec is not None:
+    if isinstance(rec, dict) and rec.get('v') == SCHEMA:
         return rec, None
+    legacy = rec if isinstance(rec, dict) and isinstance(rec.get('g'), dict) else None
     try:
         r = getter(f'{API}gamecenter/{int(game_id)}/play-by-play', timeout=timeout)
         r.raise_for_status()
         rec = extract(r.json())
     except Exception as exc:
-        return None, f'pbp {game_id}: {type(exc).__name__}'
+        err = f'pbp {game_id}: {type(exc).__name__}'
+        return (migrate(legacy), err) if legacy else (None, err)
     rec['game_id'] = int(game_id)
     if rec.get('state') in DONE:
         gweak._write(_cache_path(game_id, root), rec)
     return rec, None
+
+
+def _goalie_pos_counts(gd, who):
+    """One goalie entry of a record -> {pos: [shots, goals]} (schema 2 derives it from the shooters, legacy has it)."""
+    if 'pos' in gd:
+        return gd['pos']
+    out = {}
+    for sid, (s, g) in (gd.get('s') or {}).items():
+        p = (who.get(sid) or ['', '', ''])[1]
+        if p in POS:
+            c = out.setdefault(p, [0, 0])
+            c[0] += int(s)
+            c[1] += int(g)
+    return out
 
 
 def split(records, goalie_id):
@@ -112,11 +168,44 @@ def split(records, goalie_id):
     out = {p: {'shots': 0, 'goals': 0} for p in POS}
     gid = str(int(goalie_id))
     for rec in records or []:
-        for p, (s, g) in ((rec.get('g') or {}).get(gid) or {}).items():
+        gd = (rec.get('g') or {}).get(gid)
+        if not gd:
+            continue
+        pc = _goalie_pos_counts(gd, rec.get('p') or {}) if rec.get('v') == SCHEMA else gd
+        for p, (s, g) in pc.items():
             if p in out:
                 out[p]['shots'] += int(s)
                 out[p]['goals'] += int(g)
     return out
+
+
+def aggregate(records, goalie_id):
+    """Per-game schema-2 records -> every shooter and every club that took shots on this goalie.
+
+    {'shooters': {id: {'id','name','pos','team','shots','goals','games'}}, 'teams': {abbrev: {'shots','goals','games'}}, 'games': n}
+    ``team`` is the shooter's club in his most recent game vs this goalie (as-of team); the totals span all clubs.
+    Records without shooter detail (schema-1 leftovers) are skipped and not counted in 'games'."""
+    gid = str(int(goalie_id))
+    shooters, teams, games = {}, {}, 0
+    for rec in sorted((r for r in records or [] if r.get('v') == SCHEMA), key=lambda r: int(r.get('game_id') or 0)):
+        gd = (rec.get('g') or {}).get(gid)
+        if not gd or gd.get('legacy') or not gd.get('s'):
+            continue
+        games += 1
+        who = rec.get('p') or {}
+        for sid, (s, g) in gd['s'].items():
+            name, pos, team = (who.get(sid) or ['', '', ''])[:3]
+            d = shooters.setdefault(sid, {'id': int(sid), 'name': '', 'pos': '', 'team': '', 'shots': 0, 'goals': 0, 'games': 0})
+            d['shots'] += int(s)
+            d['goals'] += int(g)
+            d['games'] += 1
+            d['name'], d['pos'], d['team'] = name or d['name'], pos or d['pos'], team or d['team']   # later games overwrite
+        for team, (s, g) in (gd.get('t') or {}).items():
+            t = teams.setdefault(team, {'shots': 0, 'goals': 0, 'games': 0})
+            t['shots'] += int(s)
+            t['goals'] += int(g)
+            t['games'] += 1
+    return {'shooters': {int(k): v for k, v in shooters.items()}, 'teams': teams, 'games': games}
 
 
 def load(goalie_id, day, current_season, getter, root=None, gweak_root=None, workers=6, timeout=15):
@@ -136,12 +225,85 @@ def load(goalie_id, day, current_season, getter, root=None, gweak_root=None, wor
             h2h.prune(root or CACHE_DIR, CACHE_CAP_BYTES)
         except Exception:
             pass
+        agg = aggregate(recs, goalie_id)
         return {'goalie_id': int(goalie_id), 'split': split(recs, goalie_id), 'games': len(recs), 'games_listed': len(ids),
-                'window': f'{h2h.season_label(seasons[0])} to {h2h.season_label(seasons[-1])}', 'day': str(day),
-                'errors': errors}
+                'shooters': agg['shooters'], 'teams': agg['teams'], 'detail_games': agg['games'],
+                'window': window_label(current_season), 'day': str(day), 'errors': errors}
     except Exception as exc:
-        return {'goalie_id': goalie_id, 'split': split([], goalie_id or 0), 'games': 0, 'window': '', 'errors':
-                errors + [f'goalie pos: {type(exc).__name__}']}
+        return {'goalie_id': goalie_id, 'split': split([], goalie_id or 0), 'games': 0, 'shooters': {}, 'teams': {},
+                'detail_games': 0, 'window': '', 'errors': errors + [f'goalie pos: {type(exc).__name__}']}
+
+
+# ---- V6.9 "who scores most on this goalie" ----------------------------------------------------------------------------
+MIN_SHOTS_RATE = 10        # per-shot ranking floor: a shooter needs this many SOG vs him (shrinkage does the rest)
+TOP_N = 10
+TEAM_TOP = 6
+
+
+def shrink_player(goals, shots, pos):
+    """(shrunk goals per shot, league rate used). Same shrinkage as goalie_weak_v59.player_marker (K_PLAYER ghost shots),
+    but pulled toward the league rate of the shooter's OWN position (D score ~5.9%/shot, forwards ~12%)."""
+    p0 = league_rate(pos) if pos in POS else gweak.P0
+    return (goals + gweak.K_PLAYER * p0) / (shots + gweak.K_PLAYER), p0
+
+
+def leaderboard(data, by='goals', top=TOP_N, min_shots=MIN_SHOTS_RATE):
+    """load() output -> ranked rows of the shooters who scored on this goalie (>= 1 G), across EVERY club he faced.
+
+    by='goals': goals desc, then shrunk rate, then fewer shots, then name.
+    by='rate' : shrunk goals/shot desc among shooters with >= ``min_shots`` SOG, then goals, fewer shots, name.
+    Row: rank, id, name, pos, label, team (as-of), goals, shots, games, rate (raw), adj (shrunk), p0, ratio (adj / p0)."""
+    rows = []
+    for d in ((data or {}).get('shooters') or {}).values():
+        if d['goals'] < 1 or d['shots'] < 1:
+            continue
+        adj, p0 = shrink_player(d['goals'], d['shots'], d['pos'])
+        rows.append({'id': d['id'], 'name': d['name'] or f'#{d["id"]}', 'pos': d['pos'], 'label': LABEL.get(d['pos'], '—'),
+                     'team': d['team'], 'goals': d['goals'], 'shots': d['shots'], 'games': d['games'],
+                     'rate': d['goals'] / d['shots'], 'adj': adj, 'p0': p0, 'ratio': adj / p0})
+    if by == 'rate':
+        rows = [r for r in rows if r['shots'] >= min_shots]
+        rows.sort(key=lambda r: (-r['adj'], -r['goals'], r['shots'], r['name']))
+    else:
+        rows.sort(key=lambda r: (-r['goals'], -r['adj'], r['shots'], r['name']))
+    for i, r in enumerate(rows[:top], 1):
+        r['rank'] = i
+    return rows[:top]
+
+
+def team_table(data, top=TEAM_TOP):
+    """load() output -> clubs ranked by goals scored on him: goals, shots against, save %, and the shrunk ratio of that
+    club's goals/shot against HIS OWN overall rate (K_TEAM ghost shots, same as the Home team marker)."""
+    teams = (data or {}).get('teams') or {}
+    shots = sum(t['shots'] for t in teams.values())
+    goals = sum(t['goals'] for t in teams.values())
+    if shots <= 0 or goals <= 0:
+        return []
+    own = goals / shots
+    rows = [{'team': k, 'goals': t['goals'], 'shots': t['shots'], 'games': t['games'], 'sv': 1 - t['goals'] / t['shots'],
+             'ratio': ((t['goals'] + gweak.K_TEAM * own) / (t['shots'] + gweak.K_TEAM)) / own} for k, t in teams.items() if t['shots']]
+    rows.sort(key=lambda r: (-r['goals'], -r['ratio'], r['team']))
+    return rows[:top]
+
+
+def team_split(data, team):
+    """Per-club numbers in the shape goalie_weak_v59.team_marker expects (from this goalie's play-by-play, all clubs)."""
+    teams = (data or {}).get('teams') or {}
+    t = teams.get(team) or {'shots': 0, 'goals': 0, 'games': 0}
+    return {'sa': t['shots'], 'ga': t['goals'], 'gp': t['games'], 'sa_all': sum(x['shots'] for x in teams.values()),
+            'ga_all': sum(x['goals'] for x in teams.values()), 'gp_all': (data or {}).get('detail_games', 0)}
+
+
+def shooter_h2h(data):
+    """{shooter_id: {'sog', 'goals', 'games'}} in the shape goalie_weak_v59.annotate / h2h_v56 expect, all clubs."""
+    return {int(k): {'sog': d['shots'], 'goals': d['goals'], 'games': d['games']}
+            for k, d in ((data or {}).get('shooters') or {}).items()}
+
+
+def pairs_for(data):
+    """{(shooter_id, goalie_id): {'sog','goals','games'}} (h2h_v56.aggregate shape) from this goalie's all-club data."""
+    gid = int((data or {}).get('goalie_id') or 0)
+    return {(sid, gid): h for sid, h in shooter_h2h(data).items()} if gid else {}
 
 
 def marker(data):

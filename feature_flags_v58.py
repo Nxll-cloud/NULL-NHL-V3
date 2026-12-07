@@ -123,6 +123,14 @@ SHOW_GOALIE_POS = True
 def show_goalie_pos(secrets=None, environ=None):
     return _flag('FEATURE_GOALIE_POS', SHOW_GOALIE_POS, secrets, environ)
 
+# V6.9: Matchup 'Who scores most on him' leaderboard per goalie (goalie_board_v69; display only, never in the model).
+# On by default; FEATURE_GOALIE_BOARD = "false" (secrets) or FEATURE_GOALIE_BOARD=0 (env) hides it. Env wins over secrets.
+SHOW_GOALIE_BOARD = True
+
+
+def show_goalie_board(secrets=None, environ=None):
+    return _flag('FEATURE_GOALIE_BOARD', SHOW_GOALIE_BOARD, secrets, environ)
+
 # V5.9: top-threat mini badges under Home's top-target card. FEATURE_THREAT_BADGES = "false" / =0 hides them.
 SHOW_THREAT_BADGES = True
 

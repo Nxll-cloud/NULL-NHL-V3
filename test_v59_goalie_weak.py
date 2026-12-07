@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 import pytest
 
 import feature_flags_v58 as flags
+import goalie_pos_v59 as gp
 import goalie_weak_v59 as gw
 import h2h_v56 as h2h
 import situational_v58 as sit
@@ -35,8 +36,10 @@ def _pbp(gid, shots):
              for s, gl, g in shots]
     plays.append({'typeDescKey': 'goal', 'periodDescriptor': {'periodType': 'REG'},   # empty net: excluded
                   'details': {'scoringPlayerId': 1, 'eventOwnerTeamId': 8}})
-    return {'id': gid, 'gameDate': '2025-01-03', 'awayTeam': {'id': 8, 'abbrev': 'MTL'}, 'homeTeam': {'id': 16, 'abbrev': 'CHI'},
-            'plays': plays, 'rosterSpots': []}
+    roster = [{'playerId': p, 'positionCode': 'R', 'teamId': 8, 'firstName': {'default': 'P'}, 'lastName': {'default': str(p)}} for p in (11, 22)]
+    roster.append({'playerId': 33, 'positionCode': 'C', 'teamId': 16, 'firstName': {'default': 'P'}, 'lastName': {'default': '33'}})
+    return {'id': gid, 'gameDate': '2025-11-03', 'gameState': 'OFF', 'awayTeam': {'id': 8, 'abbrev': 'MTL'}, 'homeTeam': {'id': 16, 'abbrev': 'CHI'},
+            'plays': plays, 'rosterSpots': roster}
 
 
 def _getter(logs, pbps, calls=None):
@@ -60,23 +63,25 @@ def _log(gid, date, opp, sa, ga):
 def caches(tmp_path, monkeypatch):
     monkeypatch.setattr(h2h, 'CACHE_DIR', tmp_path / 'h2h')
     monkeypatch.setattr(gw, 'CACHE_DIR', tmp_path / 'gw')
+    monkeypatch.setattr(gp, 'CACHE_DIR', tmp_path / 'gp')
     return tmp_path
 
 
 def test_marker_shown_on_real_gap_and_hidden_on_small_sample(caches):
     shots = [(11, 8481519, 1)] * 3 + [(11, 8481519, 0)] * 11 + [(22, 8481519, 1), (22, 8481519, 0)] + [(33, 8480000, 1)] * 5
-    logs = {(20242025, 2): [_log(2024020616, '2025-01-03', 'MTL', 30, 4), _log(2024020001, '2024-10-10', 'BOS', 30, 2)],
+    logs = {(20252026, 2): [_log(2025020616, '2025-11-03', 'MTL', 30, 4), _log(2025020001, '2025-10-10', 'BOS', 30, 2)],
             (20262027, 2): [_log(2026020999, '2026-10-30', 'MTL', 30, 9)]}   # after the slate day: ignored
-    data = gw.load(8481519, 'MTL', '2026-10-23', 20262027, _getter(logs, {2024020616: _pbp(2024020616, shots)}))
-    assert data['split']['gp'] == 1 and data['split']['sa'] == 30 and data['pbp_games'] == 1 and not data['errors']
+    data = gw.load(8481519, 'MTL', '2026-10-23', 20262027, _getter(logs, {2025020616: _pbp(2025020616, shots), 2025020001: _pbp(2025020001, [])}))
+    assert data['basis'] == 'pbp' and data['pbp_games'] == 1 and not data['errors'] and data['window'] == '2025-26 to 2026-27'
+    assert data['split']['gp'] == 1 and data['split']['sa'] == 16 and data['split']['ga'] == 4     # MTL's 16 shots / 4 goals on him
     assert data['shooters'][11] == {'sog': 14, 'goals': 3, 'games': 1}
     assert 33 not in data['shooters'] and 1 not in data['shooters']   # other goalie's shots and the empty-net goal excluded
     rows, n = gw.annotate([{'player_id': '11'}, {'player_id': 22.0}, {'player_id': None}], data, KNIGHT)
     assert n == 1 and rows[0]['goalie_weak']['goals'] == 3 and rows[0]['goalie_weak']['ratio'] >= gw.PLAYER_RATIO
     assert rows[1]['goalie_weak'] is None and rows[2]['goalie_weak'] is None   # 1 G on 2 SOG: tiny sample, no marker
     tag = gw.row_tag(rows[0]['goalie_weak'])
-    assert 'class="gwk"' in tag and '<b>Knight</b> <b>· 3 G / 14 SOG</b>' in tag and 'since 2021-22' in tag and 'not in the model' in tag
-    assert gw.team_marker(data['split'], KNIGHT, 'MTL') is None          # 30 SA vs MTL < MIN_SA
+    assert 'class="gwk"' in tag and '<b>Knight</b> <b>· 3 G / 14 SOG</b>' in tag and 'in 2025-26 to 2026-27' in tag and 'whichever team' in tag
+    assert gw.team_marker(data['split'], KNIGHT, 'MTL') is None          # 16 SA vs MTL < MIN_SA
 
 
 def test_shrinkage_thresholds():
@@ -95,7 +100,7 @@ def test_no_data_and_offline_fallback(caches):
     def down(url, timeout=None):
         raise ConnectionError('offline')
     data = gw.load(8481519, 'MTL', '2026-10-23', 20262027, down)
-    assert data['errors'] and data['shooters'] == {} and data['split']['sa'] == 0
+    assert data['errors'] and data['shooters'] == {} and data['split']['sa'] == 0 and data['basis'] == 'log'
     rows, n = gw.annotate([{'player_id': '11'}], data, KNIGHT)
     assert n == 0 and rows[0]['goalie_weak'] is None and gw.row_tag(None) == '' and gw.team_chip(None) == ''
     assert gw.starter_goalie({'status': 'unknown', 'goalie': None}, ROWS) is None
@@ -104,14 +109,14 @@ def test_no_data_and_offline_fallback(caches):
 
 def test_cache_reused_offline(caches):
     calls = []
-    logs = {(20242025, 2): [_log(2024020616, '2025-01-03', 'MTL', 30, 4)]}
-    get = _getter(logs, {2024020616: _pbp(2024020616, [(11, 8481519, 1)])}, calls)
+    logs = {(20252026, 2): [_log(2025020616, '2025-11-03', 'MTL', 30, 4)]}
+    get = _getter(logs, {2025020616: _pbp(2025020616, [(11, 8481519, 1)])}, calls)
     first = gw.load(8481519, 'MTL', '2026-10-23', 20262027, get)
     n = len(calls)
     def down(url, timeout=None):
         raise ConnectionError('offline')
     again = gw.load(8481519, 'MTL', '2026-10-23', 20262027, down)
-    assert n > 0 and again['shooters'] == first['shooters'] and again['split'] == first['split'] and not again['errors']
+    assert n > 0 and first['shooters'] == {11: {'sog': 1, 'goals': 1, 'games': 1}} and again['shooters'] == first['shooters'] and again['split'] == first['split'] and not again['errors']
 
 
 def test_goalie_matches_probable_starter_used_by_model():
@@ -141,7 +146,7 @@ def test_home_markers_render_on_matchup_rows():
     def loader(gid, team):
         asked.append((gid, team))
         return {'shooters': {11: {'sog': 14, 'goals': 3, 'games': 4}, 22: {'sog': 8, 'goals': 1, 'games': 4}},
-                'split': {'sa': 118, 'ga': 13, 'gp': 4, 'sa_all': 4320, 'ga_all': 423}, 'window': '2021-22', 'errors': []}
+                'split': {'sa': 118, 'ga': 13, 'gp': 4, 'sa_all': 4320, 'ga_all': 423}, 'window': '2025-26 to 2026-27', 'errors': []}
     stat = gw.home_markers(state, ROWS, loader)
     assert asked == [(8481519, 'MTL')]                         # only the listed starter; MTL's 'unknown' starter -> no lookup
     assert stat['marked'] == 1 and stat['team'] == 0 and stat['checked'] == 3

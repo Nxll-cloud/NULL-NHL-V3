@@ -125,7 +125,8 @@ elif _game is None:
                 v5.html_block(st,v56.reverse_view(_v['reverse'],SEASON))
         st.caption('Goalie in net: play-by-play goalieInNetId when the game has started, else the starter feed (confirmed/probable), else the club’s season games-started leader (labelled). '
                    'Hardest goalie = lowest goals per H2H shot on goal with ≥3 shots; otherwise the opposing club’s best season SV%. '
-                   'Coverage limit: only meetings between these two clubs are scanned, so history from other matchups (e.g. before a trade) is not included.')
+                   'Coverage limit (this overview): only meetings between these two clubs are scanned, so history from other matchups (e.g. before a trade) is not included. '
+                   'Open a game to see each goalie’s all-club history and the “Who scores most on him” leaderboard.')
 else:
     st.button('← Back to overview', key='v54_mc_back', on_click=_mc_back)
     v5.html_block(st,v5.versus_bar(_game,datetime.now(timezone.utc)))  # V5.5 versus hero (live countdown from the real start time)
@@ -168,12 +169,34 @@ else:
     if _v56_r is not None:
         v5.html_block(st,v56.nextgoal_panel(_v56_r['result'],SEASON,_v56_r['label'],v56_updated(_game['game_id']),note=_v56_r['note']+' Arrows: '+_v56_r['result'].get('rank_basis','')+'.',title='Live Next Goal',venue=_game.get('venue'),scored=sctn.active(st.session_state,np_day)))
         _v56_h=v56_h2h_cached(((_game['away'],_game['home']),),np_day,SEASON).get((_game['away'],_game['home'])) or {}
-        _v56_v=mcg.game_view(_game,_v56_r['result'],_v56_r['game'],_starters,_gk_rows,_v56_h,priors=_v56_priors,situ=_v56_situ)
+        _v56_gv=lambda _h:mcg.game_view(_game,_v56_r['result'],_v56_r['game'],_starters,_gk_rows,_h,priors=_v56_priors,situ=_v56_situ)
+        _v56_v=_v56_gv(_v56_h)
         _v56_c=h2h.coverage_label(SEASON,games=_v56_h.get('games',0))
+        # V6.9: each goalie's all-club play-by-play (same cached load as the position chip) replaces the old
+        # "meetings of these two clubs only" shooter-vs-goalie numbers, so a traded shooter's history counts.
+        _v69_on=np_flags.show_goalie_board(st.secrets)
+        _v69_d={}
+        if _v69_on:
+            with st.spinner('Reading each goalie’s play-by-play (first load of a goalie takes a moment)…'):
+                for _t in (_game['away'],_game['home']):
+                    _v69_g=_v56_v['goalies'].get(_t) or {}
+                    try:
+                        _v69_d[_t]=v59_goalie_pos_cached(int(_v69_g['id']),np_day,SEASON) if str(_v69_g.get('id') or '').isdigit() else None
+                    except Exception:   # the leaderboard must never break the tab
+                        _v69_d[_t]=None
+            _v56_h=gboard.merge_pairs(_v56_h,list(_v69_d.values()))
+            _v56_v=_v56_gv(_v56_h)
+            _v56_c=gboard.coverage_label(_v56_c,list(_v69_d.values()))
         st.markdown(ui.section('Goalies vs threats','Opposing shooters by next-goal % · real H2H '+_v56_c,'🧤','warn'),unsafe_allow_html=True)
         v5.html_block(st,v56.h2h_flag(_v56_v['flags'],f'{_game["away"]} @ {_game["home"]}')+'<div class="gtgrid">'
                       +''.join(v56.goalie_threats(_v56_v['goalies'][_t],_t,_v56_v['threats'][_t],SEASON,_v56_c,pos_mark=_v59_pmark(_v56_v['goalies'][_t])) for _t in (_game['away'],_game['home']) if _v56_v['goalies'].get(_t))+'</div>'
                       +'<h4 class="np-rv-h">Reverse view · each shooter’s hardest goalie</h4>'+v56.reverse_view(_v56_v['reverse'],SEASON))
+        if _v69_on:
+            st.markdown(ui.section('Who scores most on him','Top shooters against each goalie · every club he has faced · this season and last','🎯','warn'),unsafe_allow_html=True)
+            _v69_lbl=st.radio('Rank by',list(gboard.MODES),horizontal=True,key=f'v69_gb_by_{_game["key"]}')
+            _v69_by=gboard.MODES.get(_v69_lbl,'goals')
+            v5.html_block(st,'<div class="gtgrid gbgrid">'+''.join(gboard.card(_v56_v['goalies'][_t],_t,_v69_d.get(_t),by=_v69_by) for _t in (_game['away'],_game['home']) if _v56_v['goalies'].get(_t))+'</div>')
+            st.caption(gboard.caption(list(_v69_d.values()),_v69_by))
     st.caption('Starter status comes only from the feeds (NHL boxscore starter flag once a game begins; ESPN probables pregame), cached 5 min. '
                'The leakiest-goalie card is team season stats and is never labelled the starter. Badges: Stats = top-20 Form; Numbers = ≥2 symbolic matches; '
                'Overlap = both; Odds = pre-game price gap on the Yes side of anytime goal for this game (none shown once the game starts or without 2+ books). '

@@ -1,0 +1,58 @@
+/* ============================================================================================
+   V6.9 Matchup 'Who scores most on him' (goalie_board_v69). Phone 390 / iPad 768 + 1024 / desktop 1280+.
+   Each card sizes its table from ITS OWN width (container query): wide = one-line rows with a header,
+   narrow (phone, or two cards side by side on a tablet) = name line + labelled stat line, so nothing overlaps.
+   Narrow is the default, which is also the fallback for browsers without container queries. Display only.
+   ============================================================================================ */
+.v55 .gbgrid{grid-template-columns:repeat(auto-fit,minmax(min(100%,500px),1fr));gap:clamp(10px,1.6vw,18px);align-items:start}
+.v55 .gbc{min-width:0;container-type:inline-size;padding:clamp(12px,1.8vw,18px)}
+.v55 .gbhd b{display:block;color:var(--ink);font:800 clamp(1.05rem,1rem + .3vw,1.2rem)/1.2 var(--fd);overflow-wrap:anywhere}
+.v55 .gbhd small{display:block;margin-top:3px;color:var(--dim);font:600 max(13px,.8125rem)/1.35 var(--fb);overflow-wrap:anywhere}
+.v55 .gbh5{margin:16px 0 6px;color:var(--dim);font:700 max(13px,.8125rem)/1.3 var(--fb);letter-spacing:.08em;text-transform:uppercase}
+.v55 .gbe{margin:12px 0 4px;color:var(--mut);font:500 max(13px,.875rem)/1.5 var(--fb)}
+.v55 .gbc .gtf{display:block;margin-top:10px;font-size:max(13px,.8125rem);line-height:1.4}
+.v55 .gbt-tbl{display:grid;gap:0;margin-top:8px}
+/* narrow rows: | rank | name (2 cols) | pos | team |  then  | . | G | SOG | G/SOG | Adj | with the label above each value */
+.v55 .gbr{display:grid;grid-template-columns:24px repeat(4,minmax(0,1fr));column-gap:8px;row-gap:6px;align-items:center;padding:10px 4px;border-top:1px solid var(--line);min-width:0}
+.v55 .gbr.gbh{display:none}
+.v55 .gbr .gbk{grid-column:1;grid-row:1;color:var(--dim);font:700 max(13px,.8125rem) var(--fd);text-align:center}
+.v55 .gbr .gbn{grid-column:2 / 4;grid-row:1;min-width:0;color:var(--ink);font:700 max(14px,.9rem)/1.25 var(--fb);white-space:normal;overflow-wrap:anywhere}
+.v55 .gbr .gbp{grid-column:4;grid-row:1;justify-self:start;padding:0 7px;border:1px solid var(--line);border-radius:999px;color:var(--neon);font:800 max(13px,.8125rem)/1.6 var(--fb);letter-spacing:.04em;cursor:help}
+.v55 .gbr .gbt{grid-column:5;grid-row:1;color:var(--mut);font:700 max(13px,.8125rem) var(--fb);letter-spacing:.04em}
+.v55 .gbr .gbs{grid-row:2;min-width:0;color:var(--ink);font:700 max(14px,.9rem) var(--fd);font-variant-numeric:tabular-nums}
+.v55 .gbr .gbs::before{content:attr(data-l);display:block;color:var(--dim);font:600 max(13px,.8125rem)/1.3 var(--fb);letter-spacing:.02em}
+.v55 .gbr .gbs.s1{grid-column:2}
+.v55 .gbr .gbs.s2{grid-column:3}
+.v55 .gbr .gbs.s3{grid-column:4}
+.v55 .gbr .gbs.s4{grid-column:5}
+.v55 .gbr .gbs.gg{color:var(--neon)}
+.v55 .gbr .gbs.hot{color:var(--warn)}
+/* clubs table: | club | G | Shots | SV% | vs avg |  (label above each value) */
+.v55 .gbr.gbm{grid-template-columns:minmax(0,1.1fr) repeat(4,minmax(0,1fr));row-gap:2px}
+.v55 .gbr.gbm .gbn{grid-column:1;grid-row:1 / 3;align-self:center;font-size:max(14px,.9rem)}
+.v55 .gbr.gbm .gbs{grid-row:1}
+.v55 .gbr.gbm .gbs.s1{grid-column:2}
+.v55 .gbr.gbm .gbs.s2{grid-column:3}
+.v55 .gbr.gbm .gbs.s3{grid-column:4}
+.v55 .gbr.gbm .gbs.s4{grid-column:5}
+/* wide card (>= 480px of its own width: one column on tablet, desktop): one line per row with a header */
+@container (min-width: 480px){
+  .v55 .gbr{grid-template-columns:28px minmax(0,1fr) 40px 48px 36px 44px 62px 72px;column-gap:8px;row-gap:0;padding:9px 6px}
+  .v55 .gbr.gbh{display:grid;border-top:0;padding-top:4px;padding-bottom:4px;color:var(--dim);font:700 max(13px,.8125rem)/1.3 var(--fb);letter-spacing:.04em}
+  .v55 .gbr.gbh span{color:inherit;font:inherit;text-transform:uppercase;white-space:nowrap}
+  .v55 .gbr .gbk{grid-column:1;grid-row:auto}
+  .v55 .gbr .gbn{grid-column:2;grid-row:auto}
+  .v55 .gbr .gbp{grid-column:3;grid-row:auto}
+  .v55 .gbr .gbt{grid-column:4;grid-row:auto}
+  .v55 .gbr .gbs{grid-row:auto;text-align:right}
+  .v55 .gbr .gbs.s1,.v55 .gbr .gbs.s2,.v55 .gbr .gbs.s3,.v55 .gbr .gbs.s4{grid-column:auto}
+  .v55 .gbr .gbs::before{display:none}
+  .v55 .gbr.gbm{grid-template-columns:minmax(0,1fr) 44px 60px 62px 72px}
+  .v55 .gbr.gbm .gbn{grid-column:1;grid-row:auto}
+  .v55 .gbr.gbm .gbs{grid-row:auto}
+  .v55 .gbr.gbm .gbs.s1,.v55 .gbr.gbm .gbs.s2,.v55 .gbr.gbm .gbs.s3,.v55 .gbr.gbm .gbs.s4{grid-column:auto}
+}
+@media (max-width:420px){
+  .v55 .gbgrid{grid-template-columns:1fr}
+  .v55 .gbr{column-gap:6px;padding:10px 2px}
+}

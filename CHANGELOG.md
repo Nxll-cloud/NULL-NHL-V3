@@ -10,6 +10,21 @@ Newest first. Model details: [MODEL_CARD.md](MODEL_CARD.md). Older release notes
   are unchanged. The approved 8pp / tier-one / top-3 rule is unchanged.
 * Callouts render in their own block above the grid so the list stays visible.
 
+## Matchup: "Who scores most on him" goalie leaderboard (2026-12-07)
+
+* Open a game on the Matchup page: each goalie gets a top-10 table of the shooters who have scored on him
+  across EVERY club he faced (this season and last), with a toggle "By goals" / "By goals per shot".
+  Columns: Player, Pos (C/LW/RW/D), Team (latest club vs him), G, SOG, G/SOG and an Adjusted rate (goals per
+  shot shrunk with 20 ghost shots toward the league rate for the shooter's own position). The per-shot ranking
+  needs 10+ SOG. A compact "Clubs that score on him" table (goals, shots, SV%, ratio vs his own rate) sits below.
+  Layout adapts to the card width (phone / tablet / desktop). Flag: FEATURE_GOALIE_BOARD (default on).
+* Same play-by-play as the position chip, no extra requests: the per-game goalie cache is now schema 2
+  (per shooter + per club counts; old position-only files are refetched once, kept if offline); cache cap 3 -> 6 MB.
+* Blind-spot fix: Home "vs G" player markers now count a skater's shots and goals against the goalie whichever
+  club he played for (before: only games against his current club); the team marker uses the per-club play-by-play
+  counts. Thresholds unchanged. Window is now this + last season (was since 2021-22 for the player marker).
+* Matchup threat rows, H2H flags and the reverse view use the all-club numbers for the two goalies of the open game.
+
 ## Odds board: Interesting discrepancies (2026-12-07)
 
 * A compact "Interesting discrepancies" list sits near the top of the board, separate from Tight badges

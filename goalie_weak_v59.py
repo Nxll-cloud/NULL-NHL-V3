@@ -7,26 +7,26 @@ model use (probable_goalies_v54 via starters_cached; status 'confirmed'/'probabl
 mapped to his NHL id with the same probable_goalies_v54.match_stats. No listed starter -> no marker.
 
 Data (api-web.nhle.com, cached on disk, never raises, offline -> no marker):
-  1. ``player/{goalie}/game-log/{season}/{2|3}`` for seasons FIRST_SEASON..current: every game the goalie played,
-     with opponent, shots against and goals against (all of his clubs, regular season + playoffs, before the slate day).
-  2. ``gamecenter/{id}/play-by-play`` for the games he played against the skater's CURRENT team (h2h_v56 extract /
-     cache, shared): each shot on goal / goal with ``goalieInNetId`` = him -> shooter-vs-goalie SOG and goals.
-     Empty-net and shootout events excluded (h2h_v56.extract_pairs).
+  1. ``player/{goalie}/game-log/{season}/{2|3}`` (goalie_games): every game the goalie played, kept for the window.
+  2. ``gamecenter/{id}/play-by-play`` for ALL his games in the window (this + previous season, all clubs): the SAME
+     per-game cache and load as goalie_pos_v59 (no extra requests). Each shot on goal / goal with ``goalieInNetId`` = him
+     is counted per shooter and per opposing club; empty-net and shootout events excluded.
 
-Markers (shrinkage, so tiny samples never trigger):
+Markers (shrinkage, so tiny samples never trigger; thresholds unchanged since V5.9):
   * Player: shrunk rate = (G + K_PLAYER x P0) / (SOG + K_PLAYER), P0 = 1 - situational_v58.LEAGUE_SV. Shown when
-    SOG >= MIN_SOG, G >= MIN_GOALS and shrunk rate >= PLAYER_RATIO x P0.
-  * Team: the goalie's GA/SA vs the skater's team against his own GA/SA in all his games in the window, shrunk with
-    K_TEAM shots toward his own rate. Shown when SA >= MIN_SA and shrunk ratio >= TEAM_RATIO.
-Limits (stated in the tooltip): player history counts only games vs the skater's current team (shots taken while the
-skater played for another club are missed); team history spans past rosters of that club.
+    SOG >= MIN_SOG, G >= MIN_GOALS and shrunk rate >= PLAYER_RATIO x P0. V6.9: the skater's SOG / G count against this
+    goalie whichever club he played for (before: only games against his CURRENT club, so a trade hid his history).
+  * Team: the goalie's GA/SA vs the skater's club against his own GA/SA over the window, shrunk with K_TEAM shots toward
+    his own rate. Shown when SA >= MIN_SA and shrunk ratio >= TEAM_RATIO. V6.9: from the per-club play-by-play counts
+    (falls back to the goalie game log, since FIRST_SEASON, only when no play-by-play could be read).
+Window: current + previous season (goalie_pos_v59.WINDOW_SEASONS), regular season + playoffs, before the slate day. The
+player marker used to look back to FIRST_SEASON but only against the current club; the window is stated in every tooltip.
 """
 from __future__ import annotations
 
 import html as _html
 import json
 import os
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import h2h_v56 as h2h
@@ -119,48 +119,22 @@ def team_split(games, opp):
             'first': min((g['date'] for g in vs_), default=None), 'last': max((g['date'] for g in vs_), default=None)}
 
 
-def shooter_counts(records, goalie_id, team):
-    """h2h_v56 meeting records -> {shooter_id: {'sog', 'goals', 'games'}} for shots by ``team`` on this goalie."""
-    out = {}
-    for rec in records or []:
-        seen = set()
-        for shooter, goalie, goal, tm in rec.get('pairs') or []:
-            if int(goalie) != int(goalie_id) or (team and tm and tm != team):
-                continue
-            d = out.setdefault(int(shooter), {'sog': 0, 'goals': 0, 'games': 0})
-            d['sog'] += 1
-            d['goals'] += int(goal)
-            if shooter not in seen:
-                d['games'] += 1
-                seen.add(shooter)
-    return out
+def load(goalie_id, team, day, current_season, getter, root=None, workers=6, timeout=15, pos_data=None):
+    """Everything the markers need for ``team``'s shooters vs this goalie. Never raises.
 
-
-def load(goalie_id, team, day, current_season, getter, root=None, workers=6, timeout=15):
-    """Everything the markers need for ``team``'s shooters vs this goalie. Never raises."""
-    games, errors = goalie_games(goalie_id, day, current_season, getter, root, timeout)
-    split = team_split(games, team)
-    vs_games = [g for g in games if g.get('opp') == team]
-
-    def one(g):
-        rec = h2h.cache_get(g['game_id'])
-        if rec is None:
-            r = getter(f'{API}gamecenter/{g["game_id"]}/play-by-play', timeout=timeout)
-            r.raise_for_status()
-            rec = h2h.extract_pairs(r.json())
-            h2h.cache_put(rec)
-        return rec
-
-    records = []
-    if vs_games:
-        with ThreadPoolExecutor(max_workers=min(workers, len(vs_games))) as pool:
-            for g, fut in [(g, pool.submit(one, g)) for g in vs_games]:
-                try:
-                    records.append(fut.result())
-                except Exception as exc:
-                    errors.append(f'pbp {g["game_id"]}: {type(exc).__name__}')
-    return {'goalie_id': int(goalie_id), 'team': team, 'split': split, 'shooters': shooter_counts(records, goalie_id, team),
-            'pbp_games': len(records), 'errors': errors, 'window': h2h.season_label(FIRST_SEASON)}
+    ``pos_data``: an already loaded goalie_pos_v59.load() output for the same goalie/day (the app passes its cached one so
+    both features share one load); else it is loaded here (same disk caches either way)."""
+    import goalie_pos_v59 as gpos
+    d = pos_data
+    if d is None:
+        d = gpos.load(goalie_id, day, current_season, getter, gweak_root=root, workers=workers, timeout=timeout)
+    errors = list((d or {}).get('errors') or [])
+    if (d or {}).get('detail_games', 0) > 0:
+        return {'goalie_id': int(goalie_id), 'team': team, 'basis': 'pbp', 'split': gpos.team_split(d, team),
+                'shooters': gpos.shooter_h2h(d), 'pbp_games': d['detail_games'], 'errors': errors, 'window': d['window']}
+    games, _ = goalie_games(goalie_id, day, current_season, getter, root, timeout)    # disk-cached by the load above
+    return {'goalie_id': int(goalie_id), 'team': team, 'basis': 'log', 'split': team_split(games, team), 'shooters': {},
+            'pbp_games': 0, 'errors': errors, 'window': h2h.season_label(FIRST_SEASON)}
 
 
 # ---- markers -------------------------------------------------------------------------------------------------------
@@ -216,8 +190,8 @@ def row_tag(m):
     if not m or m.get('kind') != 'player':
         return ''
     tip = (f"Weak spot: {m['goalie']} ({str(m.get('status') or '').title()} starter). {m['goals']} goals on {m['sog']} shots on goal in "
-           f"{m.get('games') or '?'} game(s) vs him since {m['window']} (NHL play-by-play, his games vs this club; "
-           f"empty-net and shootout excluded). Shrunk rate {m['shrunk']:.3f} vs league {P0:.3f} per shot. Display only, not in the model.")
+           f"{m.get('games') or '?'} game(s) vs him in {m['window']} (NHL play-by-play, all his games vs any club: shots count "
+           f"whichever team the skater played for; empty-net and shootout excluded). Shrunk rate {m['shrunk']:.3f} vs league {P0:.3f} per shot. Display only, not in the model.")
     return (f'<span class="gwk" title="{_esc(tip)}" aria-label="{_esc(tip)}"><i>vs G</i> <b>{_esc(last_name(m["goalie"]))}</b>'
             f' <b>· {m["goals"]} G / {m["sog"]} SOG</b></span>')
 
@@ -233,7 +207,7 @@ def team_chip(m):
     if not m or m.get('kind') != 'team':
         return ''
     tip = (f"Weak spot: {m['goalie']} has a {_sv(m['sv_vs'])} save % vs {m['team']} ({m['ga']} GA on {m['sa']} shots, {m['gp']} games "
-           f"since {m['window']}, NHL goalie game logs, all his clubs) vs {_sv(m['sv_all'])} in all his games. Past {m['team']} rosters "
+           f"in {m['window']}, NHL play-by-play, all his clubs) vs {_sv(m['sv_all'])} in all his games. Past {m['team']} rosters "
            f"included. Display only, not in the model.")
     return (f'<span class="gwk team" title="{_esc(tip)}" aria-label="{_esc(tip)}"><i>vs G</i> <b>{_esc(last_name(m["goalie"]))}</b>'
             f' <b>· {_sv(m["sv_vs"])} SV% vs {_esc(m["team"])}</b> <em>(his {_sv(m["sv_all"])})</em></span>')
@@ -279,6 +253,11 @@ def legend(state, limit=5):
     team = any((g or {}).get('weak_team') for g in ((state or {}).get('goalies') or {}).values())
     if not team and not any(p.get('goalie_weak') for p in rows):
         return ''
-    return (f' · <span class="gwk-l"><b>vs G</b> = tonight’s listed opposing starter’s history vs this skater ({MIN_GOALS}+ G on '
-            f'{MIN_SOG}+ SOG, shrunk to the league rate; NHL play-by-play) or vs this club (his save % there vs his own; NHL goalie '
-            f'game logs), since {h2h.season_label(FIRST_SEASON)} · display only, not in the model</span>')
+    try:
+        import goalie_pos_v59 as gpos
+        win = gpos.window_label(state.get('season') or '')
+    except Exception:
+        win = h2h.season_label(FIRST_SEASON)
+    return (f' · <span class="gwk-l"><b>vs G</b> = tonight’s listed opposing starter’s history vs this skater, whichever club he played for '
+            f'({MIN_GOALS}+ G on {MIN_SOG}+ SOG, shrunk to the league rate; NHL play-by-play) or vs this club (his save % there vs his own), '
+            f'{win} · display only, not in the model</span>')

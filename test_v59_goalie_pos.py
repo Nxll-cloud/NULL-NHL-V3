@@ -38,8 +38,9 @@ def _pbp(gid, shots, state='OFF'):
 def test_extract_counts_by_position_excluding_empty_net_and_shootout():
     rec = gp.extract(_pbp(1, [(11, G, 1, 'REG'), (11, G, 0, 'REG'), (12, G, 0, 'OT'), (14, G, 1, 'REG'), (13, G, 1, 'SO'),
                               (13, 999, 0, 'REG'), (77, G, 1, 'REG')]))
-    assert rec['g'][str(G)] == {'C': [2, 1], 'L': [1, 0], 'D': [1, 1]}       # SO, empty net, missed, unknown shooter out
-    assert rec['g']['999'] == {'R': [1, 0]} and rec['state'] == 'OFF'
+    assert rec['v'] == gp.SCHEMA and rec['g'][str(G)]['s'] == {'11': [2, 1], '12': [1, 0], '14': [1, 1]}   # SO, empty net, missed, unknown shooter out
+    assert rec['g']['999']['s'] == {'13': [1, 0]} and rec['state'] == 'OFF'
+    assert gp.split([rec], G)['C'] == {'shots': 2, 'goals': 1} and gp.split([rec], G)['D'] == {'shots': 1, 'goals': 1}
     assert gp.split([rec, rec], G)['C'] == {'shots': 4, 'goals': 2} and gp.split([rec], G)['R'] == {'shots': 0, 'goals': 0}
 
 

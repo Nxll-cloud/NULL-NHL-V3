@@ -126,6 +126,7 @@ import odds_scorers_v59 as oddsc
 import firstgoal_v60 as fgv
 import goalie_weak_v59 as gweak
 import goalie_pos_v59 as gpos   # V5.9: goalie weakness by shooter position (display only)
+import goalie_board_v69 as gboard   # V6.9: Matchup 'Who scores most on him' leaderboard (display only)
 import threat_badges_v59 as threat
 import winprob_v59 as winprob
 import parlay_tracker_v59 as ptrack
@@ -345,7 +346,8 @@ def v56_h2h_cached(matchups, day, season):
 @st.cache_data(ttl=6 * 3600, show_spinner=False, max_entries=256)
 def v59_goalie_weak_cached(goalie_id, team, day, season):
     """V5.9: REAL goalie game logs + PBP of his games vs ``team`` (goalie_weak_v59; disk cache). Never raises."""
-    return gweak.load(goalie_id, team, day, season, requests.get)
+    # V6.9: shares the goalie's cross-team play-by-play counts with the position chip and the Matchup leaderboard (one load).
+    return gweak.load(goalie_id, team, day, season, requests.get, pos_data=v59_goalie_pos_cached(goalie_id, day, season))
 
 
 @st.cache_data(ttl=6 * 3600, show_spinner=False, max_entries=128)
