@@ -47,17 +47,21 @@ jobs:
         run: python gematria_log_v59.py update || echo "gematria history update skipped"
       - name: Update the experimental blend log (V5.9 Prediction Models; snapshots/accuracy_blend/)
         run: python prediction_models_v59.py update || echo "blend log update skipped"
-      - name: Freeze the books top picks (V5.9; free ESPN DraftKings props, no odds key, no Odds API credits)
+      - name: Freeze the books top picks (V5.9; free ESPN DraftKings props, no odds key, no PropLine requests)
         run: python books_picks_v59.py update || echo "books log update skipped"
       - name: Strict three-game card (public quotes only; no new API calls or private stakes)
         run: python strict_card_v60.py || echo "strict card log skipped"
-      - name: First goal market log (V6.0; snapshots/accuracy_firstgoal/; freezes only if the ODDS_API_KEY repo secret is set, ~2 credits/game)
+      - name: First goal market log (V6.8 PropLine; snapshots/accuracy_firstgoal/; freezes only if the PROPLINE_API_KEY repo secret is set; 1 request per freeze, at most every 3 h; shares the workflow daily budget)
         env:
-          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
+          PROPLINE_API_KEY: ${{ secrets.PROPLINE_API_KEY }}
+          PROPLINE_WORKFLOW_DAILY_CAP: "250"
+          PROPLINE_WORKFLOW_RESERVE: "100"
         run: python firstgoal_v60.py update || echo "first-goal log update skipped"
-      - name: Paper log (V6.3; snapshots/paper/; engine vs no-vig price for every pre-game game on today's slate, 75-min refetch gap plus one scan in the last 45 min, closing price, results; ESPN DraftKings fallback without the ODDS_API_KEY repo secret; ~3 credits/game/scan with the key, about 63 credits/night if only the three fixed crons fire, or ~150-170 if */30 also runs; no bets)
+      - name: Paper log (V6.8 PropLine; snapshots/paper/; engine vs no-vig price for every pre-game game on today's slate, 75-min refetch gap plus one scan in the last 45 min, closing price, results; ESPN DraftKings fallback without the PROPLINE_API_KEY repo secret or when the daily budget says stop; 1 request per scan for the whole slate, budget file snapshots/propline/budget.json caps the workflow at 250 requests per UTC day; no bets)
         env:
-          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
+          PROPLINE_API_KEY: ${{ secrets.PROPLINE_API_KEY }}
+          PROPLINE_WORKFLOW_DAILY_CAP: "250"
+          PROPLINE_WORKFLOW_RESERVE: "100"
         run: python paper_log_v63.py update || echo "paper log update skipped"
       - name: Prune old snapshots (V5.5, keeps the last 60 days)
         run: python snapshot_store.py prune --keep-days 60
@@ -79,7 +83,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           # snapshots/*.json is in .gitignore (keeps manual uploads small), so the bot force-adds them;
           # -A stages pruned (deleted) snapshots too.
-          git add -f -A snapshots/   # includes snapshots/accuracy/, snapshots/gematria/, snapshots/accuracy_blend/ and snapshots/accuracy_books/, snapshots/accuracy_firstgoal/ and snapshots/paper/
+          git add -f -A snapshots/   # includes snapshots/accuracy/, snapshots/gematria/, snapshots/accuracy_blend/ and snapshots/accuracy_books/, snapshots/accuracy_firstgoal/, snapshots/paper/ and snapshots/propline/ (daily request budget)
           if ! git diff --cached --quiet; then
             git commit -m "Update NHL slate snapshots"
             git push

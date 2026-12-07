@@ -416,12 +416,16 @@ def np_quote_cache():
 def np_live_odds_cached(api_key, regions, markets, *, key_pool=None):
     # Backward-compatible (frame, warnings); explicit short negative cooldown, never 30-min empty success.
     # When a KeyPool is present, rotation happens inside the fetch (before a 429 is cached).
+    # V6.8: PropLine, one bulk request for the whole slate per 30-min refresh, under the app's daily budget guard.
+    import propline_api_v68 as _pl
     cache = np_quote_cache()
     if key_pool is not None and key_pool.has_keys():
         def _fetch(k, **kw):
-            return fetch_odds(key_pool.first_value(), key_pool=key_pool, **kw)
+            return fetch_odds(key_pool.first_value(), key_pool=key_pool, budget=_pl.APP_BUDGET, **kw)
         return cache.get(_fetch, key_pool.cache_id(), regions, markets)
-    return cache.get(fetch_odds, api_key, regions, markets)
+    def _fetch1(k, **kw):
+        return fetch_odds(k, budget=_pl.APP_BUDGET, **kw)
+    return cache.get(_fetch1, api_key, regions, markets)
 
 @st.cache_resource(show_spinner=False)
 def np_odds_key_pool():
@@ -429,8 +433,8 @@ def np_odds_key_pool():
     return KeyPool()
 
 def np_api_key():
-    # V6.1: runtime read on every rerun. Top-level ODDS_API_KEY as before; when absent, case/alias names, an odds-named
-    # section or the environment (deploy_info_v61.find_odds_key). Only the location is kept, never the value.
+    # V6.8: runtime read on every rerun of PROPLINE_API_KEY (any capitalisation, a [propline] section or the
+    # environment; propline_api_v68.find_key). Only the location is kept, never the value.
     from deploy_info_v61 import find_odds_key
     try:
         value,where=find_odds_key(st.secrets)
@@ -440,7 +444,7 @@ def np_api_key():
     return value
 
 def np_odds_key_entries():
-    # Paid ODDS_API_KEY first, backup-named key second. Locations only go into session state.
+    # V6.8: the single PropLine key (PROPLINE_API_KEY). Locations only go into session state.
     from deploy_info_v61 import odds_key_entries
     try:
         return odds_key_entries(st.secrets)
@@ -463,8 +467,8 @@ if _np_key_pool.has_keys():
 elif _np_key_misconfigured:
     pass  # handled below as configuration error
 def np_extra_keys():
-    # V6.1 odds board: second odds credentials (backup The Odds API key = failover; SGO_API_KEY = SportsGameOdds game
-    # lines). Locations only are kept in session state; values stay in this rerun's locals.
+    # V6.1 odds board: optional SGO_API_KEY = SportsGameOdds game lines (PropLine has no backup key).
+    # Locations only are kept in session state; values stay in this rerun's locals.
     from deploy_info_v61 import find_extra_keys
     try:
         return find_extra_keys(st.secrets,primary=_np_key if isinstance(_np_key,str) else '')
@@ -477,21 +481,15 @@ try:   # names only, never values: shown when no odds key was recognised
 except Exception:
     _np_key_help=''
 def np_odds_regions():
-    # V6.4: default is all us+us2 books plus Pinnacle via The Odds API `bookmakers` parameter (25 keys = 3 credits
-    # per event per market). Optional secrets, neither is a credential:
-    #   ODDS_API_BOOKMAKERS  — comma-separated book keys (wins if both are set, same as the provider)
-    #   ODDS_API_REGIONS     — e.g. 'us' to save credits, or 'us,us2,us_ex' for exchanges
+    # V6.8: PropLine returns every book on the plan in one request. Optional PROPLINE_BOOKMAKERS secret (comma-separated
+    # PropLine book keys, not a credential) narrows the books; the cost is 1 request either way.
     import odds_board_v61 as _ob
     try:
-        bk = st.secrets.get('ODDS_API_BOOKMAKERS')
+        bk = st.secrets.get('PROPLINE_BOOKMAKERS')
     except Exception:
         bk = None
     try:
-        rg = st.secrets.get('ODDS_API_REGIONS')
-    except Exception:
-        rg = None
-    try:
-        return _ob.scope_token(_ob.feed_scope(regions_secret=rg, bookmakers_secret=bk))
+        return _ob.scope_token(_ob.feed_scope(bookmakers_secret=bk))
     except Exception:
         return _ob.scope_token(_ob.feed_scope())
 _np_regions=np_odds_regions()
@@ -541,8 +539,8 @@ if not _np_shared_quotes.empty:
     except Exception as _exc:  # V6.1: never let the price comparison take the page down
         _np_shared_error=f'Price comparison unavailable ({type(_exc).__name__}).'
 
-# V5.9: Projected scorers (odds) - one shared data load for Home + Odds. Source order: the Odds API quotes above (same
-# 30-min cache, no extra credits) -> free ESPN DraftKings props (cached 30 min) -> empty state. Odds only, never the model.
+# V5.9: Projected scorers (odds) - one shared data load for Home + Odds. Source order: the PropLine quotes above (same
+# 30-min cache, no extra requests) -> free ESPN DraftKings props (cached 30 min) -> empty state. Odds only, never the model.
 @st.cache_data(ttl=1800,show_spinner=False, max_entries=16)
 def np_espn_scorer_quotes(day, idx):
     return oddsc.fetch_espn(day, idx)
@@ -571,11 +569,12 @@ if np_flags.show_odds_scorers(st.secrets):
     except Exception:  # never break Home / Odds
         _np_odds_scorers=None
 # V6.0: First Goal Intelligence (firstgoal_v60) - separate market board for Prediction Models + Research. Only with
-# ODDS_API_KEY; tonight's events only; cached 30 min like the anytime feed (~2 credits per game per refresh).
+# PROPLINE_API_KEY; tonight's events only; cached 30 min like the anytime feed (1 PropLine request per refresh).
 @st.cache_data(ttl=1800,show_spinner=False, max_entries=8)
 def np_firstgoal_cached(api_key, day, _games, _rankings, sig, pool_id=''):
+    import propline_api_v68 as _pl
     pool = np_odds_key_pool() if pool_id else None
-    return fgv.fetch_board(api_key, day, _games, _rankings, key_pool=pool)
+    return fgv.fetch_board(api_key, day, _games, _rankings, key_pool=pool, budget=_pl.APP_BUDGET)
 
 _np_firstgoal=None
 _np_firstgoal_error=None
@@ -589,7 +588,7 @@ if _np_key:
     except Exception as _exc:  # never break the app
         _np_firstgoal_error=type(_exc).__name__
 else:
-    _np_firstgoal_error='No ODDS_API_KEY in Streamlit secrets: first-goal prices are not loaded (no demo prices are shown).'
+    _np_firstgoal_error='No PROPLINE_API_KEY in Streamlit secrets: first-goal prices are not loaded (no demo prices are shown).'
 _np_scorer_slot=st.container()  # V5.8: 'Scored tonight' header chip (filled after the live state below)
 # V6.1 white-screen hardening: every tab body (and the shared live state) runs inside safe_section, so one failing
 # section shows a compact warning and the other tabs still render. Some tabs publish names that later tabs read; when a

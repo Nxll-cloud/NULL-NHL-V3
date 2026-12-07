@@ -214,7 +214,7 @@ elif _np_shared_error:
 elif not _np_shared_discrepancies.empty:
     st.info('No pre-game price gaps for this slate’s unstarted games (only the Yes side of anytime goal counts). Odds lists every event.')
 elif _np_key and _np_source != 'Uploaded CSV':
-    st.info('Odds API connected, but no comparable goal-scorer quotes are currently available. Check Odds for coverage details.')
+    st.info('PropLine connected, but no comparable goal-scorer quotes are currently available. Check Odds for coverage details.')
 else:
-    st.info('No odds feed configured for this source. Add ODDS_API_KEY to Streamlit Secrets or upload a CSV in Odds.')
+    st.info('No odds feed configured for this source. Add PROPLINE_API_KEY to Streamlit Secrets or upload a CSV in Odds.')
 st.markdown(ui.footer("NULL’S PLAYBOOK · HOME · MATCHUP CENTER · ODDS · RESEARCH · NUMBERS · TRACK RECORD"),unsafe_allow_html=True)

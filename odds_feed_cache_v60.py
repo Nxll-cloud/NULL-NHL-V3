@@ -1,4 +1,4 @@
-"""Process-local quote cache: 30 min healthy, 60s partial, 30–300s explicit negative cooldown.
+"""Process-local quote cache: 30 min healthy, 15 min empty, 60s partial, 30 s–1 h explicit negative cooldown.
 No disk, secrets in keys/logs, background retries or provider requests beyond the existing fetch.
 """
 from copy import deepcopy
@@ -7,6 +7,28 @@ import threading
 import time
 import pandas as pd
 from odds_api_v45 import OddsFeedError, _items, _valid_price
+
+
+EMPTY_TTL = 900
+
+
+def error_ttl(exc):
+    """Negative-cache seconds for a feed error: auth 300; quota = Retry-After (60 s .. 1 h; the app's own budget
+    guard 15 min); network-type errors 60."""
+    st = getattr(exc, 'status', None) or {}
+    if exc.code == 'auth':
+        return 300
+    if exc.code == 'quota':
+        if st.get('provider_error') == 'budget_guard':
+            return 900
+        try:
+            ra = int(st.get('retry_after'))
+        except (TypeError, ValueError):
+            ra = 60
+        return max(60, min(3600, ra))
+    if exc.code in ('missing_key', 'configuration'):
+        return 30
+    return 60
 
 
 class QuoteCache:
@@ -33,15 +55,18 @@ class QuoteCache:
                 if frame.empty and len(status.get('issues') or {}) == 1:
                     state = next(iter(status['issues']))
                 status.update(state=state, quotes=len(frame))
+                # V6.8 (PropLine, 1,000 requests/day): an EMPTY healthy answer (no games / props not posted yet) is
+                # kept 15 min instead of 60 s, so an open app cannot re-poll an empty board every minute.
                 ttl = (1800 if state == 'ok' and not frame.empty else 60 if not frame.empty else
-                       300 if state == 'auth' else 30 if state in ('timeout','network','malformed','unavailable') else 60)
+                       300 if state == 'auth' else 60 if state in ('timeout','network','malformed','unavailable') else
+                       EMPTY_TTL)
                 error = None
             except OddsFeedError as exc:
                 frame, warnings = pd.DataFrame(), []
                 state = exc.code
                 status = dict(exc.status or {}, state=state, quotes=0)
                 error = OddsFeedError(exc.safe_message, code=exc.code, status=status)
-                ttl = 300 if state == 'auth' else 60 if state == 'quota' else 30
+                ttl = error_ttl(exc)
             now = self.clock()  # cooldown starts AFTER slow I/O, never expires during the request
             item = {'frame': frame.copy(deep=True), 'warnings': list(warnings), 'status': status,
                     'error': error, 'until': now + ttl, 'ttl': ttl}

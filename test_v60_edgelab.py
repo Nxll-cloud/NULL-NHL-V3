@@ -129,11 +129,13 @@ class Response:
 
 
 class Transport:
+    """V6.8 PropLine: one bulk /sports/hockey_nhl/odds call returns every event with its books."""
     def __init__(self,mode='valid'):
         self.mode,self.calls=mode,[]
-    def get(self,url,params,timeout):
-        event=url.endswith('/odds')
-        self.calls.append('event' if event else 'events')
+    def get(self,url,params,timeout,headers=None):
+        assert url.endswith('/sports/hockey_nhl/odds') and 'apiKey' not in params
+        assert headers is None or headers.get('X-API-Key')==KEY
+        self.calls.append('bulk')
         if self.mode in ('timeout','network'):
             cls=requests.Timeout if self.mode=='timeout' else requests.ConnectionError
             raise cls('https://provider/?apiKey=DO_NOT_LEAK_RAW_RESPONSE')
@@ -141,24 +143,22 @@ class Transport:
             return Response(status=int(self.mode))
         if self.mode=='bad_json':
             return Response(bad_json=True)
-        if not event:
-            return Response([] if self.mode=='no_events' else [{'id':'opaque-provider-id',
-                'home_team':'Colorado Avalanche','away_team':'Edmonton Oilers','commence_time':TIME}])
-        if self.mode=='event403':
-            return Response(status=403)
-        markets=[] if self.mode in ('empty','live_omitted') else [{'key':'player_points' if self.mode=='wrong_market' else 'player_goal_scorer_anytime',
-            'last_update':'2026-11-07T22:55:00Z','outcomes':[{'description':'Connor McDavid','name':'Yes','price':220}]}]
-        return Response({'bookmakers':[{'title':'Audit Book','markets':markets}]})
+        if self.mode=='no_events':
+            return Response([])
+        markets=[] if self.mode in ('empty','live_omitted') else [{'key':'player_points' if self.mode=='wrong_market' else 'player_goals',
+            'last_update':'2026-11-07T22:55:00Z','outcomes':[{'description':'Connor McDavid','name':'Over','point':0.5,'price':220}]}]
+        return Response([{'id':'opaque-provider-id','home_team':'Colorado Avalanche','away_team':'Edmonton Oilers','commence_time':TIME,
+                          'bookmakers':[{'key':'auditbook','title':'Audit Book','markets':markets}]}])
 
 
 def fetched(transport,cache=None):
     if cache:
-        return cache.get(lambda key,**kw:api.fetch_odds(key,session=transport,**kw),KEY,'us','player_goal_scorer_anytime')
+        return cache.get(lambda key,**kw:api.fetch_odds(key,session=transport,**kw),KEY,'all','player_goal_scorer_anytime')
     return api.fetch_odds(KEY,session=transport)
 
 
 @pytest.mark.parametrize('mode,code,ttl',[('401','auth',300),('403','auth',300),('429','quota',60),
-                                         ('503','unavailable',30),('timeout','timeout',30),('network','network',30),('bad_json','malformed',30)])
+                                         ('503','unavailable',60),('timeout','timeout',60),('network','network',60),('bad_json','malformed',60)])
 def test_typed_safe_errors_cooldown_without_rerun_hammering(mode,code,ttl):
     now=[0];cache=QuoteCache(clock=lambda:now[0]);t=Transport(mode)
     for _ in range(2):
@@ -173,13 +173,13 @@ def test_typed_safe_errors_cooldown_without_rerun_hammering(mode,code,ttl):
     assert not fetched(t,cache)[0].empty
 
 
-@pytest.mark.parametrize('mode',['empty','no_events','live_omitted','event403'])
-def test_empty_and_event_error_not_cached_as_30_min_healthy_success(mode):
+@pytest.mark.parametrize('mode',['empty','no_events','live_omitted','wrong_market'])
+def test_empty_not_cached_as_30_min_healthy_success(mode):
     now=[0];cache=QuoteCache(clock=lambda:now[0]);t=Transport(mode)
     frame,warnings=fetched(t,cache)
     assert frame.empty and frame.attrs['feed_status']['state']!='ok'
     wait=frame.attrs['feed_status']['cache_seconds']
-    assert wait<=300
+    assert wait==900          # V6.8: empty answers are kept 15 min (free tier: 1,000 requests/day)
     calls=len(t.calls);t.mode='valid';fetched(t,cache)
     assert len(t.calls)==calls
     now[0]=wait+1
@@ -189,31 +189,10 @@ def test_empty_and_event_error_not_cached_as_30_min_healthy_success(mode):
 def test_healthy_success_cached_30_minutes_and_key_isolation():
     now=[0];cache=QuoteCache(clock=lambda:now[0]);t=Transport()
     frame,_=fetched(t,cache);assert frame.attrs['feed_status']['cache_seconds']==1800
-    fetched(t,cache);assert t.calls==['events','event']
+    fetched(t,cache);assert t.calls==['bulk']
     # No token literal retained in identity keys.
     assert KEY not in repr(list(cache.entries)) and KEY not in repr(list(cache.events))
-    now[0]=1801;fetched(t,cache);assert len(t.calls)==4
-
-
-def test_partial_retry_does_not_refetch_healthy_paid_events():
-    class Partial(Transport):
-        def get(self,url,params,timeout):
-            if url.endswith('/events'):
-                self.calls.append('events');return Response([{'id':'good'},{'id':'failed'}])
-            which='failed' if '/failed/' in url else 'good'
-            self.calls.append(which)
-            if which=='failed' and self.mode=='partial':
-                raise requests.Timeout('secret-url')
-            return Response({'bookmakers':[{'title':'Audit Book','markets':[{'key':'player_goal_scorer_anytime',
-                'last_update':'2026-11-07T22:55:00Z','outcomes':[{'description':'Connor McDavid','name':'Yes','price':220}]}]}]})
-    now=[0];cache=QuoteCache(clock=lambda:now[0]);t=Partial('partial')
-    frame,warnings=fetched(t,cache)
-    assert len(frame)==1 and warnings and frame.attrs['feed_status']['state']=='partial'
-    assert frame.attrs['feed_status']['failed_events']==1
-    t.mode='valid';now[0]=61
-    frame,warnings=fetched(t,cache)
-    assert len(frame)==2 and not warnings
-    assert t.calls.count('good')==1 and t.calls.count('failed')==2
+    now[0]=1801;fetched(t,cache);assert len(t.calls)==2
     assert frame.attrs['feed_status']['event_requests']==1
 
 
@@ -260,7 +239,7 @@ v5.html_block(st,elv58.table_html(_el_priced,_el_unpriced,logo=lambda t:'',limit
 '''
 
 
-@pytest.mark.parametrize('mode',['missing','401','403','429','503','timeout','network','bad_json','no_events','empty','live_omitted','event403','wrong_market','valid'])
+@pytest.mark.parametrize('mode',['missing','401','403','429','503','timeout','network','bad_json','no_events','empty','live_omitted','wrong_market','valid'])
 def test_shared_loader_and_price_modules_render_correct_safe_status(mode):
     import streamlit as st
     from streamlit.testing.v1 import AppTest
@@ -268,7 +247,7 @@ def test_shared_loader_and_price_modules_render_correct_safe_status(mode):
     app=AppTest.from_string(app_source(),default_timeout=30)
     app.session_state['case']=mode
     if mode!='missing':
-        app.secrets['ODDS_API_KEY']=KEY
+        app.secrets['PROPLINE_API_KEY']=KEY
     app.run()
     assert not app.exception
     assert '_quote_origin' not in app.session_state['shared_schema']
@@ -279,11 +258,10 @@ def test_shared_loader_and_price_modules_render_correct_safe_status(mode):
         assert el.NO_PRICES_TITLE not in html and '+1.7 pts' in html
     else:
         assert el.NO_PRICES_TITLE in html
-    if mode in ('401','403','event403'):
+    if mode in ('401','403'):
         assert '401/403' in html and 'No provider key:' not in html
-    if mode=='429':assert 'quota / rate limit' in html
-    if mode=='missing':assert 'top-level ODDS_API_KEY' in html
-    if mode=='wrong_market':assert 'unsupported market' in html
+    if mode=='429':assert 'daily request limit' in html
+    if mode=='missing':assert 'PROPLINE_API_KEY' in html
 
 
 @pytest.mark.parametrize('change',[{'source':'DEMO'},{'source':'Synthetic'},{'source':'Simulated'},{'demo':True},{'line':1.5}])
@@ -291,21 +269,13 @@ def test_explicit_demo_prices_and_unsupported_lines_are_not_live(change):
     assert not prepared([quote(**change)])[0]
 
 
-def test_malformed_event_list_or_payload_returns_safe_typed_diagnostics():
+def test_malformed_event_list_returns_safe_typed_diagnostics():
     class Broken(Transport):
-        def get(self,url,params,timeout):
-            if url.endswith('/events'):
-                return Response({'raw_secret':'DO_NOT_LEAK'})
-            return Response([])
+        def get(self,url,params,timeout,headers=None):
+            return Response({'raw_secret':'DO_NOT_LEAK'})
     with pytest.raises(api.OddsFeedError) as exc:
         fetched(Broken())
     assert exc.value.code=='malformed' and 'DO_NOT_LEAK' not in str(exc.value)
-    class EventBroken(Transport):
-        def get(self,url,params,timeout):
-            return Response([]) if url.endswith('/odds') else super().get(url,params,timeout)
-    frame,warnings=fetched(EventBroken(),QuoteCache())
-    assert frame.empty and frame.attrs['feed_status']['state']=='malformed'
-    assert warnings and 'DO_NOT_LEAK' not in json.dumps(frame.attrs)
 
 
 def test_scoped_prices_null_source_frame_and_csv_schema_warning_render():
@@ -328,7 +298,7 @@ def test_configuration_types_do_not_issue_provider_requests():
     from streamlit.testing.v1 import AppTest
     for key in (False,123,{'nested':'DO_NOT_LEAK'}):
         st.cache_resource.clear()
-        app=AppTest.from_string(app_source());app.secrets['ODDS_API_KEY']=key;app.run()
+        app=AppTest.from_string(app_source());app.secrets['PROPLINE_API_KEY']=key;app.run()
         assert not app.exception
         html=' '.join(h.value for h in app.get('html'))
         assert 'Invalid provider key configuration' in html and 'DO_NOT_LEAK' not in html
@@ -354,7 +324,7 @@ def test_slow_failure_cooldown_starts_after_io_not_before():
         raise api.OddsFeedError('safe timeout',code='timeout')
     with pytest.raises(api.OddsFeedError):cache.get(slow,KEY,'us','anytime')
     with pytest.raises(api.OddsFeedError) as e:cache.get(slow,KEY,'us','anytime')
-    assert len(calls)==1 and e.value.status['retry_after_seconds']==30
+    assert len(calls)==1 and e.value.status['retry_after_seconds']==60
     def slow_event():
         calls.append(2);now[0]+=1000
         raise api.OddsFeedError('safe timeout',code='timeout')

@@ -46,7 +46,7 @@ class _Resp:
 
 
 def _provider(snap, books):
-    """Canned The Odds API payloads (event list + per-event odds), same shape the live provider returns."""
+    """Canned PropLine bulk payload (events with their books; player_goals Over 0.5 shape), as the live provider returns."""
     events, odds = [], {}
     for g in snap['games']:
         eid = f"ev{g['Game ID']}"
@@ -55,8 +55,8 @@ def _provider(snap, books):
         players = [r['Player'] for t in (g['Away'], g['Home']) for r in [r for r in snap['rankings'] if r['Team'] == t][:6]]
         odds[eid] = dict(ev, bookmakers=[
             {'key': b.lower(), 'title': b, 'last_update': '2099-01-05T07:00:00Z', 'markets': [
-                {'key': 'player_goal_scorer_anytime', 'last_update': '2099-01-05T07:00:00Z',
-                 'outcomes': [{'name': 'Yes', 'description': pl, 'price': 200 + 25 * n + 5 * i} for i, pl in enumerate(players)]}]}
+                {'key': 'player_goals', 'last_update': '2099-01-05T07:00:00Z',
+                 'outcomes': [{'name': 'Over', 'point': 0.5, 'description': pl, 'price': 200 + 25 * n + 5 * i} for i, pl in enumerate(players)]}]}
             for n, b in enumerate(books)])
     return events, odds
 
@@ -72,14 +72,13 @@ def _render(mp, tmp_path, *, key=True, feed='data', books=('DraftKings', 'FanDue
     def fake_get(self, url, params=None, **kw):   # the provider HTTP call; patched on the class so no module reload can undo it
         if feed == 'error':
             raise requests.Timeout('simulated')
-        if url.endswith('/events'):
-            return _Resp(events)
-        return _Resp(odds[url.split('/events/')[1].split('/')[0]])
+        assert url.endswith('/sports/hockey_nhl/odds') and 'apiKey' not in (params or {})
+        return _Resp([odds[e['id']] for e in events])
     mp.setattr(requests.Session, 'get', fake_get)
-    for name in ('ODDS_API_KEY', 'odds_api_key', 'PAID_ODDS_API_KEY', 'BACKUP_ODDS_API_KEY'):
+    for name in ('PROPLINE_API_KEY', 'ODDS_API_KEY', 'PAID_ODDS_API_KEY'):
         mp.delenv(name, raising=False)
     if key:
-        mp.setenv('ODDS_API_KEY', 'test-key-not-real')
+        mp.setenv('PROPLINE_API_KEY', 'test-key-not-real')
     at = kit.run_app(mp, tmp_path, session={'playbook_v42_date': DAY})
     assert not at.exception
     html = ' '.join(h.value for h in at.get('html'))

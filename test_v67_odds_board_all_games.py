@@ -52,7 +52,7 @@ def test_odds_tab_defaults_are_all_games_and_fetch_is_not_windowed():
     assert "np_live_odds_cached(_np_key,_np_regions,'player_goal_scorer_anytime',key_pool=_np_key_pool)" in app
     assert 'keep_event' not in app
     # Game lines stay one bulk call for every event; props stay on the existing cache.
-    assert 'One request for all events' in board
+    assert 'ONE request for all events' in board
     assert "tonight’s slate · all games · display only" in board
 
 

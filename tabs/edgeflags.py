@@ -15,7 +15,7 @@ with _c1: _ef_min=st.slider('Flag when edge ≥ (pts)',0.0,10.0,eflags.MIN_EDGE*
 with _c2: _ef_sort=st.toggle('Flagged games first',value=True,key='v56_ef_sort')
 with _c3: _ef_top=st.selectbox('Shooters per game',[3,5,8],index=1,key='v56_ef_top')
 if _ef_demo:
-    st.warning('DEMO lines: no ODDS_API_KEY in Streamlit secrets and no uploaded CSV, so these opening prices are synthetic '
+    st.warning('DEMO lines: no PROPLINE_API_KEY in Streamlit secrets and no uploaded CSV, so these opening prices are synthetic '
                '(season goals/game + 5% vig), not sportsbook prices. Add a key or a CSV on the Odds tab for real lines.')
 _ef_cards=[]
 _ef_rec=sctn.active(st.session_state,np_day)  # V5.9: scored-tonight badge (display only; settled rows stay unflagged)
@@ -41,7 +41,7 @@ else:
             st.dataframe(sctn.mark_frame_by_id(_ef_df[['game','state','rank','name','team','lambda','model_p','american','implied','edge','settled','flag','line_source','pid']],_ef_rec,'pid'),
                          hide_index=True,width='stretch')
 st.caption('λ: pregame = prior shots/game × shrunk sh% (k=50); live = the player’s current scoring rate × remaining minutes; final = no flag. '
-           'A player who already scored is settled (anytime prop won) and never flagged. Openers: the Odds API current-odds endpoint has no '
+           'A player who already scored is settled (anytime prop won) and never flagged. Openers: the PropLine current-odds endpoint used here has no '
            'historical openers, so the opener is the first quote this session saw (kept with remember_openers). Moneyline is not flagged: the model has no win-probability part. '
            'Model estimates are uncalibrated; entertainment and research only.')
 if xgm.attribution(_v56_results): st.caption(xgm.attribution(_v56_results)+' (model chances use shot quality; non-commercial use, see MoneyPuck terms).')  # V5.9 credit

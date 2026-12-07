@@ -300,7 +300,7 @@ def code_hash():
     return h.hexdigest()[:16]
 
 
-LINES_BLOCKED = ('blocked: no historical opening anytime-goal lines available (Odds API historical endpoint needs a paid key; '
+LINES_BLOCKED = ('blocked: no historical opening anytime-goal lines available (historical odds endpoints need a paid plan; '
                  'no CSV supplied). Supply one with --lines; template backtests/opening_lines_template.csv')
 
 

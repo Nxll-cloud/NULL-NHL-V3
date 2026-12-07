@@ -3,10 +3,10 @@
 Odds only: this section never mixes in the app's model chance (it is a market view, shown on its own).
 
 Source order (first one with prices wins; the label + timestamps are always shown):
-  1. The Odds API (``player_goal_scorer_anytime``, US books incl. FanDuel / DraftKings) - only when ODDS_API_KEY is set
-     in Streamlit secrets. It REUSES the quotes app.py already fetches for the Odds tab (``np_live_odds_cached``,
-     30-minute cache), so this section makes no extra Odds API calls. Cost on The Odds API: 1 credit per event per
-     region per market (events list is free), i.e. ~N games credits per refresh.
+  1. PropLine (market ``player_goals``, kept internally as ``player_goal_scorer_anytime``; every book PropLine carries)
+     - only when PROPLINE_API_KEY is set in Streamlit secrets. It REUSES the quotes app.py already fetches for the Odds
+     tab (``np_live_odds_cached``, 30-minute cache), so this section makes no extra requests (1 PropLine request per
+     refresh covers the whole slate).
   2. ESPN's free public feed (DraftKings 'Anytime Goalscorer' prop prices, one book): scoreboard -> per-game propBets +
      2 team rosters for names. Cached 30 minutes by the app.
   3. Nothing -> an empty state. Never demo data dressed as real (``demo`` is always False here).
@@ -33,7 +33,7 @@ FAIR_FACTOR = 0.86
 METHOD_NOTE = ('No-vig % = implied chance × 0.86 (fixed margin; the anytime market only posts “Yes” prices, so a '
                'per-player devig is impossible; 0.86 = real scoring rate ÷ implied on 4,958 DraftKings props). '
                'Consensus = median across books.')
-SOURCE_API, SOURCE_ESPN = 'The Odds API', 'ESPN (DraftKings)'
+SOURCE_API, SOURCE_ESPN = 'PropLine', 'ESPN (DraftKings)'
 MARKET = 'player_goal_scorer_anytime'
 BOOK_ORDER = ('FanDuel', 'DraftKings')
 BOOK_SHORT = {'FanDuel': 'FD', 'DraftKings': 'DK', 'BetMGM': 'MGM', 'Caesars': 'CZR', 'BetRivers': 'BR', 'ESPN BET': 'ESPN',
@@ -311,7 +311,7 @@ def fetch_espn(day, idx, getter=None, timeout=12, workers=6):
 
 
 def load(day, games, rankings, api_quotes=None, espn_fetch=None, now=None):
-    """Source order The Odds API -> ESPN (DraftKings) -> nothing. ``espn_fetch(day, idx)`` returns (quotes, warnings)
+    """Source order PropLine -> ESPN (DraftKings) -> nothing. ``espn_fetch(day, idx)`` returns (quotes, warnings)
     (the app passes a cached wrapper). Returns {source, rows, fetched_at, updated, books, warnings, demo: False}."""
     now = now or datetime.now(timezone.utc)
     idx = slate_index(games, rankings)
@@ -363,7 +363,7 @@ def section_html(data, limit=10, per_game=True, hint=''):
             'market view only, not the model</p></div>')
     rows = (data or {}).get('rows') or []
     if not rows:
-        why = 'No sportsbook anytime-goal prices are available right now (no Odds API key configured and the free DraftKings feed returned nothing).'
+        why = 'No sportsbook anytime-goal prices are available right now (no PROPLINE_API_KEY configured and the free DraftKings feed returned nothing).'
         if (data or {}).get('source') is None and (data or {}).get('warnings'):
             why += ' ' + e('; '.join(data['warnings'][:2]))
         return f'<section class="sec v59-os empty">{head}<div class="os-empty">{e(why)}</div></section>'

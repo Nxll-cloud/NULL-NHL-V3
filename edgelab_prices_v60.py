@@ -10,10 +10,10 @@ from matchup_center_v54 import TEAM_NAMES
 ET = ZoneInfo('America/New_York')
 MARKETS = {'player_goal_scorer_anytime', 'anytime goal', 'anytime goalscorer', 'anytime goal scorer'}
 STATES = {
-    'missing_key': 'No provider key: set top-level ODDS_API_KEY in Streamlit secrets (environment-only is not read).',
-    'configuration': 'Invalid provider key configuration: top-level ODDS_API_KEY must be a string.',
-    'auth': 'Provider rejected credentials or market access (401/403).',
-    'quota': 'Provider quota / rate limit reached (429).',
+    'missing_key': 'No provider key: set PROPLINE_API_KEY in Streamlit secrets.',
+    'configuration': 'Invalid provider key configuration: PROPLINE_API_KEY must be a string.',
+    'auth': 'PropLine rejected the key or the plan does not include this data (401/403).',
+    'quota': 'PropLine daily request limit or rate limit reached (429), or the app\u2019s daily budget guard paused calls.',
     'timeout': 'Provider request timed out.', 'network': 'Provider network unavailable.',
     'malformed': 'Malformed provider data; no invented prices.', 'unavailable': 'Provider temporarily unavailable.',
     'empty': 'Provider returned no available quotes: markets may be omitted, suspended/live or unavailable.',

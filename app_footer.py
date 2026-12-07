@@ -13,7 +13,7 @@ SOURCES = (
     ('NHL API', 'https://api-web.nhle.com'),
     ('ESPN', 'https://www.espn.com/nhl/'),
     ('MoneyPuck', 'https://moneypuck.com/data.htm'),
-    ('The Odds API', 'https://the-odds-api.com'),
+    ('PropLine', 'https://prop-line.com'),
 )
 MONEYPUCK_TERMS = 'MoneyPuck data used under its terms: non-commercial use, with credit to MoneyPuck.com'
 NOT_AFFILIATED = 'Not affiliated with or endorsed by the NHL'

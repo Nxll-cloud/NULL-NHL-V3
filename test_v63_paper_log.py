@@ -112,7 +112,7 @@ def test_no_key_uses_espn_fallback_and_429_falls_back(tmp_path):
              'updated': '2026-12-01T22:25:00Z', 'pid': '1'}]
     _run(tmp_path, api_key='', fetch_espn=lambda d, i: (espn, []))
     rec = _load(tmp_path)
-    assert rec['last_source'] == 'espn' and 'no ODDS_API_KEY' in rec['last_note']
+    assert rec['last_source'] == 'espn' and 'no PROPLINE_API_KEY' in rec['last_note']
     assert pl.expand(rec, 1)['close']['flags'] == ['few'] and pl.expand(rec, 2)['close'] is None
 
     def quota(k, r):
@@ -318,7 +318,7 @@ def test_prune_only_in_paper_dir(tmp_path):
 
 def test_section_html_empty_and_rows_no_staking_language():
     empty = pl.section_html(None, DAY)
-    assert 'No paper-log entries' in empty and 'ODDS_API_KEY' in empty
+    assert 'No paper-log entries' in empty and 'PROPLINE_API_KEY' in empty
     P = {'1': ['Al <b>', 'BOS', 'C', 0.40, None, None, [0, 0.20, 300, 'FD', 2, 30, 90, 'fds'], None],
          '2': ['Bo', 'TOR', 'D', 0.25, None, None, [0, 0.20, 500, 'FD', 5, 10, 5, ''], 1],
          '3': ['Cy', 'TOR', 'D', 0.10, None, None, None, None]}
@@ -349,8 +349,8 @@ def test_workflow_step_and_edgelab_view_wired():
     assert 'python paper_log_v63.py update || echo "paper log update skipped"' in wf
     assert 'python paper_log_v63.py prune --keep-days 180 || echo' in wf
     assert wf.index('firstgoal_v60.py update') < wf.index('paper_log_v63.py update') < wf.index('Commit updated snapshots')
-    seg = wf[wf.index('Paper log (V6.3'):wf.index('paper_log_v63.py update')]
-    assert 'ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}' in seg
+    seg = wf[wf.index('Paper log (V6.8'):wf.index('paper_log_v63.py update')]
+    assert 'PROPLINE_API_KEY: ${{ secrets.PROPLINE_API_KEY }}' in seg and 'ODDS_API_KEY' not in seg
     assert '7 16 * * *' in wf and '7 20 * * *' in wf and '37 23 * * *' in wf
     assert 'cron: "*/30 * * * *"' in wf
     tab = (ROOT / 'tabs' / 'edgelab.py').read_text()

@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parent
 def test_footer_text_has_every_required_part():
     md = app_footer.footer_md()
     assert '21+' in md and '1-800-GAMBLER' in md
-    for name in ('NHL API', 'ESPN', 'MoneyPuck', 'The Odds API'):
+    for name in ('NHL API', 'ESPN', 'MoneyPuck', 'PropLine'):
         assert f'[{name}](' in md
     assert 'MoneyPuck data used under its terms' in md and 'non-commercial' in md
     assert 'Not affiliated with or endorsed by the NHL' in md

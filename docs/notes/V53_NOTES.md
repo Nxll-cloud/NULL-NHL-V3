@@ -7,6 +7,6 @@
 - Odds Intelligence: hero with source and feed-status chips, KPI strip incl. largest payout gap, four-column filter bar, per-prop odds cards (best price, low price, payout-gap meter, book count, identity badges), and a compact comparison table with a progress-column payout gap. Existing per-row “compare all prices” expanders preserved.
 - Robustness: malformed / non-JSON odds responses raise a clean feed error; non-dict events, null lists, bool / NaN / infinite prices are dropped; NaN venue / team / form values no longer crash numerology, targets or leaders; empty slates show a clear message; snapshot files with non-object JSON or bad timestamps are rejected; HTML in names is escaped; image URLs are validated.
 - Behaviour changes (documented): Home price-gap leader now matches odds names with the same normalized name rule as Odds Intelligence (case / accent / punctuation insensitive); rows with a missing gap are skipped rather than ranked; the default slate date is today in America/New_York instead of the server’s clock. Scoring semantics on valid inputs are unchanged.
-- CSV template is now a single source (`playbook_odds.CSV_TEMPLATE`). `ODDS_API_KEY` stays in Streamlit secrets; no credentials in the bundle.
+- CSV template is now a single source (`playbook_odds.CSV_TEMPLATE`). The odds key (`PROPLINE_API_KEY` since V6.8) stays in Streamlit secrets; no credentials in the bundle.
 - 38 new tests in `test_v53_robustness.py`; full suite 134 passing (V5.2: 96).
 - Gematria remains recreational, not a predictive model or calibrated probability.

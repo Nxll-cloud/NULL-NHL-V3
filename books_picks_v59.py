@@ -9,10 +9,10 @@ Top 10 here = that order, keeping only players matched to an NHL id (the accurac
 The cross-book outlier view (playbook_odds.compare_odds, best vs worst price) is shown as context only, as on the
 Odds tab; it does not re-rank.
 
-Books actually covered (see odds_scorers_v59 + app.py np_live_odds_cached(..., 'us', ...)):
-  * The Odds API, regions 'us' + 'us2' (V6.3; ODDS_API_REGIONS secret overrides) and only when ODDS_API_KEY is in Streamlit secrets (DraftKings, FanDuel, BetMGM,
-    Caesars*, Fanatics* (*paid plan), BetRivers, ...). Hard Rock Bet is region 'us2' (now requested); Novig 'us_ex' - not requested
-    by the app. Circa is not offered by The Odds API at all.
+Books actually covered (see odds_scorers_v59 + app.py np_live_odds_cached):
+  * V6.8: PropLine, every book it carries for NHL anytime goal (DraftKings, FanDuel, BetMGM, Fanatics, BetRivers, Hard Rock
+    Bet, Pinnacle, Novig ... as PropLine posts them; Caesars, bet365 and Circa only on PropLine plans of $39/month+), and
+    only when PROPLINE_API_KEY is in Streamlit secrets.
   * Otherwise ESPN's free public feed = DraftKings only (one book: "consensus" is then DraftKings' no-vig price).
 The workflow has no odds key, so frozen nights use the ESPN (DraftKings) source; the record says which.
 
@@ -42,10 +42,9 @@ KEEP_DAYS = 90
 MAX_BYTES = 95 * 1024
 REFREEZE_MIN = 120       # workflow runs every 30 min; refetch ESPN at most every 2 h before first puck drop
 REQUESTED = ('Hard Rock Bet', 'DraftKings', 'Fanatics', 'Circa', 'Novig')
-COVERAGE_NOTE = ('Books covered: DraftKings (free ESPN feed, used by the nightly freeze). With an Odds API key the app '
-                 'adds regions “us” + “us2” books (FanDuel, BetMGM, Caesars and Fanatics on paid plans, Hard Rock Bet, '
-                 'theScore Bet …). Not covered: Novig (us_ex, not requested unless ODDS_API_REGIONS adds it), Circa (not on '
-                 'The Odds API).')
+COVERAGE_NOTE = ('Books covered: DraftKings (free ESPN feed, used by the nightly freeze). With PROPLINE_API_KEY the app '
+                 'adds every book PropLine posts for the game (FanDuel, BetMGM, Fanatics, BetRivers, Hard Rock Bet, '
+                 'Pinnacle, Novig …). Caesars, bet365 and Circa need a PropLine plan of $39/month or more.')
 HASHED_KEYS = ('schema', 'day', 'kind', 'source', 'method', 'books', 'odds_updated', 'frozen_at', 'first_start', 'top', 'rows')
 _NAME = re.compile(r'^(\d{4}-\d{2}-\d{2})\.json$')
 
@@ -136,8 +135,8 @@ def save(rec, root=None):
 
 
 def update(now=None, snap_root=None, root=None, acc_root=None, fetch=None, log=print):
-    """Freeze tonight pre-game (ESPN DraftKings via odds_scorers_v59.load; api_quotes=None, so never an Odds API
-    credit), then score past frozen nights from the accuracy entry. ``fetch(day, idx)`` = odds_scorers espn_fetch
+    """Freeze tonight pre-game (ESPN DraftKings via odds_scorers_v59.load; api_quotes=None, so never a PropLine
+    request), then score past frozen nights from the accuracy entry. ``fetch(day, idx)`` = odds_scorers espn_fetch
     (tests inject one). Never raises."""
     now = now or datetime.now(timezone.utc)
     snap_root = snap_root or acc.SNAP_DIR

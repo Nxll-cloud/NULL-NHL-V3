@@ -29,7 +29,23 @@ Before pushing to GitHub: `python check_repo_size.py` (see `GITHUB_UPLOAD.md`).
 
 Run: `pip install -r requirements.txt && streamlit run app.py`. Tests: `python -m pytest -q` (offline: `conftest.py` blocks all outbound sockets; fixtures in `test_fixtures_v54/`).
 
-Secrets: `ODDS_API_KEY` (and, in the future, `SGO_API_KEY`) are read only from Streamlit secrets (`.streamlit/secrets.toml` locally, the app's Secrets panel on Streamlit Cloud). Never commit them.
+Secrets: `PROPLINE_API_KEY` (odds provider, V6.8; optional `SGO_API_KEY`) is read from Streamlit secrets (`.streamlit/secrets.toml` locally, the app's Secrets panel on Streamlit Cloud) or the `PROPLINE_API_KEY` environment variable. Never commit it. Example: `docs/secrets.example.toml`.
+
+### Odds provider: PropLine (V6.8)
+
+* All sportsbook prices (anytime-goal and first-goal props, game lines, the multi-book odds board, Home price gap and
+  price intelligence, EdgeLab prices, the paper log and the first-goal workflow log) come from
+  [PropLine](https://prop-line.com) (`propline_api_v68.py`). The key is sent only as the `X-API-Key` HTTP header, never
+  in a URL. Older odds secret names from before V6.8 are no longer read; rename yours to `PROPLINE_API_KEY`.
+* Free tier: 1,000 requests per UTC day (resets 7 PM ET in winter). One request returns every game on the slate with
+  every book, so the app uses ~1 request per 30-minute refresh per market group (anytime props, game lines, first goal),
+  plus an in-app daily budget guard (`PROPLINE_APP_DAILY_CAP`, default 600; stops when fewer than
+  `PROPLINE_APP_RESERVE`, default 150, are left). Optional secret `PROPLINE_BOOKMAKERS` (comma-separated PropLine book
+  keys) narrows the books.
+* GitHub Actions: add the repository secret `PROPLINE_API_KEY` (Settings → Secrets and variables → Actions). The paper
+  log and first-goal log share a daily budget file (`snapshots/propline/budget.json`, cap `PROPLINE_WORKFLOW_DAILY_CAP`
+  default 250, reserve `PROPLINE_WORKFLOW_RESERVE` default 100). Without the secret the paper log uses the free ESPN
+  DraftKings prices.
 
 The tracker writes a SQLite file to `data/prediction_tracker_v54.sqlite` (override with `PLAYBOOK_TRACKER_DB`). On Streamlit Community Cloud the filesystem is ephemeral, so use the Track Record tab's **Export JSON** regularly and re-import after a redeploy.
 
@@ -48,4 +64,4 @@ The tracker writes a SQLite file to `data/prediction_tracker_v54.sqlite` (overri
 
 ## Earlier releases
 
-NHL slate analytics with V4.4 scheduled snapshots and mobile dashboard, plus optional sportsbook odds via The Odds API and CSV fallback. See `docs/notes/V44_NOTES.md` and `docs/notes/V45_NOTES.md` for setup.
+NHL slate analytics with V4.4 scheduled snapshots and mobile dashboard, plus optional sportsbook odds (The Odds API until V6.7, PropLine since V6.8) and CSV fallback. See `docs/notes/V44_NOTES.md` and `docs/notes/V45_NOTES.md` for setup.

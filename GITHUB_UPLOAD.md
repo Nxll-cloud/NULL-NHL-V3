@@ -27,7 +27,7 @@ check the Changes list (same rules as below) → Commit to main → Publish repo
 * `venv/`, `.venv/`, `env/`, `__pycache__/`, `.pytest_cache/`
 * `*.zip` (release zips), `data/` and every `*.sqlite*` (tracker + EdgeLab stores)
 * `snapshots/*.json` (the GitHub workflow generates and force-adds them; `snapshots/.gitkeep` keeps the folder)
-* `.streamlit/secrets.toml` — **never** commit `ODDS_API_KEY`; put it in Streamlit Cloud → App → Settings → Secrets.
+* `.streamlit/secrets.toml` — **never** commit `PROPLINE_API_KEY`; put it in Streamlit Cloud → App → Settings → Secrets.
   `SGO_API_KEY` (future) is read only from `st.secrets` as well.
 * logs (`*.log`, `logs/`), screenshots (`playbook_screens/`), videos and GIFs (`*.mp4`, `*.gif`)
 

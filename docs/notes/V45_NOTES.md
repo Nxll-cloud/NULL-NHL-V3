@@ -4,7 +4,7 @@ Preserves V4.4 GitHub Actions NHL slate precomputation, three-season history, an
 
 ## Setup
 1. Obtain your own The Odds API key and confirm NHL player-prop market coverage for your plan and region.
-2. Streamlit Cloud → App settings → Secrets: `ODDS_API_KEY = "your_key_here"`. Do not commit keys to GitHub.
+2. Streamlit Cloud → App settings → Secrets: `PROPLINE_API_KEY = "your_key_here"` (V6.8+; the provider is now PropLine, see README). Do not commit keys to GitHub.
 3. Open the Odds tab. Select region and provider market keys; default `player_goal_scorer_anytime` is subject to actual provider support. Compare API quotes or upload CSV.
 4. Provider calls are cached for 30 minutes per API key/region/market configuration while the page is open. They are **not** scheduled by GitHub Actions. Scheduled NHL statistical snapshots remain independent.
 

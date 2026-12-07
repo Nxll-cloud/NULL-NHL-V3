@@ -2,6 +2,23 @@
 
 Newest first. Model details: [MODEL_CARD.md](MODEL_CARD.md). Older release notes: [docs/notes/](docs/notes/).
 
+## Odds provider switched to PropLine (2026-12-07)
+
+* New `propline_api_v68.py`: the one PropLine client. Key = Streamlit secret `PROPLINE_API_KEY` (any capitalisation, a
+  `[propline]` section, or the `PROPLINE_API_KEY` environment variable), sent only as the `X-API-Key` header. Base URL
+  `https://api.prop-line.com/v1`; NHL is `hockey_nhl`.
+* Every odds feature now calls ONE bulk endpoint, `/v1/sports/hockey_nhl/odds?markets=...`, which returns every game
+  with every book: anytime goal (`player_goals`), first goal (`player_first_goal`) and game lines (`h2h,spreads,totals`).
+  PropLine's market names and its three player-prop shapes are mapped back to the app's quote schema, so the board,
+  colour coding, "All games" default, Home widgets and EdgeLab are unchanged. DFS pick'em apps, alternate lines, team
+  totals, period lines and suspended rows are dropped.
+* Status line: source PropLine, requests used / remaining today (X-Daily-* headers). Errors name `PROPLINE_API_KEY` and
+  PropLine's own codes (invalid_api_key, upgrade_required, daily_limit_exceeded, burst_limit_exceeded).
+* Free-tier care (1,000 requests/day): 30-min shared cache, 15-min cache for empty answers, Retry-After respected on 429,
+  in-app daily budget guard, and a file-backed workflow budget (`snapshots/propline/budget.json`) for the paper log and
+  first-goal log. `precompute.yml` passes `secrets.PROPLINE_API_KEY`.
+* Removed: The Odds API key lookup (ODDS_API_KEY, PAID_ODDS_API_KEY and backup aliases), two-key rotation and regions.
+
 ## EdgeLab: paper log (engine vs no-vig price), closing price, results, backtest helper (2026-11-30)
 
 * New `paper_log_v63.py`, run by the slate workflow every 30 min (`python paper_log_v63.py update || echo ...`). For games

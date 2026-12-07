@@ -7,17 +7,19 @@ plus the extra late-morning / afternoon / early-evening crons):
   * Window: every not-yet-started game on today's Eastern slate (no 3-hour gate). The first scan's price is 'open'
     (its scan timestamp is stored); each later pre-game scan replaces 'close'; a game is frozen once it starts.
   * Credit guard: the same game is not re-fetched within MIN_GAP_MIN (75 min), except one final scan allowed once
-    the start is inside FINAL_WINDOW_MIN (45 min). Games not due are skipped and cost no Odds API credits.
+    the start is inside FINAL_WINDOW_MIN (45 min). When no game is due, no PropLine request is sent.
   * Engine: scorer_patterns_v62 (build_patterns -> tonight_rows -> update_tonight -> predict), the same chain as the
     EdgeLab tab; the app Model input comes from tonight's frozen accuracy_v58 entry (no Streamlit state in Actions).
-  * Prices: The Odds API player_goal_scorer_anytime (odds_api_v45.fetch_odds, only due events). Default scope is all
-    us+us2 books plus Pinnacle via the bookmakers parameter (3 credits per game per scan). PAPER_ODDS_BOOKMAKERS or
-    PAPER_ODDS_REGIONS overrides. When the ODDS_API_KEY secret is missing, or on any feed error (401/403/429/timeout),
-    the free ESPN DraftKings props (odds_scorers_v59.fetch_espn, one book). Rows are aggregated by
-    odds_scorers_v59.aggregate (fair = median of implied x FAIR_FACTOR 0.86 across books).
-  * Credit estimate (with the key, 3 credits/game/scan, typical 7-game slate): if only the three fixed crons fire,
-    about 3 scans x 7 x 3 = ~63 credits/night; if */30 also runs reliably, the 75-min guard caps this at about 7-8
-    scans/game, or ~150-170 credits/night. Without the key, zero Odds API credits (ESPN fallback).
+  * Prices (V6.8): PropLine anytime goal (market player_goals, kept internally as player_goal_scorer_anytime) through
+    odds_api_v45.fetch_odds: ONE bulk request covers every game, every book PropLine carries (PAPER_ODDS_BOOKMAKERS
+    narrows the books). Key: the PROPLINE_API_KEY Actions secret. When it is missing, on any feed error
+    (401/403/429/timeout) or when the workflow's daily budget guard says stop, the free ESPN DraftKings props
+    (odds_scorers_v59.fetch_espn, one book). Rows are aggregated by odds_scorers_v59.aggregate (fair = median of
+    implied x FAIR_FACTOR 0.86 across books).
+  * Request budget: 1 request per scan that has a due game. propline_api_v68.WorkflowBudget (snapshots/propline/
+    budget.json, shared with the first-goal log) caps the workflow at PROPLINE_WORKFLOW_DAILY_CAP (default 250)
+    requests per UTC day and stops when PropLine reports fewer than PROPLINE_WORKFLOW_RESERVE (default 100) left, so
+    the app keeps its share of the free 1,000/day. Typical night: ~10-20 paper requests.
   * Flags: 'few' (< MIN_BOOKS books), 'disc' (odds_board_v61.flag(spread_cents) == 'disc'), 'stale' (newest provider
     update older than STALE_MIN before the scan).
   * Injured players (storylines_v58.injured_players, ESPN injuries feed) are dropped before anything is logged; a
@@ -44,7 +46,6 @@ HERE = Path(__file__).resolve().parent
 ROOT = Path(os.environ.get('PLAYBOOK_PAPER_DIR') or HERE / 'snapshots' / 'paper')   # env override: tests only
 SCHEMA = 1
 MARKET = 'player_goal_scorer_anytime'
-DEFAULT_REGIONS = 'us,us2'   # only used if PAPER_ODDS_REGIONS is set; default scope is bookmakers (3 credits/game)
 WINDOW_H = None             # kept as a name so older tests/comments can refer to the retired 3-hour gate
 MIN_GAP_MIN = 75            # do not re-fetch a game within this many minutes
 FINAL_WINDOW_MIN = 45       # one extra scan is allowed once puck drop is this close
@@ -245,17 +246,16 @@ def _near(t, starts, tol_min=20):
 
 
 def price_scope(regions=None):
-    """Cache token for this run: PAPER_ODDS_BOOKMAKERS / PAPER_ODDS_REGIONS, or the board's default bookmakers list."""
+    """Book scope token for this run: PAPER_ODDS_BOOKMAKERS (PropLine book keys), else 'all'."""
     import odds_board_v61 as obd
     if regions:
         return regions
     bk = os.environ.get('PAPER_ODDS_BOOKMAKERS', '').strip()
-    rg = os.environ.get('PAPER_ODDS_REGIONS', '').strip()
-    return obd.scope_token(obd.feed_scope(regions_secret=rg or None, bookmakers_secret=bk or None))
+    return obd.scope_token(obd.feed_scope(bookmakers_secret=bk or None))
 
 
 def price_rows(key, day, snapshot, games, fetch_api=None, fetch_espn=None, regions=None, log=print, key_pool=None):
-    """-> (aggregate rows for due games, source, note). The Odds API first (only with a key), then ESPN DK."""
+    """-> (aggregate rows for due games, source, note). PropLine first (only with a key), then ESPN DK."""
     idx = oddsc.slate_index(snapshot.get('games') or [], snapshot.get('rankings') or [])
     want = {f'{g.get("Away")} @ {g.get("Home")}' for g in games.values()}
     starts = {acc._iso(g.get('Start (UTC)')) for g in games.values()}
@@ -267,16 +267,18 @@ def price_rows(key, day, snapshot, games, fetch_api=None, fetch_espn=None, regio
                 df = fetch_api(key, scope)
             else:
                 import odds_api_v45 as oapi
-                keep = lambda ev: _near(acc._iso(ev.get('commence_time')), starts)   # noqa: E731  due events only (credits)
-                df, _w = oapi.fetch_odds(key, regions=scope, markets=MARKET, keep_event=keep, key_pool=key_pool)
+                import propline_api_v68 as pl
+                keep = lambda ev: _near(acc._iso(ev.get('commence_time')), starts)   # noqa: E731  due events only
+                df, _w = oapi.fetch_odds(key, regions=scope, markets=MARKET, keep_event=keep, key_pool=key_pool,
+                                         budget=pl.WorkflowBudget())
             q = [x for x in oddsc.quotes_from_odds_api(df, idx) if x.get('game') in want]
             if q:
                 return oddsc.aggregate(q), SRC_API, ''
-            note = 'The Odds API returned no anytime prices for the window'
+            note = 'PropLine returned no anytime prices for the window'
         except Exception as exc:   # OddsFeedError (auth / quota 429 / timeout) or anything else: fall back, never raise
-            note = f'The Odds API unavailable ({getattr(exc, "code", None) or type(exc).__name__})'
+            note = f'PropLine unavailable ({getattr(exc, "code", None) or type(exc).__name__})'
     else:
-        note = 'no ODDS_API_KEY in the workflow'
+        note = 'no PROPLINE_API_KEY in the workflow'
     try:
         q, _w = (fetch_espn or oddsc.fetch_espn)(day, idx)
         q = [x for x in q or [] if x.get('game') in want]
@@ -619,6 +621,11 @@ CSS = ('<style>.v55 .ppl{margin:10px 0;padding:12px 14px;border-radius:18px;bord
        '@media (max-width:420px){.v55 .ppl{padding:10px}.v55 .ppl th,.v55 .ppl td{padding:4px 3px}.v55 .ppl .hide-sm{display:none}}</style>')
 
 
+def _legacy_note(text):
+    """V6.8: logs written before the PropLine switch name the retired key; show the current secret name instead."""
+    return re.sub(r'(?i)\b(?:PAID_)?ODDS_API_KEY\b', 'PROPLINE_API_KEY', str(text or ''))
+
+
 def table_rows(rec, limit=25):
     """Priced players sorted by edge x confidence (best first) -> display dicts; plus the count of unpriced players."""
     rows, unpriced = [], 0
@@ -644,15 +651,15 @@ def section_html(rec, day, limit=25, summary=None):
         return (f'{CSS}<section class="ppl" aria-label="Paper log"><h4>Paper log · tonight</h4><p>No paper-log entries for '
                 f'{_e(acc.short_day(day))} yet. The scan runs with the slate workflow on any game-day run and covers every '
                 'not-yet-started game (refetch at most about every 75 min, plus one scan in the last 45 min). Without the '
-                'ODDS_API_KEY Actions secret it logs the free ESPN DraftKings prices only (one book).</p>'
+                'PROPLINE_API_KEY Actions secret it logs the free ESPN DraftKings prices only (one book).</p>'
                 f'<p>{_e(CAVEAT)}</p></section>')
     rows, unpriced = table_rows(rec, limit)
     gm = rec.get('games') or {}
-    src = {SRC_API: 'The Odds API', SRC_ESPN: 'ESPN DraftKings (fallback)'}.get(rec.get('last_source'), 'no prices')
+    src = {SRC_API: 'PropLine', SRC_ESPN: 'ESPN DraftKings (fallback)'}.get(rec.get('last_source'), 'no prices')
     head = (f'<div class="spk"><span>Last scan <b>{_e(_et(rec.get("updated_at")))}</b></span><span>Source: <b>{_e(src)}</b></span>'
             f'<span><b>{len(rec["players"])}</b> skaters · <b>{len(gm)}</b> games ({sum(1 for m in gm.values() if m.get("closed"))} closed)</span>'
             f'<span><b>{unpriced}</b> without a price</span></div>')
-    note = f'<p>{_e(rec["last_note"])}</p>' if rec.get('last_note') else ''
+    note = f'<p>{_e(_legacy_note(rec["last_note"]))}</p>' if rec.get('last_note') else ''
 
     def tr(i, r):
         cls = 'pos' if r['edge'] > 0 else 'neg'

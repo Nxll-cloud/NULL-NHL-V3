@@ -186,7 +186,8 @@ def test_fetch_game_lines_one_bulk_call_and_parsing():
                {'key': 'totals', 'outcomes': [{'name': 'Over', 'price': -110, 'point': 6.5}, {'name': 'Under', 'price': -110}]}]}]}]
     s = _S(ev)
     f, w = ob.fetch_game_lines('k', session=s)
-    assert len(s.calls) == 1 and s.calls[0][0].endswith('/sports/icehockey_nhl/odds') and s.calls[0][1]['markets'] == 'h2h,spreads,totals'
+    assert len(s.calls) == 1 and s.calls[0][0].endswith('/sports/hockey_nhl/odds') and s.calls[0][1]['markets'] == 'h2h,spreads,totals'
+    assert s.calls[0][2]['X-API-Key'] == 'k' and 'k' not in s.calls[0][1].values()
     assert sorted(f['market']) == ['h2h', 'h2h', 'spreads', 'totals'] and f.attrs['feed_status']['event_requests'] == 1
     with pytest.raises(OddsFeedError) as e:
         ob.fetch_game_lines('k', session=_S(_R({}, 429)))
@@ -217,62 +218,33 @@ def test_fetch_sgo_lines_documented_shape_header_auth_and_pagination():
     assert [r['label'] for r in rows] == ['NYR ML', 'Over 6.5']
 
 
-def test_failover_only_on_auth_or_quota():
-    calls = []
-
-    def get(k):
-        calls.append(k)
-        if k == 'p':
-            raise OddsFeedError('q', code='quota')
-        return 'ok'
-    assert ob.with_failover(get, [('p', 'primary'), ('b', 'backup')]) == ('ok', 'backup') and calls == ['p', 'b']
-
-    def net(k):
-        raise OddsFeedError('n', code='network')
-    with pytest.raises(OddsFeedError):
-        ob.with_failover(net, [('p', 'primary'), ('b', 'backup')])
-    assert ob.with_failover(lambda k: k, [('', 'primary'), ('b', 'backup')]) == ('b', 'backup')
-
-
 def test_load_lines_merges_sources_and_reports_errors():
     seen = []
     def cache_get(fetch, key, regions, markets):
-        if fetch is ob.fetch_game_lines:
-            seen.append(key)
-            if key == 'p':   # paid ODDS_API_KEY is tried first
-                raise OddsFeedError('rate limit (429).', code='quota')
-            if key == 'b':
-                return _lines(), []
-            raise AssertionError(f'unexpected key {key!r}')
-        return pd.DataFrame([q('Fanatics', 140, market='h2h', sel=TEAMS['CAR'], team=TEAMS['CAR'], source='SportsGameOdds')]), []
-    extra = {'backup': ('b', 'secrets: top-level ODDS_API_KEY_2'), 'sgo': ('s', 'secrets: top-level SGO_API_KEY'), 'other': []}
+        if fetch is ob.sgo_for_cache:
+            return pd.DataFrame([q('Fanatics', 140, market='h2h', sel=TEAMS['CAR'], team=TEAMS['CAR'], source='SportsGameOdds')]), []
+        seen.append((key, markets))
+        return _lines(), []
+    extra = {'backup': None, 'sgo': ('s', 'secrets: top-level SGO_API_KEY'), 'other': []}
     f, notes, err = ob.load_lines(cache_get, 'p', extra)
-    assert seen == ['p', 'b']
-    assert err is None and 'Fanatics' in set(f['sportsbook']) and any('backup Odds API key' in n for n in notes)
-    assert not any(v in ' '.join(notes) for v in ('"b"', "'s'", "'p'"))
+    assert seen == [('p', ob.GAME_MARKETS)]
+    assert err is None and 'Fanatics' in set(f['sportsbook']) and any(n.startswith('PropLine:') for n in notes)
+    assert not any(v in ' '.join(notes) for v in ('"s"', "'s'", "'p'"))
     f2, _n, err2 = ob.load_lines(lambda *a: (_ for _ in ()).throw(OddsFeedError('down', code='network')), 'p', {'sgo': None, 'backup': None})
-    assert f2.empty and 'The Odds API: down' in err2
+    assert f2.empty and 'PropLine: down' in err2
 
 
 def test_key_discovery_locations_only_and_sidebar_stamp():
-    sec = {'ODDS_API_KEY': 'aaa', 'ODDS_API_KEY_2': 'bbb', 'SGO_API_KEY': 'ccc', 'ODDSJAM_API_KEY': 'ddd'}
+    sec = {'PROPLINE_API_KEY': 'aaa', 'ODDS_API_KEY': 'bbb', 'SGO_API_KEY': 'ccc', 'ODDSJAM_API_KEY': 'ddd'}
+    assert di.find_odds_key(sec, environ={}) == ('aaa', 'secrets: top-level PROPLINE_API_KEY')
     x = di.find_extra_keys(sec, environ={}, primary='aaa')
-    assert x['backup'] == ('bbb', 'secrets: top-level ODDS_API_KEY_2') and x['sgo'] == ('ccc', 'secrets: top-level SGO_API_KEY')
-    assert x['other'] == ['ODDSJAM_API_KEY']
-    cap = di.sidebar_caption({'commit': 'abc'}, 'secrets: top-level ODDS_API_KEY', x)
+    assert x['backup'] is None and x['sgo'] == ('ccc', 'secrets: top-level SGO_API_KEY')
+    assert x['other'] == ['ODDSJAM_API_KEY', 'ODDS_API_KEY']
+    cap = di.sidebar_caption({'commit': 'abc'}, 'secrets: top-level PROPLINE_API_KEY', x)
     for v in ('aaa', 'bbb', 'ccc', 'ddd'):
         assert v not in cap
-    assert 'Backup Odds API key (fallback): found (secrets: top-level ODDS_API_KEY_2' in cap and 'SportsGameOdds key: found' in cap
-    assert 'tried after paid ODDS_API_KEY' in cap
-    assert di.sidebar_caption({'commit': 'abc'}, None) == di.sidebar_caption({'commit': 'abc'}, None, None)   # old stamp unchanged
-    same = di.find_extra_keys({'ODDS_API_KEY': 'aaa', 'THE_ODDS_API_KEY': 'aaa'}, environ={}, primary='aaa')
-    assert same['backup'] is None                                                   # same value is not a second key
-    alias = di.find_extra_keys({'ODDS_API_KEY': 'aaa', 'THE_ODDS_API_KEY': 'zzz'}, environ={}, primary='aaa')
-    assert alias['backup'] == ('zzz', 'secrets: top-level THE_ODDS_API_KEY')
-    sect = di.find_extra_keys({'odds': {'api_key': 'aaa', 'backup_key': 'yyy'}, 'sportsgameodds': {'api_key': 'sss'}}, environ={}, primary='aaa')
-    assert sect['backup'] == ('yyy', 'secrets: [odds] backup_key') and sect['sgo'] == ('sss', 'secrets: [sportsgameodds] api_key')
-    assert di.find_extra_keys({}, environ={}) == {'backup': None, 'sgo': None, 'other': []}
-    assert 'not found' in di.extra_caption(di.find_extra_keys({}, environ={}))
+    assert 'PropLine key: found (secrets: top-level PROPLINE_API_KEY)' in cap and 'SportsGameOdds key: found' in cap
+
 
 
 def test_odds_tab_wiring_appends_section_only():

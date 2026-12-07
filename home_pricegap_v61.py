@@ -122,8 +122,8 @@ def empty_reason(source, has_key, live_error, shared_error, quotes, report, disc
             return 'No uploaded prices', 'Upload a CSV in Odds to compare books. Nothing is invented.'
         if not has_key:
             return ('Odds key not found',
-                    'ODDS_API_KEY was not found in this app\u2019s Streamlit secrets (top level, an odds section, or the environment). '
-                    'Check the key name in the app\u2019s Secrets settings, or upload a CSV in Odds. Nothing is invented.')
+                    'PROPLINE_API_KEY was not found in this app\u2019s Streamlit secrets (top level, a [propline] section, or '
+                    'the environment). Add it in the app\u2019s Secrets settings, or upload a CSV in Odds. Nothing is invented.')
         return 'No live quotes right now', 'The odds feed returned no anytime-goal quotes (markets may be posted later or suspended).'
     ex = (report or {}).get('excluded') or {}
     books = _yes_books(quotes)

@@ -10,8 +10,8 @@ Model p = 1 - exp(-lambda), lambda = the player's goal expectation from the V5.6
     'outcome' = scored or not; nothing is flagged.
 Form % is NOT used (it is an index, not a probability).
 
-Opening line: the earliest-timestamped anytime-goal quote per player in the loaded quotes (Odds API snapshot and/or CSV),
-averaged over books at that timestamp. The Odds API's current-odds endpoint has no historical openers, so this is
+Opening line: the earliest-timestamped anytime-goal quote per player in the loaded quotes (PropLine snapshot and/or CSV),
+averaged over books at that timestamp. The current-odds feed has no historical openers, so this is
 'earliest observed', and the UI says so. With no key and no CSV the DEMO set below is used, labelled DEMO everywhere.
 Moneyline flags are not produced: the model has no win-probability component.
 """

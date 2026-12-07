@@ -19,6 +19,7 @@ import ui_theme_v53 as ui
 
 
 class Resp:
+    headers = {}
     def __init__(self, body=None, status=200, bad_json=False):
         self.body, self.status_code, self.bad_json = body, status, bad_json
     def json(self):
@@ -28,33 +29,38 @@ class Resp:
 
 
 class Session:
-    def __init__(self, events, odds):
-        self.events, self.odds = events, odds
-    def get(self, url, params, timeout):
-        return self.events if url.endswith('/events') else self.odds
+    """V6.8 PropLine: one bulk /sports/hockey_nhl/odds response (a list of events with their books)."""
+    def __init__(self, bulk):
+        self.bulk = bulk
+    def get(self, url, params, timeout, headers=None):
+        return self.bulk
 
 
 def _book(title, price, desc='Player X'):
-    return {'title': title, 'markets': [{'key': 'player_goal_scorer_anytime', 'last_update': '2026-10-22T18:00:00Z',
-            'outcomes': [{'description': desc, 'name': 'Yes', 'price': price}]}]}
+    return {'key': title.lower(), 'title': title, 'markets': [{'key': 'player_goals', 'last_update': '2026-10-22T18:00:00Z',
+            'outcomes': [{'description': desc, 'name': 'Over', 'point': 0.5, 'price': price}]}]}
 
 
-# ---- odds_api_v45
-def test_malformed_events_json_is_feed_error():
+def _ev(books):
+    return {'id': 'e1', 'home_team': 'A', 'away_team': 'B', 'bookmakers': books}
+
+
+# ---- odds_api_v45 (PropLine)
+def test_malformed_json_is_feed_error():
     with pytest.raises(OddsFeedError, match='malformed JSON'):
-        fetch_odds('k', session=Session(Resp(bad_json=True), Resp({})))
+        fetch_odds('k', session=Session(Resp(bad_json=True)))
 
-def test_malformed_event_odds_json_becomes_warning():
-    frame, warnings = fetch_odds('k', session=Session(Resp([{'id': 'e1'}]), Resp(bad_json=True)))
-    assert frame.empty and len(warnings) == 1 and 'malformed' in warnings[0]
+def test_non_list_payload_is_feed_error():
+    with pytest.raises(OddsFeedError, match='Invalid event list'):
+        fetch_odds('k', session=Session(Resp({'not': 'a list'})))
 
-def test_non_dict_events_and_payloads_skipped():
-    frame, warnings = fetch_odds('k', session=Session(Resp(['junk', None, {'id': 'e1'}]), Resp(['not a dict'])))
-    assert frame.empty and warnings == ['Event e1: invalid odds payload']
+def test_non_dict_events_skipped():
+    frame, warnings = fetch_odds('k', session=Session(Resp(['junk', None, {'id': ''}, _ev([_book('C', 250)])])))
+    assert list(frame['sportsbook']) == ['C'] and warnings == []
 
 def test_null_lists_and_junk_entries_do_not_crash():
-    body = {'bookmakers': [None, {'title': 'A', 'markets': None}, {'title': 'B', 'markets': ['x', {'outcomes': None}]}, _book('C', 250)]}
-    frame, _ = fetch_odds('k', session=Session(Resp([{'id': 'e1'}]), Resp(body)))
+    ev = _ev([None, {'title': 'A', 'markets': None}, {'title': 'B', 'markets': ['x', {'outcomes': None}]}, _book('C', 250)])
+    frame, _ = fetch_odds('k', session=Session(Resp([ev])))
     assert list(frame['sportsbook']) == ['C']
 
 @pytest.mark.parametrize('price,ok', [(True, False), (float('nan'), False), (float('inf'), False), ('250', False),
@@ -63,8 +69,8 @@ def test_valid_price(price, ok):
     assert _valid_price(price) is ok
 
 def test_bool_and_nan_prices_not_ingested():
-    body = {'bookmakers': [_book('A', True), _book('B', float('nan')), _book('C', 300), _book('D', 320)]}
-    frame, _ = fetch_odds('k', session=Session(Resp([{'id': 'e1'}]), Resp(body)))
+    ev = _ev([_book('A', True), _book('B', float('nan')), _book('C', 300), _book('D', 320)])
+    frame, _ = fetch_odds('k', session=Session(Resp([ev])))
     assert sorted(frame['sportsbook']) == ['C', 'D']
 
 

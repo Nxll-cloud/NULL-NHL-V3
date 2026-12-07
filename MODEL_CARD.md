@@ -49,4 +49,4 @@ hit rate, the learning prior, the leaderboard or badges. Long Shot shows a **Mod
 ## Data sources
 NHL API (api-web.nhle.com, api.nhle.com stats: schedule, play-by-play, rosters, game logs, team summary) · ESPN
 (probable goalies, injuries) · MoneyPuck.com skater season summary (free for non-commercial use with credit to
-MoneyPuck.com; commercial use needs their approval) · The Odds API (optional prices, user key).
+MoneyPuck.com; commercial use needs their approval) · PropLine (optional prices, user key PROPLINE_API_KEY).

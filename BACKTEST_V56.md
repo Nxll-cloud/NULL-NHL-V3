@@ -71,7 +71,7 @@ Highlights: defenceman scorers (16 goals) were never in the top 3 (median rank 2
 
 ## Opening-line comparison: BLOCKED
 
-No real historical opening anytime-goal lines were available: no ODDS_API_KEY in env/secrets (and the Odds API historical endpoint is paid), no user CSV for 2026-04-04 (`demo_odds.csv` is a labelled DEMO set for 2026-10-22). Free sources checked: The Odds Gap free sample covers only Sep 15-21 2026 game lines; PuckAPI / OddsPapi need an account key. Nothing was fabricated. The comparison is implemented: `--lines file.csv` (columns in `backtests/opening_lines_template.csv`: date, game_id, player, player_id, team, book, side yes/no, american_odds, timestamp; earliest timestamp per book/side = opener; two-sided pairs are vig-removed, one-sided flagged) reports model P(anytime) vs market, Brier both ways, and the hit rate of positive-edge calls.
+No real historical opening anytime-goal lines were available: no odds provider key in env/secrets (historical odds endpoints are paid; since V6.8 the key is PROPLINE_API_KEY), no user CSV for 2026-04-04 (`demo_odds.csv` is a labelled DEMO set for 2026-10-22). Free sources checked: The Odds Gap free sample covers only Sep 15-21 2026 game lines; PuckAPI / OddsPapi need an account key. Nothing was fabricated. The comparison is implemented: `--lines file.csv` (columns in `backtests/opening_lines_template.csv`: date, game_id, player, player_id, team, book, side yes/no, american_odds, timestamp; earliest timestamp per book/side = opener; two-sided pairs are vig-removed, one-sided flagged) reports model P(anytime) vs market, Brier both ways, and the hit rate of positive-edge calls.
 
 ## Baseline store
 

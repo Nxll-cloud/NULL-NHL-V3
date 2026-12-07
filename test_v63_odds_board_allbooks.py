@@ -1,4 +1,4 @@
-"""V6.3 multi-book odds board: every book the feeds return is a column (no allowlist), book picker, us+us2 regions,
+"""V6.3 multi-book odds board: every book the feeds return is a column (no allowlist), book picker, PropLine (every book, one request),
 SportsGameOdds anytime props in the same request, readable unknown book titles, DraftKings-only fallback labelled."""
 from datetime import datetime, timezone
 import json
@@ -24,28 +24,40 @@ class _R:
         return self.p
 
 
+def _propline_props():
+    """The recorded multi-book anytime payload, re-shaped as PropLine's bulk /sports/hockey_nhl/odds answer
+    (market player_goals, YES-only list shape: name = player)."""
+    out = []
+    for ev in FX['events']:
+        body = json.loads(json.dumps(FX['event_odds'][ev['id']]))
+        for b in body.get('bookmakers') or []:
+            for m in b.get('markets') or []:
+                if m.get('key') == 'player_goal_scorer_anytime':
+                    m['key'] = 'player_goals'
+                    m['outcomes'] = [{'name': o['description'], 'description': o['description'], 'price': o['price']}
+                                     for o in m['outcomes'] if o.get('name') == 'Yes']
+        out.append(dict(ev, **body))
+    return out
+
+
 class _S:
     def __init__(self):
         self.calls = []
 
     def get(self, url, params=None, headers=None, timeout=None):
         self.calls.append((url, dict(params or {}), headers))
-        if url.endswith('/sports/icehockey_nhl/events'):
-            return _R(FX['events'])
-        if '/events/' in url:
-            return _R(FX['event_odds'][url.split('/events/')[1].split('/')[0]])
-        if url.endswith('/sports/icehockey_nhl/odds'):
-            return _R(FX['bulk_lines'])
+        if url.endswith('/sports/hockey_nhl/odds'):
+            assert headers and headers.get('X-API-Key') == 'k' and 'apiKey' not in (params or {})
+            return _R(_propline_props() if params.get('markets') == 'player_goals' else FX['bulk_lines'])
         if 'sportsgameodds' in url:
             return _R(FX['sgo'])
         return _R({}, 404)
 
 
-def test_anytime_feed_keeps_every_book_one_call_per_event_with_us_us2():
+def test_anytime_feed_keeps_every_book_one_bulk_call():
     s = _S()
-    f, _w = oa.fetch_odds('k', regions=ob.DEFAULT_REGIONS, session=s)
-    odds_calls = [c for c in s.calls if '/events/' in c[0]]
-    assert len(odds_calls) == 1 and odds_calls[0][1]['regions'] == 'us,us2' and 'bookmakers' not in odds_calls[0][1]
+    f, _w = oa.fetch_odds('k', regions=ob.ALL_BOOKS_TOKEN, session=s)
+    assert len(s.calls) == 1 and s.calls[0][1] == {'markets': 'player_goals'}       # every book, one request
     rows = ob.build_rows(ob.normalize(f, GAMES, DAY, now=NOW)[0])
     assert len(rows) == 2 and all(r['n'] == 9 for r in rows)
     assert ob.books(rows) == NINE[:5] + ['Bally Bet', 'BetRivers', 'Hard Rock Bet', 'theScore Bet']   # DraftKings kept in place
@@ -64,17 +76,17 @@ def test_game_lines_one_bulk_call_regions_passed_through_load_lines():
         seen.append((regions, markets))
         return QuoteCache().get(lambda k, **kw: fetch(k, session=s, **{x: v for x, v in kw.items() if x != 'event_cache'}),
                                 key, regions, markets)
-    f, notes, err = ob.load_lines(cache_get, 'k', {'backup': None, 'sgo': None}, regions='us,us2')
-    assert err is None and seen == [('us,us2', ob.GAME_MARKETS)] and len(s.calls) == 1 and s.calls[0][1]['regions'] == 'us,us2'
+    f, notes, err = ob.load_lines(cache_get, 'k', {'backup': None, 'sgo': None}, regions='bookmakers:draftkings,fanduel')
+    assert err is None and seen == [('bookmakers:draftkings,fanduel', ob.GAME_MARKETS)] and len(s.calls) == 1
+    assert s.calls[0][1] == {'markets': 'h2h,spreads,totals', 'bookmakers': 'draftkings,fanduel'}
     rows = ob.build_rows(ob.normalize(f, GAMES, DAY, now=NOW, market_filter='All game lines')[0])
     assert len(rows) == 4 and all(set(r['prices']) == set(NINE) for r in rows)
-    assert ob.load_lines.__defaults__ == ('us',)      # direct callers unchanged
 
 
-def test_regions_secret_parsing():
-    assert ob.regions_from(None) == 'us,us2' and ob.regions_from('') == 'us,us2' and ob.regions_from(5) == 'us,us2'
-    assert ob.regions_from('us') == 'us' and ob.regions_from(' US , us2, us_ex ,us') == 'us,us2,us_ex'
-    assert ob.regions_from('us;drop table') == 'us,us2' and ob.regions_from('xx,eu') == 'eu'
+def test_bookmakers_secret_parsing():
+    assert ob.feed_scope() == {} and ob.scope_token(ob.feed_scope()) == 'all'
+    assert ob.feed_scope(bookmakers_secret=' DraftKings , fan-duel, draftkings') == {'bookmakers': 'draftkings,fanduel'}
+    assert ob.feed_scope(bookmakers_secret=5) == {} and ob.scope_token({'bookmakers': 'a,b'}) == 'bookmakers:a,b'
     app = open('app.py', encoding='utf-8').read()
     assert "np_live_odds_cached(_np_key,_np_regions,'player_goal_scorer_anytime',key_pool=_np_key_pool)" in app and "_np_regions=np_odds_regions()" in app
     assert "'us','player_goal_scorer_anytime'" not in app
@@ -102,7 +114,7 @@ def test_sgo_props_same_request_bet365_and_unknown_titles():
 
 def test_all_sources_merge_into_one_board():
     s = _S()
-    api, _w = oa.fetch_odds('k', regions='us,us2', session=s)
+    api, _w = oa.fetch_odds('k', session=s)
     sgo = ob.fetch_sgo_lines('x', session=s)
     rows = ob.build_rows(ob.normalize(pd.concat([api, sgo[sgo['player'] != '']]), GAMES, DAY, now=NOW)[0])
     hughes = next(r for r in rows if r['label'] == 'Jack Hughes')
@@ -120,7 +132,7 @@ def test_book_names_readable_and_known_ids():
 
 def test_restrict_books_recomputes_flags_and_drops_empty_rows():
     s = _S()
-    f, _w = oa.fetch_odds('k', regions='us,us2', session=s)
+    f, _w = oa.fetch_odds('k', session=s)
     rows = ob.build_rows(ob.normalize(f, GAMES, DAY, now=NOW)[0])
     assert ob.restrict_books(rows, None) is rows
     two = ob.restrict_books(rows, ['DraftKings', 'FanDuel'])
@@ -134,7 +146,7 @@ def test_restrict_books_recomputes_flags_and_drops_empty_rows():
 
 
 def test_draftkings_only_fallback_is_labelled():
-    note = ob.fallback_note(['props'], ('Odds key not found', 'ODDS_API_KEY was not found.'))
+    note = ob.fallback_note(['props'], ('Odds key not found', 'PROPLINE_API_KEY was not found.'))
     assert note.startswith('Only DraftKings is available right now') and 'own column once that feed works' in note
 
 
@@ -144,6 +156,6 @@ def test_odds_tab_book_picker_wiring():
     assert src.index('_obd.build_rows(') < src.index('_obd.restrict_books(') < src.index('_obd.filter_rows(')
     assert '_obd.load_sgo_props(' in src and 'regions=_np_regions' in src
     assert '_obd.diag_caption(' in src and 'diag=_obd_diag' in src
-    # V6.4 requests books via The Odds API `bookmakers` parameter; the board still shows every book that arrives
+    # V6.8 PropLine returns every book on the plan (PROPLINE_BOOKMAKERS can narrow it); the board shows every book that arrives
     # (the picker defaults to all). There is no post-filter allowlist of returned columns.
     assert 'default=_obd_books_all' in src

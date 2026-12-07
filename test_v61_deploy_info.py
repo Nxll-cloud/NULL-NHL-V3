@@ -7,42 +7,50 @@ K = 'k_TEST_VALUE_DO_NOT_LEAK'
 
 
 @pytest.mark.parametrize('secrets,where', [
-    ({'ODDS_API_KEY': K}, 'secrets: top-level ODDS_API_KEY'),
-    ({'ODDS_API_KEY': f'  {K}  '}, 'secrets: top-level ODDS_API_KEY'),
-    ({'odds_api_key': K}, 'secrets: top-level odds_api_key'),
-    ({'THE_ODDS_API_KEY': K}, 'secrets: top-level THE_ODDS_API_KEY'),
-    ({'odds': {'api_key': K}}, 'secrets: [odds] api_key'),
-    ({'the_odds_api': {'key': K}}, 'secrets: [the_odds_api] key'),
-    ({'api': {'ODDS_API_KEY': K}}, 'secrets: [api] ODDS_API_KEY'),
-    ({'api_keys': {'ODDS_API_KEY': K}}, 'secrets: [api_keys] ODDS_API_KEY'),
-    ({'api_keys': {'odds_api_key': K}}, 'secrets: [api_keys] odds_api_key'),
+    ({'PROPLINE_API_KEY': K}, 'secrets: top-level PROPLINE_API_KEY'),
+    ({'PROPLINE_API_KEY': f'  {K}  '}, 'secrets: top-level PROPLINE_API_KEY'),
+    ({'propline_api_key': K}, 'secrets: top-level propline_api_key'),
+    ({'PropLine_Api_Key': K}, 'secrets: top-level PropLine_Api_Key'),
+    ({'PROPLINE_API_KEY': f'PROPLINE_API_KEY = "{K}"'}, 'secrets: top-level PROPLINE_API_KEY'),
+    ({'propline': {'api_key': K}}, 'secrets: [propline] api_key'),
+    ({'api_keys': {'PROPLINE_API_KEY': K}}, 'secrets: [api_keys] PROPLINE_API_KEY'),
 ])
 def test_key_found_and_location_named(secrets, where):
     assert di.find_odds_key(secrets, environ={}) == (K, where)
 
 
+def test_old_odds_api_names_are_not_read():
+    for sec in ({'ODDS_API_KEY': K}, {'PAID_ODDS_API_KEY': K}, {'odds': {'api_key': K}}):
+        assert di.find_odds_key(sec, environ={}) == ('', None)
+    assert di.find_odds_key({}, environ={'ODDS_API_KEY': K}) == ('', None)
+    assert di.odds_key_entries({'ODDS_API_KEY': K, 'PAID_ODDS_API_KEY': K}, environ={}) == []
+
+
 def test_top_level_wins_and_keeps_configuration_semantics():
-    assert di.find_odds_key({'ODDS_API_KEY': K, 'odds': {'api_key': 'other'}}, environ={})[0] == K
-    for bad in (False, 123, {'nested': 'x'}):   # existing behaviour: a non-string top-level key = configuration error
-        assert di.find_odds_key({'ODDS_API_KEY': bad}, environ={})[0] == bad
+    assert di.find_odds_key({'PROPLINE_API_KEY': K, 'propline': {'api_key': 'other'}}, environ={})[0] == K
+    for bad in (False, 123, {'nested': 'x'}):   # a non-string top-level key = configuration error
+        assert di.find_odds_key({'PROPLINE_API_KEY': bad}, environ={})[0] == bad
+    assert di.odds_key_entries({'PROPLINE_API_KEY': K}, environ={}) == [
+        {'value': K, 'where': 'secrets: top-level PROPLINE_API_KEY', 'name': 'PROPLINE_API_KEY', 'role': 'propline'}]
 
 
 def test_unrelated_sections_and_empty_values_ignored_then_env_then_missing():
-    assert di.find_odds_key({'db': {'api_key': 'no'}, 'ODDS_KEY': '  '}, environ={}) == ('', None)
-    assert di.find_odds_key({}, environ={'ODDS_API_KEY': K}) == (K, 'environment: ODDS_API_KEY')
-    assert di.find_odds_key({}, environ={'THE_ODDS_API_KEY': K}) == (K, 'environment: THE_ODDS_API_KEY')
+    assert di.find_odds_key({'db': {'api_key': 'no'}, 'PROPLINE_API_KEY': '  '}, environ={}) == ('', None)
+    assert di.find_odds_key({}, environ={'PROPLINE_API_KEY': K}) == (K, 'environment: PROPLINE_API_KEY')
     assert di.find_odds_key(None, environ={}) == ('', None)
 
     class Raises:   # st.secrets with no secrets file
         def items(self):
             raise FileNotFoundError('no secrets')
     assert di.find_odds_key(Raises(), environ={}) == ('', None)
+    help_text = di.missing_key_help({'ODDS_API_KEY': K}, environ={})
+    assert 'PROPLINE_API_KEY' in help_text and 'ODDS_API_KEY' in help_text and K not in help_text
 
 
 def test_caption_never_contains_the_value():
-    v, where = di.find_odds_key({'odds': {'api_key': K}}, environ={})
+    v, where = di.find_odds_key({'propline': {'api_key': K}}, environ={})
     cap = di.sidebar_caption({'commit': 'abc123def456', 'branch': 'main'}, where)
-    assert K not in cap and 'Odds key: found (secrets: [odds] api_key)' in cap and 'Build abc123def456 (main)' in cap
+    assert K not in cap and 'PropLine key: found (secrets: [propline] api_key)' in cap and 'Build abc123def456 (main)' in cap
     assert 'not found' in di.sidebar_caption({'commit': 'unknown'}, None)
 
 
@@ -88,20 +96,20 @@ def test_app_reads_key_at_runtime_not_import_time():
     fn = src[src.index('def np_api_key'):src.index('_np_live_quotes=pd.DataFrame()')]
     assert 'find_odds_key(st.secrets)' in fn and 'v61_odds_key_where' in fn
     assert src.index('_np_key=np_api_key()') > src.index('def np_api_key')
-    assert "st.secrets.get('ODDS_API_KEY'" not in src   # single lookup path
+    assert "st.secrets.get('ODDS_API_KEY'" not in src and "st.secrets.get('PROPLINE_API_KEY'" not in src   # single lookup path
 
 
 def test_sectioned_key_reaches_the_shared_loader():
-    """A key stored as [odds] api_key now feeds the same loader (offline fake provider); no missing-key state, no leak."""
+    """A key stored as [propline] api_key feeds the same loader (offline fake provider); no missing-key state, no leak."""
     import streamlit as st
     from streamlit.testing.v1 import AppTest
     from test_v60_edgelab import app_source, KEY
     st.cache_resource.clear()
     app = AppTest.from_string(app_source(), default_timeout=30)
     app.session_state['case'] = 'valid'
-    app.secrets['odds'] = {'api_key': KEY}
+    app.secrets['propline'] = {'api_key': KEY}
     app.run()
     assert not app.exception
     html = ' '.join(m.value for m in app.markdown) + ' ' + ' '.join(h.value for h in app.get('html'))
     assert 'No provider key:' not in html and KEY not in html
-    assert app.session_state['v61_odds_key_where'] == 'secrets: [odds] api_key'
+    assert app.session_state['v61_odds_key_where'] == 'secrets: [propline] api_key'

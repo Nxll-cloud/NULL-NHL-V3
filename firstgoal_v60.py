@@ -1,15 +1,15 @@
 """V6.0 First Goal Intelligence: a SEPARATE market board + frozen log, shown on Prediction Models and Research.
 
 Adapted from the user's standalone "First Goal Intelligence Module v1.0" (Streamlit app). Same intent, Playbook patterns:
-  * Market player_goal_scorer_first from The Odds API (regions us,us2), fetched through odds_api_v45.fetch_odds
-    (same validation / error handling as the anytime feed), only for events on tonight's slate. Needs ODDS_API_KEY
-    and a plan that includes this market; every fetch costs credits (1 per region per event, so ~2 per game).
+  * V6.8: PropLine market player_first_goal (kept internally as player_goal_scorer_first), fetched through
+    odds_api_v45.fetch_odds (same validation / error handling as the anytime feed) in ONE bulk request for the whole
+    slate; only tonight's events are kept. Needs PROPLINE_API_KEY; 1 request per refresh.
   * aggregate(): latest quote per (game, player, book); MEDIAN implied % across books = a MARKET REFERENCE, not a
     calibrated first-goal prediction; best book / odds, price gap vs median (pp), fair american from the median.
     Sorted by number of books, then price gap (as v1.0).
   * No standalone app, no pandas: lists of dicts. Never feeds Model / NP / Blend / Books or the accuracy card.
 Log: snapshots/accuracy_firstgoal/<day>.json, frozen pre-game by the nightly workflow (only when the workflow has an
-ODDS_API_KEY secret; otherwise it skips and costs nothing), scored by the FIRST (non-shootout) goal of each game from
+PROPLINE_API_KEY secret; otherwise it skips and costs nothing), scored by the FIRST (non-shootout) goal of each game from
 the NHL play-by-play: a game is a hit when the market favourite for that game scored first.
 """
 from __future__ import annotations
@@ -29,18 +29,18 @@ HERE = Path(__file__).resolve().parent
 ROOT = Path(os.environ.get('PLAYBOOK_FIRSTGOAL_DIR') or HERE / 'snapshots' / 'accuracy_firstgoal')   # env override: tests only
 SCHEMA = 1
 MARKET = 'player_goal_scorer_first'
-REGIONS = 'us,us2'
 METHOD = 'first-goal v1.0: median implied % across books (market reference), rank: books, price gap; hit = game favourite scored first'
 KEEP_DAYS = 90
 MAX_BYTES = 95 * 1024
-REFREEZE_MIN = 180       # workflow runs every 30 min; refetch at most every 3 h before first puck drop (credits)
+REFREEZE_MIN = 180       # workflow runs every 30 min; refetch at most every 3 h before first puck drop (requests)
 TOP_N = 10
 LONGSHOT = 2000
 HASHED_KEYS = ('schema', 'day', 'kind', 'source', 'method', 'books', 'odds_updated', 'frozen_at', 'first_start', 'top', 'favs')
 CAVEAT = ('Market-implied probabilities are not model-calibrated first-goal predictions. Bookmaker margin and correlated '
           'quotes can distort comparisons. A positive price gap means a better price than the median book, not proven value.')
-COVERAGE_NOTE = ('Source: The Odds API market player_goal_scorer_first, regions us + us2 (adds Hard Rock Bet). Needs '
-                 'ODDS_API_KEY with first-goal market access; ~2 credits per game per refresh. Circa / Novig not covered.')
+COVERAGE_NOTE = ('Source: PropLine market player_first_goal, every sportsbook PropLine carries for the game. Needs '
+                 'PROPLINE_API_KEY; 1 request per refresh for the whole slate. Books that do not post a first-goal '
+                 'market simply do not appear.')
 _NAME = re.compile(r'^(\d{4}-\d{2}-\d{2})\.json$')
 
 
@@ -126,21 +126,23 @@ def favourites(board):
 
 
 def _event_on(day):
-    """Keep only events whose start falls on the Eastern `day` (tonight's slate), so no credits on other days."""
+    """Keep only events whose start falls on the Eastern `day` (tonight's slate), so other days' games never reach the board."""
     def keep(ev):
         t = acc._iso(ev.get('commence_time'))
         return bool(t) and t.astimezone(acc.ET).date().isoformat() == day
     return keep
 
 
-def fetch_board(api_key, day, games=(), rankings=(), session=None, key_pool=None):
-    """-> {'day','source','quotes','board','warnings'}; raises odds_api_v45.OddsFeedError (no key, 401/403, 429 ...)."""
+def fetch_board(api_key, day, games=(), rankings=(), session=None, key_pool=None, budget=None):
+    """-> {'day','source','quotes','board','warnings'}; raises odds_api_v45.OddsFeedError (no key, 401/403, 429 ...).
+    One PropLine request (market player_first_goal, every game); tonight's games are kept locally."""
     import odds_api_v45 as oapi
-    df, warn = oapi.fetch_odds(api_key, regions=REGIONS, markets=MARKET, session=session, keep_event=_event_on(day), key_pool=key_pool)
+    df, warn = oapi.fetch_odds(api_key, markets=MARKET, session=session, keep_event=_event_on(day), key_pool=key_pool,
+                               budget=budget)
     recs = df.to_dict('records') if hasattr(df, 'to_dict') else list(df or [])
     idx = oddsc.slate_index(games, rankings) if (games or rankings) else None
     quotes = quotes_from_records(recs, idx)
-    return {'day': day, 'source': 'The Odds API · player_goal_scorer_first · us,us2', 'quotes': quotes,
+    return {'day': day, 'source': 'PropLine · player_first_goal · all books', 'quotes': quotes,
             'board': aggregate(quotes), 'warnings': list(warn or [])}
 
 
@@ -233,22 +235,28 @@ def save(rec, root=None):
 
 
 def update(now=None, snap_root=None, root=None, api_key=None, fetch=None, getter=None, log=print):
-    """Freeze tonight pre-game (only with ODDS_API_KEY in the environment; else skipped, zero credits), then score past
+    """Freeze tonight pre-game (only with PROPLINE_API_KEY in the environment; else skipped, zero requests), then score past
     frozen nights from the NHL play-by-play once every game is final. Never raises."""
     now = now or datetime.now(timezone.utc)
     snap_root = snap_root or acc.SNAP_DIR
     today = acc.eastern_today(now).isoformat()
-    key = api_key if api_key is not None else os.environ.get('ODDS_API_KEY', '')
+    key = api_key if api_key is not None else os.environ.get('PROPLINE_API_KEY', '')
     done = []
+    budget = None
     try:
         snap = acc._load_snap(today, snap_root)
         fs = acc.first_start(snap) if snap else None
         cur = load(today, root)
         fresh = cur and acc._iso(cur['frozen_at']) and now - acc._iso(cur['frozen_at']) < timedelta(minutes=REFREEZE_MIN)
         if not key and not fetch:
-            done.append('no ODDS_API_KEY in the workflow: freeze skipped')
+            done.append('no PROPLINE_API_KEY in the workflow: freeze skipped')
         elif snap and fs and now < fs and acc.is_pregame(snap) and not fresh:
-            data = (fetch or fetch_board)(key, today, snap.get('games') or [], snap.get('rankings') or [])
+            if fetch:
+                data = fetch(key, today, snap.get('games') or [], snap.get('rankings') or [])
+            else:
+                import propline_api_v68 as pl
+                budget = pl.WorkflowBudget()   # shared daily count with the paper log (snapshots/propline/budget.json)
+                data = fetch_board(key, today, snap.get('games') or [], snap.get('rankings') or [], budget=budget)
             if data.get('board'):
                 new = build(data, today, fs.isoformat(timespec='seconds'), now)
                 if not cur or cur['top'] != new['top'] or cur['favs'] != new['favs']:

@@ -3,21 +3,20 @@
 Same prop or game line across sportsbooks side by side (one row per line, one column per book), modeled on how
 simpleodds.app lays out odds.
 
-Data (no new provider for props):
-  * Player props: the app's existing shared quotes (The Odds API anytime-goal fetch, 30-min QuoteCache, and/or the
-    uploaded CSV, per the Odds source setting). Default view = tonight's full slate (every game, including started
-    or finished ones), Yes side of anytime goal, no line, mapped to a unique slate game (home_pricegap_v61).
-    A Game selectbox (default "All games") and a "Pre-game only" filter can narrow it; those are off the default.
+Data (V6.8: PropLine, key PROPLINE_API_KEY, header X-API-Key; see propline_api_v68):
+  * Player props: the app's existing shared quotes (one bulk PropLine /sports/hockey_nhl/odds?markets=player_goals
+    call for every game, 30-min QuoteCache, and/or the uploaded CSV, per the Odds source setting). Default view =
+    tonight's full slate (every game, including started or finished ones), Yes side of anytime goal, no line, mapped
+    to a unique slate game (home_pricegap_v61). A Game selectbox (default "All games") and a "Pre-game only" filter can
+    narrow it; those are off the default.
   * Game lines (moneyline, puck line, total): fetched ONLY when a game-line market is selected, through the same
-    QuoteCache (30 min healthy). The Odds API: one bulk /sports/icehockey_nhl/odds call for all events
-    (markets=h2h,spreads,totals, region us; documented cost 1 credit per market per region = ~3 credits per refresh,
-    cheaper than adding the markets to every per-event call). SportsGameOdds (only with SGO_API_KEY): documented
-    /v2/events filtered to the six full-game oddIDs, header x-api-key, cached 30 min. Books from both are merged; when
-    the same book appears in both, the most recently updated price wins.
-  * Two The Odds API keys: the top-level ODDS_API_KEY is the paid key and is tried first. A backup-named key
-    (PAID_ODDS_API_KEY / ODDS_API_KEY_2 / _BACKUP / ...) is the fallback, used only when the paid key is out of
-    credits, rate-limited (429/quota), or rejected (401/403). A single key is used as before. Key values are never
-    shown, logged or cached by value.
+    QuoteCache (30 min healthy): ONE bulk PropLine call (markets=h2h,spreads,totals) = 1 request per refresh. Main
+    full-game lines only (alternate lines, team totals and period lines are dropped). SportsGameOdds (only with
+    SGO_API_KEY): documented /v2/events filtered to the six full-game oddIDs, header x-api-key, cached 30 min. Books
+    from both are merged; when the same book appears in both, the most recently updated price wins.
+  * Books: every book PropLine carries on the key's plan (DFS pick'em apps dropped). The optional PROPLINE_BOOKMAKERS
+    secret (comma-separated PropLine book keys, not a credential) narrows it. Key values are never shown, logged or
+    cached by value.
 
 Cents: American odds mapped to a continuous scale where +100 and -100 are the same point (even money):
   s(a) = a - 100 for a >= +100,  s(a) = a + 100 for a <= -100.
@@ -45,8 +44,9 @@ import requests
 
 import edgelab_prices_v60 as elp
 import home_pricegap_v61 as hpg
-from odds_api_v45 import (BASE, OddsFeedError, _items, _valid_price, _usage, query_scope, scope_credits,
-                           split_scope, request_json, key_status_text, _role_label)
+import odds_api_v45 as oapi
+import propline_api_v68 as pl
+from odds_api_v45 import (OddsFeedError, _items, _valid_price, _usage, scope_credits, key_status_text, _role_label)
 import odds_scorers_v59 as oddsc
 from v55_ui import game_state
 
@@ -59,23 +59,10 @@ SGO_ODD_IDS = ('points-home-game-ml-home', 'points-away-game-ml-away', 'points-h
 # /events request as the game lines (SGO bills per event object, not per market), so bet365, Pinnacle, Kalshi ... add no call.
 SGO_PROP_ODD_ID = 'points-PLAYER_ID-game-yn-yes'
 SGO_PROP_RE = re.compile(r'^points-(?!home-|away-|all-)([A-Za-z0-9_]+)-game-yn-yes$')
-# V6.3: The Odds API regions for the shared anytime feed and the board's game lines. us2 adds Hard Rock Bet,
-# theScore Bet (ex ESPN BET), Bally Bet, betPARX, Fliff ... Cost = markets x regions per request (us,us2 = 2x 'us').
-DEFAULT_REGIONS = 'us,us2'
-KNOWN_REGIONS = ('us', 'us2', 'us_ex', 'us_dfs', 'uk', 'eu', 'ca', 'au', 'fr', 'se', 'fi')
-# Every US book The Odds API lists on us + us2, plus Pinnacle (eu). 25 keys = ceil(25/10) = 3 region-equivalents
-# = 3 credits per event per market. Cheaper than regions=us,us2,eu (also 3 credits but pulls every EU book).
-# State Hard Rock keys are only populated when they differ from hardrockbet; paid-only books (Caesars, Fanatics,
-# Circa, Courtside, ReBet) are requested and simply omitted if the plan does not include them.
-US_US2_PINNACLE_BOOKS = (
-    'betonlineag', 'betmgm', 'betrivers', 'betus', 'bovada', 'williamhill_us',
-    'circasports', 'draftkings', 'fanatics', 'fanduel', 'lowvig', 'mybookieag',
-    'ballybet', 'betanysports', 'betparx', 'betwhale', 'courtside', 'espnbet',
-    'fliff', 'hardrockbet', 'hardrockbet_az', 'hardrockbet_fl', 'hardrockbet_oh', 'rebet',
-    'pinnacle',
-)
-DEFAULT_BOOKMAKERS = ','.join(US_US2_PINNACLE_BOOKS)
-DEFAULT_SCOPE_CREDITS = 3   # scope_credits(bookmakers=DEFAULT_BOOKMAKERS)
+# V6.8: PropLine has no regions. No book filter = every book on the plan (DFS pick'em apps are dropped in
+# propline_api_v68). PROPLINE_BOOKMAKERS (optional secret) narrows the books; the cost is 1 request either way.
+DEFAULT_BOOKMAKERS = ''
+ALL_BOOKS_TOKEN = 'all'
 PREFERRED = ('FanDuel', 'DraftKings', 'BetMGM', 'Caesars', 'Fanatics')
 BOOK_NAMES = {'fanduel': 'FanDuel', 'draftkings': 'DraftKings', 'betmgm': 'BetMGM', 'caesars': 'Caesars',
               'williamhillus': 'Caesars', 'williamhill': 'Caesars', 'fanatics': 'Fanatics', 'espnbet': 'theScore Bet',
@@ -92,7 +79,8 @@ BOOK_NAMES = {'fanduel': 'FanDuel', 'draftkings': 'DraftKings', 'betmgm': 'BetMG
               'underdogfantasy': 'Underdog', 'pick6': 'DraftKings Pick6', 'parlayplay': 'ParlayPlay', 'sleeper': 'Sleeper',
               'espnbetus': 'theScore Bet', 'betfairexchange': 'Betfair Exchange', 'sporttrade': 'Sporttrade',
               'stake': 'Stake', 'sportsinteraction': 'Sports Interaction', 'bet99': 'BET99', 'proline': 'PROLINE',
-              'betvictor': 'BetVictor', 'unibet': 'Unibet', 'williamhilluk': 'William Hill', 'onexbet': '1xBet'}
+              'betvictor': 'BetVictor', 'unibet': 'Unibet', 'williamhilluk': 'William Hill', 'onexbet': '1xBet',
+              'circa': 'Circa Sports', 'hardrockbet_az': 'Hard Rock Bet', 'tabau': 'TAB'}
 MARKET_FILTERS = ('Anytime goal (Yes)', 'All player props', 'Moneyline', 'Puck line', 'Total', 'All game lines', 'Everything')
 LINE_FILTERS = {'Moneyline': ('Moneyline',), 'Puck line': ('Puck line',), 'Total': ('Total',),
                 'All game lines': ('Moneyline', 'Puck line', 'Total'), 'Everything': ('Moneyline', 'Puck line', 'Total')}
@@ -228,45 +216,18 @@ def book_name(value):
     return raw
 
 
-def regions_from(value):
-    """ODDS_API_REGIONS secret ('us,us2', 'us', 'us,us2,us_ex' ...) -> validated comma list; default us,us2."""
-    parts = [p.strip().lower() for p in str(value or '').split(',') if p.strip()] if isinstance(value, str) else []
-    parts = [p for i, p in enumerate(parts) if p in KNOWN_REGIONS and p not in parts[:i]]
-    return ','.join(parts) or DEFAULT_REGIONS
-
-
-def _bookmakers_from(value):
-    """ODDS_API_BOOKMAKERS secret -> comma list of [a-z0-9_]+ keys, else ''."""
-    if not isinstance(value, str):
-        return ''
-    parts = [re.sub(r'[^a-z0-9_]', '', p.strip().lower()) for p in value.split(',') if p.strip()]
-    parts = [p for i, p in enumerate(parts) if p and p not in parts[:i]]
-    return ','.join(parts)
-
-
-def feed_scope(regions_secret=None, bookmakers_secret=None):
-    """Which books to request. Optional secrets override the default.
-
-    Priority (matches The Odds API: bookmakers wins over regions):
-      1. ODDS_API_BOOKMAKERS if set (any region's keys, comma-separated)
-      2. ODDS_API_REGIONS if set
-      3. Default: all us + us2 keys plus Pinnacle, via the bookmakers parameter (3 credits / event / market)
-    -> {'bookmakers': '...'} or {'regions': 'us,us2'}
-    """
-    bk = _bookmakers_from(bookmakers_secret)
-    if bk:
-        return {'bookmakers': bk}
-    if isinstance(regions_secret, str) and regions_secret.strip():
-        return {'regions': regions_from(regions_secret)}
-    return {'bookmakers': DEFAULT_BOOKMAKERS}
+def feed_scope(bookmakers_secret=None, **_ignored):
+    """Which books to request: {'bookmakers': '...'} from the optional PROPLINE_BOOKMAKERS secret, else {} (all)."""
+    bk = pl.bookmakers_from(bookmakers_secret)
+    return {'bookmakers': bk} if bk else {}
 
 
 def scope_token(params):
-    """Cache / fetch identity for QuoteCache's regions slot: 'bookmakers:...' or a region list."""
+    """Cache / fetch identity for QuoteCache's regions slot: 'bookmakers:...' or 'all'."""
     params = params or {}
     if params.get('bookmakers'):
         return 'bookmakers:' + params['bookmakers']
-    return params.get('regions') or DEFAULT_REGIONS
+    return ALL_BOOKS_TOKEN
 
 
 # ------------------------------------------------------------------ fetchers (game lines)
@@ -312,32 +273,14 @@ def _frame(rows, status):
     return f
 
 
-def fetch_game_lines(api_key, *, regions='us', markets=GAME_MARKETS, timeout=12, session=None, event_cache=None, keep_event=None, key_pool=None):
-    """The Odds API bulk NHL odds (h2h / spreads / totals) in the shared quote schema (player = '').
-    One request for all events. Signature matches fetch_odds so QuoteCache.get can cache it.
-    key_pool (optional): same paid-first rotation as fetch_odds."""
-    pool = key_pool if (key_pool is not None and key_pool.has_keys()) else None
-    if pool is None:
-        if api_key is not None and not isinstance(api_key, str):
-            raise OddsFeedError('ODDS_API_KEY must be a string in top-level Streamlit secrets.', code='configuration')
-        if not api_key or not api_key.strip():
-            raise OddsFeedError('No API key configured. Add ODDS_API_KEY (or PAID_ODDS_API_KEY) to Streamlit secrets or upload CSV.', code='missing_key')
+def fetch_game_lines(api_key, *, regions=None, markets=GAME_MARKETS, timeout=15, session=None, event_cache=None,
+                     keep_event=None, key_pool=None, budget=None):
+    """PropLine bulk NHL game lines (h2h / spreads / totals, main full-game lines) in the shared quote schema
+    (player = ''). ONE request for all events. Signature matches fetch_odds so QuoteCache.get can cache it."""
     if any(m not in LINE_LABELS for m in str(markets).split(',')):
         raise OddsFeedError('Invalid markets configuration')
-    s = session or requests.Session()
-    scope = query_scope(regions)
-    cost = scope_credits(markets=markets, **scope)
-    if pool is not None:
-        data, usage = request_json(s, BASE + '/sports/icehockey_nhl/odds',
-                                   {**scope, 'markets': markets, 'oddsFormat': 'american', 'dateFormat': 'iso'},
-                                   timeout, api_key=api_key, key_pool=pool, provider='The Odds API',
-                                   min_credits=cost, scope=scope)
-    else:
-        data, usage = _get(s, BASE + '/sports/icehockey_nhl/odds', {**scope, 'markets': markets, 'oddsFormat': 'american',
-                                                                    'dateFormat': 'iso', 'apiKey': api_key}, None, timeout, 'The Odds API')
-    if not isinstance(data, list):
-        raise OddsFeedError('Invalid event list from provider', code='malformed',
-                            status={'state': 'malformed', 'provider': 'The Odds API', **scope, **usage})
+    data, usage, scope = oapi.fetch_events(api_key, markets, regions=regions, timeout=timeout, session=session,
+                                           key_pool=key_pool, budget=budget)
     rows, fetched = [], datetime.now(timezone.utc).isoformat()
     for ev in _items(data):
         eid = str(ev.get('id') or '').strip()
@@ -358,10 +301,10 @@ def fetch_game_lines(api_key, *, regions='us', markets=GAME_MARKETS, timeout=12,
                                  'selection': name, 'line': '' if point is None else str(point),
                                  'sportsbook': str(book.get('title') or book.get('key') or ''), 'american_odds': int(price),
                                  'updated_at': updated, 'home_team': home, 'away_team': away,
-                                 'commence_time': str(ev.get('commence_time') or ''), 'source': 'The Odds API'})
+                                 'commence_time': str(ev.get('commence_time') or ''), 'source': pl.PROVIDER})
     n_books = len({r['sportsbook'] for r in rows})
-    keys = pool.public_status() if pool is not None else []
-    return _frame(rows, {'state': 'ok' if rows else 'empty', 'provider': 'The Odds API', 'events': len(data),
+    keys = key_pool.public_status() if (key_pool is not None and key_pool.has_keys()) else []
+    return _frame(rows, {'state': 'ok' if rows else 'empty', 'provider': pl.PROVIDER, 'events': len(data),
                          'event_requests': 1, 'issues': {}, 'quotes': len(rows), 'fetched_at': fetched,
                          'books': n_books, **scope, **usage,
                          'keys': keys, 'key_line': key_status_text(keys) if keys else ''}), []
@@ -480,23 +423,6 @@ def american_line(value):
 def key_id(value):
     """Short non-reversible id for cache identities (never the key itself)."""
     return sha256(str(value or '').encode()).hexdigest()[:16]
-
-
-def with_failover(get, keys, *args):
-    """get(key, *args) with [(key, where), ...] in the given order; the next key is tried only on auth/quota errors.
-    Callers that have both keys should pass the paid ODDS_API_KEY first. -> (result, where_used).
-    Re-raises the last error when every key fails."""
-    last = None
-    for i, (key, where) in enumerate([k for k in keys if k and k[0]]):
-        try:
-            return get(key, *args), where
-        except OddsFeedError as exc:
-            last = exc
-            if exc.code not in ('auth', 'quota'):
-                raise
-    if last is not None:
-        raise last
-    raise OddsFeedError('No API key configured.', code='missing_key')
 
 
 # ------------------------------------------------------------------ normalize + rows
@@ -776,12 +702,16 @@ def _time(iso):
 def _http_label(status):
     code = (status or {}).get('http_status')
     state = str((status or {}).get('state') or '')
-    if code in (401, 403) or state == 'auth':
-        return f'HTTP {code or "401/403"} (invalid or rejected key)'
+    if (status or {}).get('provider_error') == 'budget_guard':
+        return 'paused by the app\u2019s daily request budget'
+    if code == 403:
+        return 'HTTP 403 (needs a paid PropLine plan)'
+    if code == 401 or state == 'auth':
+        return f'HTTP {code or 401} (invalid or rejected key)'
     if code == 429 or state == 'quota':
-        return f'HTTP {code or 429} (rate limit or quota exceeded)'
-    if code == 422 or state == 'invalid':
-        return f'HTTP {code or 422} (bad market or region)'
+        return f'HTTP {code or 429} (rate limit or daily request limit reached)'
+    if code in (404, 422) or state == 'invalid':
+        return f'HTTP {code or 422} (bad sport, market or game)'
     if state == 'empty' or (code == 200 and int((status or {}).get('quotes') or 0) == 0 and int((status or {}).get('books') or 0) == 0):
         return f'HTTP {code or 200} (empty market)'
     if code:
@@ -795,11 +725,7 @@ def _scope_label(status):
     st = status or {}
     if st.get('bookmakers'):
         n = len([b for b in str(st['bookmakers']).split(',') if b.strip()])
-        cred = scope_credits(bookmakers=st['bookmakers'])
-        return f'bookmakers ({n} keys, {cred} credit{"" if cred == 1 else "s"}/event)'
-    if st.get('regions'):
-        cred = scope_credits(regions=st['regions'])
-        return f'regions {st["regions"]} ({cred} credit{"" if cred == 1 else "s"}/event)'
+        return f'{n} PropLine book key{"" if n == 1 else "s"} (1 request per refresh)'
     return ''
 
 
@@ -807,13 +733,13 @@ def diag_caption(status, *, used=None, books=None, key_where=None):
     """One-line Odds-tab diagnostic. Locations and counts only: never the API key or its value."""
     st = dict(status or {})
     parts = []
-    src = st.get('provider') or ('The Odds API' if st.get('state') not in ('missing_key', None, '') else '')
+    src = st.get('provider') or (pl.PROVIDER if st.get('state') not in ('missing_key', None, '') else '')
     if used:
         parts.append('Source: ESPN (DraftKings fallback)')
     elif src:
         parts.append(f'Source: {src}')
     elif st.get('state') == 'missing_key':
-        parts.append('Source: none (no odds key found)')
+        parts.append('Source: none (no PROPLINE_API_KEY found)')
     http = _http_label(st)
     if http:
         parts.append(http)
@@ -833,24 +759,13 @@ def diag_caption(status, *, used=None, books=None, key_where=None):
     scope = _scope_label(st)
     if scope:
         parts.append('requested ' + scope)
-    keys = st.get('keys') or []
-    dual = len(keys) >= 2 and any(r.get('role') in ('paid', 'free') for r in keys)
-    key_line = st.get('key_line') or (key_status_text(keys) if dual else '')
-    if dual and key_line:
-        parts.append(key_line)
-    else:
-        rem, used_c = st.get('credits_remaining'), st.get('credits_used')
-        if rem is not None or used_c is not None:
-            bits = []
-            if used_c is not None:
-                bits.append(f'used {used_c}')
-            if rem is not None:
-                bits.append(f'remaining {rem}')
-            parts.append('credits ' + ', '.join(bits))
-        if key_where:
-            parts.append(f'key from {key_where}')
-        elif st.get('state') == 'missing_key':
-            parts.append('key not found in Streamlit secrets')
+    use = pl.usage_text(st)
+    if use:
+        parts.append(use)
+    if key_where:
+        parts.append(f'key from {key_where}')
+    elif st.get('state') == 'missing_key':
+        parts.append('PROPLINE_API_KEY not found in Streamlit secrets')
     if st.get('cached'):
         parts.append('cached')
     text = ' · '.join(parts) if parts else 'Odds feed status is not available.'
@@ -971,43 +886,22 @@ def restrict_books(rows, selected, tight=TIGHT_DEFAULT, disc=DISC_DEFAULT):
     return out
 
 
-def _odds_api_key_list(primary, extra):
-    """Paid ODDS_API_KEY first, backup-named key second. Skips blanks and duplicate values."""
-    paid = (primary, 'paid ODDS_API_KEY') if primary else None
-    backup = (extra or {}).get('backup')
-    fallback = (backup[0], 'backup Odds API key') if backup and backup[0] else None
-    keys = []
-    for item in (paid, fallback):
-        if item and item[0] and item[0] not in {k for k, _ in keys}:
-            keys.append(item)
-    return keys
-
-
-def load_lines(cache_get, primary, extra, regions='us', *, key_pool=None):
+def load_lines(cache_get, primary, extra, regions=None, *, key_pool=None, budget=None):
     """Game-line quotes from every configured source. cache_get(fetch, key, regions, markets) -> (frame, warnings).
-    -> (frame, notes, error). The Odds API: paid ODDS_API_KEY first, backup-named key on auth/quota. SportsGameOdds: merged when keyed."""
+    -> (frame, notes, error). PropLine (PROPLINE_API_KEY): one bulk request per 30-min refresh. SportsGameOdds: merged
+    when SGO_API_KEY is set."""
     frames, notes, errors = [], [], []
-    if key_pool is not None and key_pool.has_keys():
+    pool = key_pool if (key_pool is not None and key_pool.has_keys()) else None
+    if pool is not None or (isinstance(primary, str) and primary.strip()):
         try:
             def _fetch(k, **kw):
-                return fetch_game_lines(key_pool.first_value(), key_pool=key_pool, **kw)
-            f, _w = cache_get(_fetch, key_pool.cache_id(), regions, GAME_MARKETS)
+                kw.pop('event_cache', None)
+                return fetch_game_lines(pool.first_value() if pool is not None else k, key_pool=pool, budget=budget, **kw)
+            f, _w = cache_get(_fetch, pool.cache_id() if pool is not None else primary, regions, GAME_MARKETS)
             frames.append(f)
-            rows = key_pool.public_status()
-            active = next((r for r in rows if r.get('active')), rows[0] if rows else None)
-            used = f"{_role_label(active['role'])}: {active['name']}" if active else 'Odds API key'
-            notes.append(f'The Odds API ({used}): {len(f)} quotes')
+            notes.append(f'PropLine: {len(f)} quotes')
         except OddsFeedError as exc:
-            errors.append(f'The Odds API: {exc.safe_message}')
-    else:
-        keys = _odds_api_key_list(primary, extra)
-        if any(k for k, _ in keys):
-            try:
-                (f, _w), used = with_failover(lambda k: cache_get(fetch_game_lines, k, regions, GAME_MARKETS), keys)
-                frames.append(f)
-                notes.append(f'The Odds API ({used}): {len(f)} quotes')
-            except OddsFeedError as exc:
-                errors.append(f'The Odds API: {exc.safe_message}')
+            errors.append(f'PropLine: {exc.safe_message}')
     if (extra or {}).get('sgo'):
         try:
             f, _w = cache_get(sgo_for_cache, extra['sgo'][0], 'sgo', SGO_IDENTITY)
@@ -1022,7 +916,7 @@ def load_lines(cache_get, primary, extra, regions='us', *, key_pool=None):
 
 
 # ------------------------------------------------------------------ V6.2 free fallback (ESPN, DraftKings only)
-# The board used to depend only on The Odds API / SportsGameOdds / CSV. With no usable key (not found, rejected,
+# The board used to depend only on the keyed feed / SportsGameOdds / CSV. With no usable key (not found, rejected,
 # out of quota) or a feed that returned nothing for tonight, it stayed empty while the rest of the Odds tab already
 # showed ESPN's free DraftKings prices. When the keyed sources give NO row for the selected market group, the board now
 # shows ESPN's DraftKings prices instead (one book, clearly labelled), and says why the multi-book feed is empty.
