@@ -2,6 +2,16 @@
 
 Newest first. Model details: [MODEL_CARD.md](MODEL_CARD.md). Older release notes: [docs/notes/](docs/notes/).
 
+## Odds board: Tight badge on every close cluster in the full grid (2026-12-07)
+
+* The full multi-book grid always shows every sportsbook column (a dash if that book has no price on the line).
+  On phones and tablets the grid scrolls sideways and the player column stays sticky; book columns are not dropped.
+* Every line whose books cluster tightly gets a Tight badge and a row tint, plus a legend chip, so you can scan
+  the whole slate. Tight means 3 or more books and an implied-probability spread of 5 percentage points or less
+  (about 20 cents near even money; longshots are compared in probability, not raw cents). One constant,
+  `TIGHT_CLUSTER`. The Show filter has a new Tight only option. Game and team filters still apply.
+* The Tightest consensus, Shortest-priced favorite and Outliers cards at the top of the board are unchanged.
+
 ## Odds board: per-game and team filters, consensus callouts (2026-12-07)
 
 * The Game dropdown now lists every matchup on the slate as `AWAY @ HOME · start time ET` (sorted by start,

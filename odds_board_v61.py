@@ -32,6 +32,11 @@ Cents: American odds mapped to a continuous scale where +100 and -100 are the sa
   the highest American payout for the bettor; ties all get it. The sticky line column also names the best book(s).
   Amber = a non-best book more than 20 cents off the median of the other books; red = more than 40 cents off. A best
   price stays green even when it is far from the others (possible value, not a warning).
+  The full grid always renders every sportsbook column (a dash if that book has no price). On narrow screens the
+  grid scrolls sideways and the player column stays sticky; book columns are never dropped. A Tight badge and row
+  tint mark every line whose books form a tight cluster (TIGHT_CLUSTER: 3+ books and implied-probability spread of
+  5 percentage points or less, about 20 cents near even money; longshots are compared in probability). The Show
+  filter has a Tight only option. Callouts are unchanged.
   Callouts (scoped to the current Game / Team filter): Tightest consensus = the line whose books have the smallest
   cents spread (2+ books); Shortest-priced favorite = the shortest consensus price, labeled "Based on odds"; Outliers
   lists the biggest amber/red gaps (player, book, price, consensus, difference).
@@ -55,6 +60,10 @@ import odds_scorers_v59 as oddsc
 from v55_ui import game_state
 
 TIGHT_DEFAULT, DISC_DEFAULT, RED_DEFAULT = 5, 20, 40
+# Visual Tight badge on the full grid (separate from flag() / TIGHT_DEFAULT=5, which the paper log still uses).
+# One constant: (minimum books, max implied-probability spread). 0.05 = 5 percentage points, about 20 cents
+# near even money (-110 vs -130 is 4.1pp). Longshots are compared in probability, so a larger cent spread can still count as Tight.
+TIGHT_CLUSTER = (3, 0.05)
 GAME_MARKETS = 'h2h,spreads,totals'
 SGO_BASE = 'https://api.sportsgameodds.com/v2'
 SGO_ODD_IDS = ('points-home-game-ml-home', 'points-away-game-ml-away', 'points-home-game-sp-home',
@@ -88,7 +97,7 @@ BOOK_NAMES = {'fanduel': 'FanDuel', 'draftkings': 'DraftKings', 'betmgm': 'BetMG
 MARKET_FILTERS = ('Anytime goal (Yes)', 'All player props', 'Moneyline', 'Puck line', 'Total', 'All game lines', 'Everything')
 LINE_FILTERS = {'Moneyline': ('Moneyline',), 'Puck line': ('Puck line',), 'Total': ('Total',),
                 'All game lines': ('Moneyline', 'Puck line', 'Total'), 'Everything': ('Moneyline', 'Puck line', 'Total')}
-FLAG_FILTERS = ('All', 'Discrepancy')
+FLAG_FILTERS = ('All', 'Discrepancy', 'Tight only')
 GAME_ALL = 'All games'
 TEAM_ALL = 'All teams'
 STATE_FILTERS = (GAME_ALL, 'Pre-game only')
@@ -130,6 +139,38 @@ def cents_gap(a, b):
 def spread_cents(prices):
     vals = [s for s in (cents_scale(p) for p in prices) if s is not None]
     return (max(vals) - min(vals)) if len(vals) >= 2 else None
+
+
+def implied_prob(price):
+    """Raw implied probability from an American price, or None if the price is invalid."""
+    a = american(price)
+    if a is None:
+        return None
+    return 100.0 / (a + 100.0) if a >= 100 else (-a) / ((-a) + 100.0)
+
+
+def _price_list(prices):
+    return list(prices.values()) if isinstance(prices, dict) else list(prices or [])
+
+
+def prob_spread(prices):
+    """max - min implied probability across valid prices, or None with fewer than 2."""
+    vals = [p for p in (implied_prob(x) for x in _price_list(prices)) if p is not None]
+    return (max(vals) - min(vals)) if len(vals) >= 2 else None
+
+
+def is_tight_cluster(prices, cluster=TIGHT_CLUSTER):
+    """True when the line has enough books and they agree within TIGHT_CLUSTER's probability spread.
+
+    `cluster` is (min_books, max_implied_prob_spread). Two books, or a single price, is never Tight.
+    Ties (every book the same price) are Tight once the book count is met. Longshots are judged by
+    implied probability, not raw cents, so +400/+450/+480 can be Tight even when the cent spread is large.
+    """
+    min_books, max_pp = cluster if cluster is not None else TIGHT_CLUSTER
+    vals = [p for p in (implied_prob(x) for x in _price_list(prices)) if p is not None]
+    if len(vals) < int(min_books):
+        return False
+    return (max(vals) - min(vals)) <= float(max_pp)
 
 
 def flag(spread, n_books, tight=TIGHT_DEFAULT, disc=DISC_DEFAULT):
@@ -831,7 +872,8 @@ def _row_has_disc(prices, disc=DISC_DEFAULT, red=RED_DEFAULT):
 
 def filter_rows(rows, flag_filter='All', search='', game_key='', pregame_only=False):
     want_disc = flag_filter == 'Discrepancy'
-    want_tight = flag_filter == 'Tight'   # kept so older callers still work; the UI no longer offers it
+    want_legacy_tight = flag_filter == 'Tight'   # paper-log / older callers: flag() with TIGHT_DEFAULT
+    want_tight = flag_filter == 'Tight only'     # board UI: is_tight_cluster (TIGHT_CLUSTER)
     q = str(search or '').strip().casefold()
     want_game = str(game_key or '')
     out = []
@@ -842,7 +884,9 @@ def filter_rows(rows, flag_filter='All', search='', game_key='', pregame_only=Fa
             continue
         if want_disc and not _row_has_disc(r['prices']):
             continue
-        if want_tight and r['flag'] != 'tight':
+        if want_legacy_tight and r['flag'] != 'tight':
+            continue
+        if want_tight and not is_tight_cluster(r['prices']):
             continue
         if q:
             names = ' '.join([r['away'], r['home'], f"{r['away']}@{r['home']}", f"{r['away']} @ {r['home']}", r['label'],
@@ -872,7 +916,7 @@ def empty_reason(market_filter, source, has_key, live_error, shared_error, quote
                 f'No sportsbook prices are in yet for {named}. The game is on the slate; check back after the next '
                 '30-minute refresh.')
     if n_rows_unfiltered:
-        return 'No lines match these filters', 'Try All, or turn off the Discrepancy filter.'
+        return 'No lines match these filters', 'Try All, or turn off the Discrepancy or Tight only filter.'
     lines = market_filter in LINE_FILTERS
     if lines and lines_error:
         return 'Game lines unavailable', f'{lines_error} No prices are shown; nothing is invented.'
@@ -1152,9 +1196,11 @@ def _cell_title(book, source, mark, price, prices):
 def table_html(rows, book_cols, tight=TIGHT_DEFAULT, disc=DISC_DEFAULT, empty=None, note='', banner='', diag='', red=RED_DEFAULT):
     e = lambda x: html.escape(str(x))
     legend = ('<p class="obd-leg-txt">Green = best price · Amber = differs from other books · Red = way off. '
+              'A Tight badge means the books on that line agree closely. '
               'A best price stays green even when it is far from the others.</p>'
               '<div class="obd-leg"><span class="obd-k best">Best price</span><span class="obd-k amber">Differs</span>'
-              '<span class="obd-k red">Way off</span><span class="obd-k na">— no price</span></div>')
+              '<span class="obd-k red">Way off</span><span class="obd-k tight">Tight</span>'
+              '<span class="obd-k na">— no price</span></div>')
     keys = {r.get('game_key') for r in (rows or []) if r.get('game_key')}
     if len(keys) == 1:
         r0 = next(r for r in rows if r.get('game_key') in keys)
@@ -1189,13 +1235,18 @@ def table_html(rows, book_cols, tight=TIGHT_DEFAULT, disc=DISC_DEFAULT, empty=No
                 badge = f'<span class="obd-mark">{e(label)}</span>' if label else ''
                 cls = mark or 'obd-px'
                 cells.append(f'<td class="{cls}" title="{title}">{e(_p(r["prices"][b]))}{badge}</td>')
-            row_cls = 'disc' if any(m in ('amber', 'red') for m in marks.values()) else ''
+            is_tight = is_tight_cluster(r['prices'])
+            row_cls = ' '.join(c for c in (
+                'disc' if any(m in ('amber', 'red') for m in marks.values()) else '',
+                'tight' if is_tight else '',
+            ) if c)
             best = sorted((r.get('best') or best_books(r['prices']) or set()))
             best_txt = ', '.join(best)
             best_html = (f'<span class="obd-bestbook">Best: {e(best_txt)} ✓</span>' if best_txt else '')
+            tight_html = '<span class="obd-tightmark">Tight</span>' if is_tight else ''
             trs.append(f'<tr class="obd-r {e(row_cls)}"><th class="obd-s" scope="row"><span class="obd-l">{e(r["label"])}</span>'
                        f'<small>{e(r["market"])} · {r["n"]} book{"s" if r["n"] != 1 else ""}</small>'
-                       f'{best_html}</th>{"".join(cells)}</tr>')
+                       f'{tight_html}{best_html}</th>{"".join(cells)}</tr>')
         body = (f'<div class="obd-w"><table class="obd-t"><thead><tr><th class="obd-s">Line</th>{th}</tr></thead>'
                 f'<tbody>{"".join(trs)}</tbody></table></div>')
     banner = f'<p class="obd-note obd-fb"><b>{e(banner)}</b></p>' if banner else ''   # V6.2: fallback reason, above the table

@@ -192,6 +192,7 @@ with safe_section('Multi-book odds board'):
     st.session_state['v61_obd_team_committed']=_obd_team
     _obd_pre=_obd_state=='Pre-game only'
     _obd_gkey=_obd.game_key_for(_obd_games,_obd_game,_obd_quotes)
+    _obd_scoped=_obd.filter_rows(_obd_all,'All','',game_key=_obd_gkey,pregame_only=_obd_pre)
     _obd_rows=_obd.filter_rows(_obd_all,_obd_flag,'',game_key=_obd_gkey,pregame_only=_obd_pre)
     _obd_n_game=sum(1 for r in _obd_all if r.get('game_key')==_obd_gkey) if _obd_gkey else None
     _obd_empty=None if _obd_rows else _obd.empty_reason(_obd_market,_np_source,bool(_np_key),_np_live_error,_np_shared_error,_np_shared_quotes,
@@ -214,4 +215,4 @@ with safe_section('Multi-book odds board'):
         elif _rg: _obd_status['regions']=_rg
     _obd_diag=_obd.diag_caption(_obd_status,used=_obd_used,books=_obd_books_all,
                                 key_where=st.session_state.get('v61_odds_key_where'))
-    v5.html_block(st,_obd.table_html(_obd_rows,_obd.books(_obd_rows),empty=_obd_empty,note=_obd_note,banner=_obd_banner,diag=_obd_diag),extra_class='v61-obdw')
+    v5.html_block(st,_obd.table_html(_obd_rows,_obd.books(_obd_scoped) or _obd.books(_obd_rows),empty=_obd_empty,note=_obd_note,banner=_obd_banner,diag=_obd_diag),extra_class='v61-obdw')
