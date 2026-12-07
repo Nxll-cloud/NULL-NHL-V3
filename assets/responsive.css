@@ -1,0 +1,101 @@
+/* V6.7 responsive readability layer, loaded last. Phone 390, iPad 820/1024, desktop 1440.
+   Everything below 1280px sits in media queries; the few unscoped rules only stop text from colliding
+   (goalie lines, tile venues) and do not change the desktop look. No angle brackets: st.html/DOMPurify safe. */
+
+/* --- collision fixes, all widths --- */
+.np-gk-line b{display:block;min-width:0}
+.np-gk-line > *{min-width:0}
+.v55 .tile small.vn{display:block;max-width:100%;white-space:normal;overflow-wrap:anywhere;line-height:1.3}
+.v55 .tn b.tnp .tnn{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.np-scroll{max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
+.np-scroll table{border-collapse:separate;border-spacing:0}
+
+/* --- tablets and phones (below 1280px): readable type floor --- */
+@media (max-width:1279.98px){
+  /* meta text: badges, chips, kickers, labels, captions, column heads */
+  .v55 small,.v55 .chip,.v55 .npb,.np-chips .npb,.v55 .npos,.npos,.v55 .npk,.v55 .npg,.v55 .sg,.v55 .sg .sgn,
+  .v55 .kicker,.th-top .kicker,.v55 .lbl,.v55 small.vn,.v55 .os-b,.v55 .os-i,.v55 .os-tag,.v55 .flagb,
+  .np-gem-rank,.np-intel-label,.np-intel-metric small,.np-research-eyebrow,.np-research-form small,.v58-sl .sl-tag,.v55 .sl-tag,.v55 .sl-star,
+  .v55 .gh-k,.v59-gh .gh-who span,.v55 .gh-c small,.v55 .gh-c i,.v55 .gh-avg small,.v55 .gtr .ttop,.v55 .h2h,.v55 .h2h span,.np-gk-pos,.np-gk-total small,.np-gk-legend span,
+  .v55 .gpos,.v55 .gpos b,.v55 .gpos em,.v55 .thl,.v55 .thg,.v55 .tile .wpf,.v55 .tile .wpf b,.v55 .tile .wpf i,.v55 .tile .st,
+  .v55 .pmx,.v55 .kd,.v55 .pmr .ly,.v55 .live.pre,.np-kpi span,.np-foot span,.v55 .ngleg span,.v55 .lp-sub,.v55 .ngb-c,.v55 .gm-t,
+  .v55 .mc i,.np-feature-score span,.np-feature small,.np-gem-score small,.np-gem-score em,.v55 .npp-st,.v55 .kind,.v55 .fbody .leads,.v55 .fmeta span,.v55 .foot span,
+  .v55 .h2hf .flag,.v55 .ngn small,.v55 .ngp small,.v55 .ngs small,.v55 .ls small,.v55 .ls span,.v55 .ngt small,.v55 .rc small,.v55 .tbars .lbl,
+  .v55 .nm small,.v55 .pmlv small,.v55 .pmlv .npk,.v55 .sl-d small,.v58-sl .sl-legend b,.np-slate small,.np-lead-badges .npb,.np-slate-head .npb,.v55 .lp-m small,
+  .v55 .npr-s small,.v55 .ntn .lbl,.v55 .t-blaze small,.v55 .t-cool small,.v55 .t-mild small,.v55 .t-warm small,.v55 .t-hot small,
+  .v55 .efh small,.v55 .spk span,.v55 .gtc .gtf,.v55 .gtc .gtk,.v55 .os-id small,.v55 .os-p small,.v55 .tn small,.v55 .tn .chip,.v55 .npp-p .lbl,
+  .v55 .nls-id small,.v55 .nls-id .kind,.v55 .thh small,.v55 .pm small,.np-trow-rank,.v55 .tnp .npos,.v55 .gcb small,.v55 .hc b,.v55 .np-gk-line,
+  .np-gk-line b,.np-gk-line em,.np-gk-line span,.v55 .pmacc b,.v55 .np-research-person .np-research-team,.np-research-team,.v55 .tl60-cap,.tl60 .tl60-cap{
+    font-size:clamp(13px,.8125rem,14px)!important
+  }
+  .np-intel-badges .npb,.v55 .npt-c,.v55 .npt-rule,.v55 .npt-ov,.v55 .npp-ov,.v55 .vs em,.v55 .npt-cs span{font-size:clamp(13px,.8125rem,14px)!important}
+  [data-testid="stMarkdownContainer"] td,[data-testid="stMarkdownContainer"] th{font-size:clamp(13px,.8125rem,14px)!important}
+  .v55 .thc small{font-size:13px!important;line-height:1!important;letter-spacing:.02em}
+  .v55 .hc{min-height:20px}.v55 .hc b{line-height:1}
+  .np-trow-rank{width:26px;height:26px}
+  /* body copy, notes and table cells: 14px */
+  .v55 td,.v55 th,.v58-el .el-t td,.v58-el .el-t th,.v55 .pmacc,.v55 .pmf,.v55 .pmk,.v55 .pms p,.v55 .spx p,.v55 .ppl p,
+  .v55 .os-note,.v55 .os-src,.v55 .obd-diag,.v55 .ngnote,.v55 .gm-note,.v55 .lp-note,.v55 .ndp-note,.v55 .nprf-note,.v55 .npt-note,.v55 .npp-rg,
+  .v55 .npacc-lg,.np-research-note,.v55 .np-intel-reason,.np-intel-reason,.v55 .os-g summary,.v55 .nls-note{
+    font-size:clamp(14px,.875rem,15px)!important
+  }
+  .v55 th{font-size:clamp(13px,.8125rem,14px)!important}
+  /* captions Streamlit renders itself */
+  [data-testid="stCaptionContainer"],[data-testid="stCaptionContainer"] p,[data-testid="stMarkdownContainer"] small{font-size:max(13px,.875rem)!important}
+  /* long venue / name strings wrap instead of being cut */
+  .v55 .tn small{white-space:normal;overflow-wrap:anywhere}
+  .np-gk-line{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:12px;row-gap:2px}
+  .np-gk-line b{flex:1 1 100%;white-space:normal;overflow:visible}
+  /* hero / banner text never clips */
+  .v55 .hero h1,.v55 .hero h2,.v55 .fbody h1,.np-hero h1,.np-hero p{overflow-wrap:anywhere}
+  .v55 .cats,.v55 .chips,.np-chips,.np-intel-badges{flex-wrap:wrap;row-gap:6px}
+  .v55 .fnum .lbl{display:block;margin-bottom:6px}
+  .v55 .fnum .sub{display:block;margin-top:6px}
+  /* metric tiles */
+  [data-testid="stMetric"]{min-width:0}
+  [data-testid="stMetricLabel"] p{font-size:max(13px,.85rem)!important;white-space:normal!important}
+  /* tables: wide ones scroll inside their own box, never the page */
+  [data-testid="stMarkdownContainer"] table,.v55 .tw,.v55 .tbl,.v55 .table-wrap{max-width:100%}
+  [data-testid="stMarkdownContainer"] :is(div,section):has(> table){overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .np-scroll th:first-child,.np-scroll td:first-child{position:sticky;left:0;z-index:2;background:var(--bg,#0a0f1c)}
+  /* Streamlit pills/segmented labels wrap instead of overlapping */
+  [data-testid="stButtonGroup"] [data-testid="stMarkdownContainer"] p{white-space:normal}
+  [data-testid="stButtonGroup"]{flex-wrap:wrap}
+}
+
+/* --- overlap fixes (below 1280px) --- */
+@media (max-width:1279.98px){
+  .v58-num .npr-id,.v58-num .npr-id small,.v58-num .npr-s{min-width:0}
+  .v58-num .npr-id small{display:block;overflow-wrap:anywhere;white-space:normal}
+  .v58-num .npr-s{flex:none;max-width:104px}
+  .v58-num .npr-s small{white-space:normal;text-align:right;overflow-wrap:anywhere}
+  .v58-num .npr{grid-template-columns:38px minmax(0,1fr) minmax(52px,auto)}
+  .v55 .efr{grid-template-columns:40px minmax(0,1fr) repeat(3,minmax(60px,auto)) minmax(84px,96px);column-gap:10px}
+  .v55 .efr > div{min-width:0}
+  .v55 .efr b,.v55 .efr small{white-space:normal;overflow-wrap:anywhere}
+  .v55 .ngs,.v55 .ngp,.v55 .ngn{min-width:0;max-width:100%}
+  .v55 .ngs small,.v55 .ngp small,.v55 .ngn small{display:block;white-space:normal;overflow-wrap:anywhere;line-height:1.3;text-align:right}
+  .v55 .efr,.v55 .ngr{row-gap:6px}
+  [data-testid="stMultiSelectTagsContainer"]{flex-wrap:wrap!important;overflow-x:visible!important;overflow-y:visible!important;row-gap:4px;max-height:none!important}
+  [data-testid="stMultiSelectTagsContainer"] > span,[data-testid="stMultiSelectTagsContainer"] [role="group"]{flex-wrap:wrap!important;overflow:visible!important;max-width:100%}
+}
+
+/* --- iPad portrait and phones (below 900px): columns and card grids stack --- */
+@media (max-width:900px){
+  [data-testid="stHorizontalBlock"]{flex-wrap:wrap!important;gap:.75rem!important}
+  [data-testid="stHorizontalBlock"] > [data-testid="stColumn"],[data-testid="stHorizontalBlock"] > [data-testid="column"]{
+    flex:1 1 min(100%,340px)!important;width:auto!important;min-width:min(100%,340px)!important
+  }
+  .np-leads,.np-intel-row,.np-gk-grid,.np-slates,.v55 .prow,.v55 .mgrid,.v55 .npp-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))!important}
+}
+@media (min-width:601px) and (max-width:900px){
+  .v55 .board{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));overflow:visible}
+  .v55 .board .tile{flex:none}
+}
+@media (max-width:640px){
+  .v55 .efr{grid-template-columns:36px minmax(0,1fr) minmax(54px,auto) minmax(72px,auto)}
+}
+@media (max-width:600px){
+  .v55 .tile{flex-basis:min(78%,260px)}
+  .np-leads,.np-intel-row,.np-gk-grid,.np-slates,.v55 .prow,.v55 .mgrid,.v55 .npp-grid{grid-template-columns:minmax(0,1fr)!important}
+}
