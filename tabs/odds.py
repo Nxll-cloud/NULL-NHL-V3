@@ -150,6 +150,19 @@ with safe_section('Multi-book odds board'):
         _obd_notes=[n for n in (_obd_sgo_note,_obd_sgo_err) if n]
         if not _obd_sgo_props.empty:
             _obd_quotes=pd.concat([q for q in (_np_shared_quotes,_obd_sgo_props) if isinstance(q,pd.DataFrame) and not q.empty],ignore_index=True)
+    _obd_fg_error,_obd_fg_status=None,{}
+    if _obd_market==_obd.FIRST_GOAL:
+        # V7.4: First goal scorer reuses the ONE cached player_first_goal request the First goal board already makes
+        # (np_firstgoal_cached, app.py): no extra PropLine request. Anytime quotes are left out: never mixed.
+        _obd_fg=globals().get('_np_firstgoal') or {}
+        _obd_fg_error=globals().get('_np_firstgoal_error')
+        _obd_fg_parts=[]
+        if _np_source in ('Automatic API','Combine both') and isinstance(_obd_fg.get('frame'),pd.DataFrame) and not _obd_fg['frame'].empty:
+            _obd_fg_parts.append(_obd_fg['frame'])
+            _obd_fg_status=dict(_obd_fg['frame'].attrs.get('feed_status') or {})
+        if _np_source in ('Uploaded CSV','Combine both') and isinstance(csv_df,pd.DataFrame) and not csv_df.empty:
+            _obd_fg_parts.append(csv_df)
+        _obd_quotes=pd.concat(_obd_fg_parts,ignore_index=True) if _obd_fg_parts else pd.DataFrame()
     if _obd_market in _obd.LINE_FILTERS:
         _obd_lines,_obd_lnotes,_obd_lerr=_obd.load_lines(_obd_cache_get,_np_key if isinstance(_np_key,str) else '',_np_extra_keys,regions=_np_regions,key_pool=_np_key_pool)
         _obd_notes=list(_obd_notes)+list(_obd_lnotes)
@@ -161,7 +174,7 @@ with safe_section('Multi-book odds board'):
         _obd_games=_obd.games_from_quotes(_obd_quotes)
     _obd_pre=st.session_state.get('v61_obd_state')=='Pre-game only'
     _obd_primary_canon,_obd_primary_rep=_obd.normalize(_obd_quotes,_obd_games,np_day,market_filter=_obd_market)
-    _obd_primary_reason=None if _obd_primary_canon else _obd.empty_reason(_obd_market,_np_source,bool(_np_key),_np_live_error,_np_shared_error,
+    _obd_primary_reason=None if _obd_primary_canon else _obd.empty_reason(_obd_market,_np_source,bool(_np_key),_obd_fg_error if _obd_market==_obd.FIRST_GOAL else _np_live_error,_np_shared_error,
         _np_shared_quotes,_obd_primary_rep,_obd_games,lines_error=_obd_lerr,n_rows_unfiltered=0,pregame_only=_obd_pre)
     _obd_used=[]
     if _obd_primary_reason and _obd_primary_reason[0] not in ('No games on this slate','Every game has started'):
@@ -224,15 +237,17 @@ with safe_section('Multi-book odds board'):
     _obd_scoped=_obd.filter_rows(_obd_all,'All','',game_key=_obd_gkey,pregame_only=_obd_pre)
     _obd_rows=_obd.filter_rows(_obd_all,_obd_flag,'',game_key=_obd_gkey,pregame_only=_obd_pre)
     _obd_n_game=sum(1 for r in _obd_all if r.get('game_key')==_obd_gkey) if _obd_gkey else None
-    _obd_empty=None if _obd_rows else _obd.empty_reason(_obd_market,_np_source,bool(_np_key),_np_live_error,_np_shared_error,_np_shared_quotes,
+    _obd_empty=None if _obd_rows else _obd.empty_reason(_obd_market,_np_source,bool(_np_key),_obd_fg_error if _obd_market==_obd.FIRST_GOAL else _np_live_error,_np_shared_error,_np_shared_quotes,
                                                         _obd_rep,_obd_games,lines_error=_obd_lerr,n_rows_unfiltered=len(_obd_all) or _obd_n_built,
                                                         pregame_only=_obd_pre,game_key=_obd_gkey,n_game_rows=_obd_n_game,
                                                         game_label=_obd_game if _obd_gkey else '')
     _obd_d=sum(1 for r in (_obd_rows or _obd_all) if _obd._row_has_disc(r['prices']))
     _obd_note=(f'{len(_obd_rows)} of {len(_obd_all)} lines · {_obd_d} with a discrepanc{"y" if _obd_d==1 else "ies"}'+(' · '+'; '.join(_obd_notes) if _obd_notes else '')
                +(f' · {st.session_state["v61_odds_failover"]}' if st.session_state.get('v61_odds_failover') else '')) if _obd_all else ''
+    if _obd_market==_obd.FIRST_GOAL:
+        _obd_note=(_obd_note+' · ' if _obd_note else '')+'Model-backed flags apply to Anytime goal only, so they are not shown for First goal scorer; these are book prices alone.'
     _obd_banner=_obd.fallback_note(_obd_used,_obd_primary_reason) if _obd_used and _obd_all else ''
-    _obd_status=dict(_np_feed_status or {})
+    _obd_status=dict((_obd_fg_status if (_obd_market==_obd.FIRST_GOAL and _obd_fg_status) else _np_feed_status) or {})
     if 'bookmakers' not in _obd_status and 'regions' not in _obd_status:
         _rg,_bk=None,None
         try:
@@ -248,7 +263,8 @@ with safe_section('Multi-book odds board'):
     # (Tight only would otherwise hide every 8pp gap). Callouts are a separate html_block
     # so the list stays visible above the grid.
     _obd_interesting=_obd.list_interesting(_obd_scoped)
-    _obd_calls=_obd.callouts_html(_obd_rows,interesting=_obd_interesting)
+    _obd_title=_obd.market_title(_obd_market)
+    _obd_calls=_obd.callouts_html(_obd_rows,interesting=_obd_interesting,market=_obd_title)
     if _obd_calls:
         v5.html_block(st,_obd_calls,extra_class='v61-obdw')
-    v5.html_block(st,_obd.table_html(_obd_rows,_obd.books(_obd_scoped) or _obd.books(_obd_rows),empty=_obd_empty,note=_obd_note,banner=_obd_banner,diag=_obd_diag,interesting=_obd_interesting,include_callouts=False),extra_class='v61-obdw')
+    v5.html_block(st,_obd.table_html(_obd_rows,_obd.books(_obd_scoped) or _obd.books(_obd_rows),empty=_obd_empty,note=_obd_note,banner=_obd_banner,diag=_obd_diag,interesting=_obd_interesting,include_callouts=False,market=_obd_title),extra_class='v61-obdw')

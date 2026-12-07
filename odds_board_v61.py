@@ -107,7 +107,18 @@ BOOK_NAMES = {'fanduel': 'FanDuel', 'draftkings': 'DraftKings', 'betmgm': 'BetMG
               'stake': 'Stake', 'sportsinteraction': 'Sports Interaction', 'bet99': 'BET99', 'proline': 'PROLINE',
               'betvictor': 'BetVictor', 'unibet': 'Unibet', 'williamhilluk': 'William Hill', 'onexbet': '1xBet',
               'circa': 'Circa Sports', 'hardrockbet_az': 'Hard Rock Bet', 'tabau': 'TAB'}
-MARKET_FILTERS = ('Anytime goal (Yes)', 'All player props', 'Moneyline', 'Puck line', 'Total', 'All game lines', 'Everything')
+ANYTIME_GOAL = 'Anytime goal (Yes)'
+FIRST_GOAL = 'First goal scorer (Yes)'   # V7.4: PropLine player_first_goal (internally player_goal_scorer_first)
+MARKET_FILTERS = (ANYTIME_GOAL, FIRST_GOAL, 'All player props', 'Moneyline', 'Puck line', 'Total', 'All game lines', 'Everything')
+FIRST_GOAL_KEYS = {elp.name_key(m) for m in ('player_goal_scorer_first', 'player_first_goal', 'first goal scorer', 'first goalscorer')}
+MARKET_TITLES = {ANYTIME_GOAL: 'Anytime goal', FIRST_GOAL: 'First goal scorer', 'All player props': 'Player props',
+                 'Moneyline': 'Moneyline', 'Puck line': 'Puck line', 'Total': 'Total', 'All game lines': 'Game lines',
+                 'Everything': ''}
+
+
+def market_title(market_filter):
+    """Short plain name of the selected market for captions and cards ('' when it is a mix)."""
+    return MARKET_TITLES.get(market_filter, '')
 LINE_FILTERS = {'Moneyline': ('Moneyline',), 'Puck line': ('Puck line',), 'Total': ('Total',),
                 'All game lines': ('Moneyline', 'Puck line', 'Total'), 'Everything': ('Moneyline', 'Puck line', 'Total')}
 FLAG_FILTERS = ('All', 'Discrepancy', 'Tight only')
@@ -838,7 +849,7 @@ def normalize(quotes, games, day, now=None, market_filter=MARKET_FILTERS[0]):
     if not slate:
         slate = hpg._slate_games(games_from_quotes(quotes))
     want_lines = LINE_FILTERS.get(market_filter, ())
-    want_props = market_filter in ('Anytime goal (Yes)', 'All player props', 'Everything')
+    want_props = market_filter in (ANYTIME_GOAL, FIRST_GOAL, 'All player props', 'Everything')
     for q in quotes.to_dict('records'):
         mk = elp.text(q.get('market'))
         is_line = mk in LINE_LABELS and not elp.text(q.get('player'))
@@ -852,12 +863,15 @@ def normalize(quotes, games, day, now=None, market_filter=MARKET_FILTERS[0]):
             report['excluded']['invalid price or book'] += 1
             continue
         anytime = elp.name_key(mk) in hpg.ANYTIME
+        first = elp.name_key(mk) in FIRST_GOAL_KEYS
         sel = elp.text(q.get('selection'))
         if not is_line:
-            if market_filter == 'Anytime goal (Yes)' and not anytime:
+            if market_filter == ANYTIME_GOAL and not anytime:
                 continue
-            if anytime and (sel.casefold() != 'yes' or elp.ident(q.get('line'))):
-                report['excluded']['not the Yes side of anytime goal'] += 1
+            if market_filter == FIRST_GOAL and not first:
+                continue   # First goal is its own market: never mixed with Anytime goal
+            if (anytime or first) and (sel.casefold() != 'yes' or elp.ident(q.get('line'))):
+                report['excluded']['not the Yes side of ' + ('first goal' if first else 'anytime goal')] += 1
                 continue
             if not elp.text(q.get('player')):
                 report['excluded']['no player name'] += 1
@@ -891,10 +905,10 @@ def normalize(quotes, games, day, now=None, market_filter=MARKET_FILTERS[0]):
             line = elp.text(q.get('line'))
             ident = (s['key'], market, label.casefold(), line)
         else:
-            mname = 'Anytime goal' if anytime else (elp.text(mk).replace('player_', '').replace('_', ' ').title())
+            mname = 'Anytime goal' if anytime else ('First goal' if first else elp.text(mk).replace('player_', '').replace('_', ' ').title())
             market = mname
             ln = elp.text(q.get('line'))
-            label = player + ('' if anytime else f' · {sel}{" " + ln if ln else ""}')
+            label = player + ('' if (anytime or first) else f' · {sel}{" " + ln if ln else ""}')
             nkey = oddsc.norm_name(player) or elp.name_key(player)
             order = (3, mname, nkey, sel.casefold(), american_line(ln) or 0)
             line = ln
@@ -1134,6 +1148,15 @@ def empty_reason(market_filter, source, has_key, live_error, shared_error, quote
     if n_rows_unfiltered:
         return 'No lines match these filters', 'Try All, or turn off the Discrepancy or Tight only filter.'
     lines = market_filter in LINE_FILTERS
+    if market_filter == FIRST_GOAL:
+        if not has_key and source != 'Uploaded CSV':
+            return ('First-goal prices need an odds key',
+                    'First goal scorer prices come from PropLine. Add PROPLINE_API_KEY in app secrets to load them; nothing is invented.')
+        if live_error:
+            return 'First-goal prices unavailable', f'{live_error} No prices are shown; nothing is invented.'
+        return ('No first-goal prices yet',
+                'The feed has no first-goal prices for tonight’s games yet. Books often post this market closer to puck drop. '
+                'Nothing is invented; check back after the next 30-minute refresh, or switch Market to Anytime goal.')
     if lines and lines_error:
         return 'Game lines unavailable', f'{lines_error} No prices are shown; nothing is invented.'
     if lines and not has_key:
@@ -1305,7 +1328,12 @@ def _outliers_html(outs, e=None):
     return f'<article class="obd-call obd-out" aria-label="Outliers">{head}{body}</article>'
 
 
-def callouts_html(rows, disc=DISC_DEFAULT, red=RED_DEFAULT, interesting=None):
+def _lead(text, market=''):
+    """One-line section lead-in; names the selected market when there is one ('Where books agree · First goal scorer.')."""
+    return f'<p class="obd-lead">{html.escape(text)}' + (f' · {html.escape(market)}' if market else '') + '.</p>'
+
+
+def callouts_html(rows, disc=DISC_DEFAULT, red=RED_DEFAULT, interesting=None, market=''):
     """Four labeled cards: Tightest consensus, Shortest-priced favorite, Interesting discrepancies, Outliers.
 
     Tightest consensus, Shortest-priced favorite and Outliers stay based on `rows` (the current
@@ -1353,10 +1381,13 @@ def callouts_html(rows, disc=DISC_DEFAULT, red=RED_DEFAULT, interesting=None):
                     '<p>No prices on this board to pick a favorite.</p></article>')
     int_html = _interesting_html(interesting, e)
     out_html = _outliers_html(outs, e)
-    agree = '<p class="obd-lead">Where books agree.</p>'
-    disc = '<p class="obd-lead">Where they disagree in a way worth a look.</p>'
-    pack = '<p class="obd-lead">Single books far off the pack.</p>'
-    return f'<div class="obd-calls">{agree}{tight_card}{fav_card}{disc}{int_html}{pack}{out_html}</div>'
+    agree = _lead('Where books agree', market)
+    disagree = _lead('Where they disagree in a way worth a look', market)
+    pack = _lead('Single books far off the pack', market)
+    # The wrapper carries the board's CSS scope (.v61-obd): the Odds tab renders these cards in their own html_block,
+    # outside the table's <section class="v61-obd">, and without it none of the card styling applied in the live app.
+    return (f'<div class="v61-obd obd-callwrap"><div class="obd-calls">'
+            f'{agree}{tight_card}{fav_card}{disagree}{int_html}{pack}{out_html}</div></div>')
 
 
 # ------------------------------------------------------------------ html
@@ -1472,7 +1503,7 @@ def _cell_title(book, source, mark, price, prices):
     return ' · '.join(b for b in bits if b)
 
 
-def table_html(rows, book_cols, tight=TIGHT_DEFAULT, disc=DISC_DEFAULT, empty=None, note='', banner='', diag='', red=RED_DEFAULT, interesting=None, include_callouts=True):
+def table_html(rows, book_cols, tight=TIGHT_DEFAULT, disc=DISC_DEFAULT, empty=None, note='', banner='', diag='', red=RED_DEFAULT, interesting=None, include_callouts=True, market=''):
     e = lambda x: html.escape(str(x))
     if interesting is None:
         interesting = [] if empty else list_interesting(rows)
@@ -1482,7 +1513,7 @@ def table_html(rows, book_cols, tight=TIGHT_DEFAULT, disc=DISC_DEFAULT, empty=No
     spark_chip = f'<span class="obd-k obd-spark">{_sym("⚡")} Notable</span>' if interesting else ''
     cons_chip = f'<span class="obd-k obd-cons">{_sym("🎯")} Tightest consensus</span>'
     fav_chip = f'<span class="obd-k obd-fav">{_sym("⭐")} Shortest-priced favorite</span>'
-    legend = ('<p class="obd-lead obd-lead-board">The full board.</p>'
+    legend = (_lead('The full board', market).replace('class="obd-lead"', 'class="obd-lead obd-lead-board"') +
               '<p class="obd-leg-txt">Green = Best · Amber = Off · Red = Way off. '
               'A Tight badge means the books on that line agree closely. '
               'Tightest consensus is the line whose books agree most closely. '
@@ -1500,10 +1531,10 @@ def table_html(rows, book_cols, tight=TIGHT_DEFAULT, disc=DISC_DEFAULT, empty=No
     else:
         scope = 'tonight’s slate · all games · display only'
     head = ('<div class="sh"><h3>Multi-book odds board</h3><p>Same line, every book, side by side · '
-            f'{e(scope)}</p></div>')
+            + (f'{e(market)} · ' if market else '') + f'{e(scope)}</p></div>')
     if diag:
         head += f'<p class="obd-diag">{e(diag)}</p>'
-    callouts = '' if (not include_callouts or (empty and not interesting)) else callouts_html(rows, disc=disc, red=red, interesting=interesting)
+    callouts = '' if (not include_callouts or (empty and not interesting)) else callouts_html(rows, disc=disc, red=red, interesting=interesting, market=market)
     if empty:
         body = f'<div class="obd-empty"><b>{e(empty[0])}</b><p>{e(empty[1])}</p></div>'
     else:

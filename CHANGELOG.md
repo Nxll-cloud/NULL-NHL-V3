@@ -2,6 +2,21 @@
 
 Newest first. Model details: [MODEL_CARD.md](MODEL_CARD.md). Older release notes: [docs/notes/](docs/notes/).
 
+## Odds board: First goal scorer next to Anytime goal (2026-12-07)
+
+* New Market choice "First goal scorer (Yes)" on the multi-book odds board, right after "Anytime goal (Yes)".
+  Same grid (book columns, green ✓ Best, amber Off, red Way off, Tight badges), the same four cards
+  (Tightest consensus, Shortest-priced favorite · "Based on odds", Interesting discrepancies with ⚡, Outliers),
+  the lead-ins and the legend. Captions name the selected market ("Where books agree · First goal scorer.").
+* No extra PropLine request: the board reads the one cached `player_first_goal` fetch the First goal board
+  already makes (`np_firstgoal_cached`), which now also keeps its shared-schema rows. Switching Market keeps the
+  Game, Team and Show selections. Anytime and First goal rows are never merged, even for the same player.
+* Thresholds are unchanged (20/40¢ amber/red, 3 books within 5pp tight, 8pp + tier-one + top 3 per game,
+  check line at 25pp). Model-backed flags stay Anytime-only and a caption says so on First goal.
+* Fix: the cards block is rendered in its own html_block, outside the table's `v61-obd` section, so none of its
+  card styling applied in the live app; the block now carries the `v61-obd` scope itself.
+* An empty First goal market shows a neutral "No first-goal prices yet" message.
+
 ## Prediction Models: Two-Goal Watch (2026-12-07)
 
 * New "Two-Goal Watch" section on the Prediction Models tab, under tonight's top 10: the ten skaters most set up

@@ -144,8 +144,10 @@ def fetch_board(api_key, day, games=(), rankings=(), session=None, key_pool=None
     recs = df.to_dict('records') if hasattr(df, 'to_dict') else list(df or [])
     idx = oddsc.slate_index(games, rankings) if (games or rankings) else None
     quotes = quotes_from_records(recs, idx)
+    # 'frame' = the same shared-schema rows (tonight's events), kept so the Odds tab's multi-book board can show First goal
+    # scorer from this ONE cached request instead of fetching player_first_goal a second time.
     return {'day': day, 'source': 'PropLine · player_first_goal · all books', 'quotes': quotes,
-            'board': aggregate(quotes), 'warnings': list(warn or [])}
+            'board': aggregate(quotes), 'warnings': list(warn or []), 'frame': df if hasattr(df, 'to_dict') else None}
 
 
 # ------------------------------------------------------------------------------------------------ frozen log
