@@ -2,6 +2,14 @@
 
 Newest first. Model details: [MODEL_CARD.md](MODEL_CARD.md). Older release notes: [docs/notes/](docs/notes/).
 
+## Odds board: show Interesting discrepancies on the live Odds tab (2026-12-07)
+
+* The Interesting discrepancies list and ⚡ markers are computed from the Game/Team-scoped
+  lines, then passed into the Odds tab render. They no longer disappear when the Show filter
+  is Tight only (or another flag filter). Tight badges, cell colours, and the Outliers list
+  are unchanged. The approved 8pp / tier-one / top-3 rule is unchanged.
+* Callouts render in their own block above the grid so the list stays visible.
+
 ## Odds board: Interesting discrepancies (2026-12-07)
 
 * A compact "Interesting discrepancies" list sits near the top of the board, separate from Tight badges

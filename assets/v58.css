@@ -406,7 +406,7 @@
 .v61-obd .obd-int ul{margin:0;padding:0 0 0 1.15em}
 .v61-obd .obd-int li{margin:4px 0;font:600 13px/1.45 var(--fb);color:var(--ink);overflow-wrap:anywhere}
 .v61-obd .obd-int-check{color:var(--warn)}
-.v61-obd .obd-spark,.v61-obd .obd-k.spark{color:#f5c84c;font-weight:800}
+.v61-obd .obd-spark,.v61-obd .obd-k.obd-spark{color:#f5c84c;font-weight:800}
 .v61-obd .obd-spark{display:inline-block;margin-top:4px;margin-right:6px;font:700 13px/1.2 var(--fb)}
 @media (max-width:1024px){.v61-obd .obd-calls{gap:8px}.v61-obd .obd-call-name{font-size:15px}.v61-obd .obd-bestbook{font-size:12px}}
 @media (max-width:700px){.v61-obd .obd-calls{grid-template-columns:1fr}.v61-obd .obd-call,.v61-obd .obd-out,.v61-obd .obd-int{padding:12px}}

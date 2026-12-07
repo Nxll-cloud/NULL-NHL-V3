@@ -1156,16 +1156,45 @@ def list_outliers(rows, disc=DISC_DEFAULT, red=RED_DEFAULT, limit=8):
     return out[: max(0, int(limit))]
 
 
-def callouts_html(rows, disc=DISC_DEFAULT, red=RED_DEFAULT, interesting=None):
-    """Two labeled cards, an optional Interesting discrepancies list, and Outliers, or '' if no rows.
 
-    Tightest consensus, Shortest-priced favorite and Outliers are unchanged. Interesting
-    discrepancies is a separate list (best-to-worst implied-chance gaps); omit it when
-    nothing qualifies so the board stays uncluttered.
+def _interesting_html(items, e=None):
+    """Markup for the Interesting discrepancies list, or '' when `items` is empty."""
+    if not items:
+        return ''
+    e = e or (lambda x: html.escape(str(x)))
+    int_items = []
+    for o in items:
+        gap_txt = f'{o["gap"] * 100:.1f} pp'
+        long_p = _p(o['long_price'])
+        short_p = _p(o['short_price'])
+        why = (f'{e(o["long_book"])} {e(long_p)} ({o["long_prob"] * 100:.1f}%) vs '
+               f'{e(o["short_book"])} {e(short_p)} ({o["short_prob"] * 100:.1f}%) · {e(gap_txt)} gap')
+        check = ' · check line' if o.get('check_line') else ''
+        cls = ' class="obd-int-check"' if o.get('check_line') else ''
+        int_items.append(
+            f'<li{cls}><b>{e(o["label"])}</b> · {e(o["market"])} · {e(o["away"])} @ {e(o["home"])}'
+            f' · {why}{e(check)}</li>'
+        )
+    return (f'<div class="obd-int" aria-label="Interesting discrepancies">'
+            f'<h4>Interesting discrepancies</h4><ul>{"".join(int_items)}</ul></div>')
+
+
+def callouts_html(rows, disc=DISC_DEFAULT, red=RED_DEFAULT, interesting=None):
+    """Two labeled cards, an optional Interesting discrepancies list, and Outliers, or '' if nothing to show.
+
+    Tightest consensus, Shortest-priced favorite and Outliers stay based on `rows` (the current
+    board view). The Interesting list may be passed in separately so it can be computed from
+    the game/team-scoped lines, not the Show filter. Omit it when nothing qualifies.
     """
-    if not rows:
+    if interesting is None:
+        interesting = list_interesting(rows)
+    if not rows and not interesting:
         return ''
     e = lambda x: html.escape(str(x))
+    if not rows:
+        # Show-filter emptied the grid; still surface the interesting list for this game scope.
+        int_html = _interesting_html(interesting, e)
+        return int_html
     tight = tightest_consensus(rows)
     fav = shortest_favorite(rows)
     if tight:
@@ -1210,25 +1239,7 @@ def callouts_html(rows, disc=DISC_DEFAULT, red=RED_DEFAULT, interesting=None):
                 f' vs consensus {e(cons)} · {e(gap)} {e(kind)}</li>'
             )
         out_html = f'<div class="obd-out" aria-label="Outliers"><h4>Outliers</h4><ul>{"".join(items)}</ul></div>'
-    if interesting is None:
-        interesting = list_interesting(rows)
-    int_html = ''
-    if interesting:
-        int_items = []
-        for o in interesting:
-            gap_txt = f'{o["gap"] * 100:.1f} pp'
-            long_p = _p(o['long_price'])
-            short_p = _p(o['short_price'])
-            why = (f'{e(o["long_book"])} {e(long_p)} ({o["long_prob"] * 100:.1f}%) vs '
-                   f'{e(o["short_book"])} {e(short_p)} ({o["short_prob"] * 100:.1f}%) · {e(gap_txt)} gap')
-            check = ' · check line' if o.get('check_line') else ''
-            cls = ' class="obd-int-check"' if o.get('check_line') else ''
-            int_items.append(
-                f'<li{cls}><b>{e(o["label"])}</b> · {e(o["market"])} · {e(o["away"])} @ {e(o["home"])}'
-                f' · {why}{e(check)}</li>'
-            )
-        int_html = (f'<div class="obd-int" aria-label="Interesting discrepancies">'
-                    f'<h4>Interesting discrepancies</h4><ul>{"".join(int_items)}</ul></div>')
+    int_html = _interesting_html(interesting, e)
     return f'<div class="obd-calls">{tight_card}{fav_card}</div>{int_html}{out_html}'
 
 
@@ -1345,13 +1356,14 @@ def _cell_title(book, source, mark, price, prices):
     return ' · '.join(b for b in bits if b)
 
 
-def table_html(rows, book_cols, tight=TIGHT_DEFAULT, disc=DISC_DEFAULT, empty=None, note='', banner='', diag='', red=RED_DEFAULT):
+def table_html(rows, book_cols, tight=TIGHT_DEFAULT, disc=DISC_DEFAULT, empty=None, note='', banner='', diag='', red=RED_DEFAULT, interesting=None, include_callouts=True):
     e = lambda x: html.escape(str(x))
-    interesting = [] if empty else list_interesting(rows)
+    if interesting is None:
+        interesting = [] if empty else list_interesting(rows)
     spark_keys = interesting_row_keys(interesting)
     spark_txt = ('⚡ marks a notable gap between the shortest and longest implied chances (listed above). '
                  if interesting else '')
-    spark_chip = '<span class="obd-k spark">⚡ Notable</span>' if interesting else ''
+    spark_chip = '<span class="obd-k obd-spark">⚡ Notable</span>' if interesting else ''
     legend = ('<p class="obd-leg-txt">Green = best price · Amber = differs from other books · Red = way off. '
               'A Tight badge means the books on that line agree closely. '
               + spark_txt +
@@ -1370,7 +1382,7 @@ def table_html(rows, book_cols, tight=TIGHT_DEFAULT, disc=DISC_DEFAULT, empty=No
             f'{e(scope)}</p></div>')
     if diag:
         head += f'<p class="obd-diag">{e(diag)}</p>'
-    callouts = '' if empty else callouts_html(rows, disc=disc, red=red, interesting=interesting)
+    callouts = '' if (not include_callouts or (empty and not interesting)) else callouts_html(rows, disc=disc, red=red, interesting=interesting)
     if empty:
         body = f'<div class="obd-empty"><b>{e(empty[0])}</b><p>{e(empty[1])}</p></div>'
     else:
@@ -1405,7 +1417,7 @@ def table_html(rows, book_cols, tight=TIGHT_DEFAULT, disc=DISC_DEFAULT, empty=No
             tight_html = '<span class="obd-tightmark">Tight</span>' if is_tight else ''
             is_spark = (r.get('game_key') or '', r.get('label') or '', r.get('market') or '') in spark_keys
             spark_html = '<span class="obd-spark" title="Interesting discrepancy">⚡</span>' if is_spark else ''
-            row_cls = ' '.join(c for c in (row_cls, 'spark' if is_spark else '') if c)
+            row_cls = ' '.join(c for c in (row_cls, 'notable' if is_spark else '') if c)
             trs.append(f'<tr class="obd-r {e(row_cls)}"><th class="obd-s" scope="row"><span class="obd-l">{e(r["label"])}</span>'
                        f'<small>{e(r["market"])} · {r["n"]} book{"s" if r["n"] != 1 else ""}</small>'
                        f'{spark_html}{tight_html}{best_html}</th>{"".join(cells)}</tr>')

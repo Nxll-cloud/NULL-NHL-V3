@@ -129,7 +129,7 @@ def test_game_filter_scopes_the_list_and_the_marker():
     assert 'class="obd-spark"' in h_car and 'class="obd-spark"' in h_edm
     # Marker is only on the scoped row.
     assert h_car.count('class="obd-spark"') == 1
-    assert re.search(r'<tr class="obd-r[^"]*\bspark', h_car)
+    assert re.search(r'<tr class="obd-r[^"]*\bnotable', h_car)
 
 
 def test_check_line_is_labelled_not_hidden():

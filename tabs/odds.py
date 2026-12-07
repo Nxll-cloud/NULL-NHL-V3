@@ -215,4 +215,11 @@ with safe_section('Multi-book odds board'):
         elif _rg: _obd_status['regions']=_rg
     _obd_diag=_obd.diag_caption(_obd_status,used=_obd_used,books=_obd_books_all,
                                 key_where=st.session_state.get('v61_odds_key_where'))
-    v5.html_block(st,_obd.table_html(_obd_rows,_obd.books(_obd_scoped) or _obd.books(_obd_rows),empty=_obd_empty,note=_obd_note,banner=_obd_banner,diag=_obd_diag),extra_class='v61-obdw')
+    # Interesting discrepancies are computed from the game/team scope, not the Show filter
+    # (Tight only would otherwise hide every 8pp gap). Callouts are a separate html_block
+    # so the list stays visible above the grid.
+    _obd_interesting=_obd.list_interesting(_obd_scoped)
+    _obd_calls=_obd.callouts_html(_obd_rows,interesting=_obd_interesting)
+    if _obd_calls:
+        v5.html_block(st,_obd_calls,extra_class='v61-obdw')
+    v5.html_block(st,_obd.table_html(_obd_rows,_obd.books(_obd_scoped) or _obd.books(_obd_rows),empty=_obd_empty,note=_obd_note,banner=_obd_banner,diag=_obd_diag,interesting=_obd_interesting,include_callouts=False),extra_class='v61-obdw')
