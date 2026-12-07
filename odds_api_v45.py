@@ -2,6 +2,7 @@
 from datetime import datetime, timezone
 from hashlib import sha256
 import math
+import re
 import threading
 import time
 import requests
@@ -81,6 +82,66 @@ def _error_status(code, usage=None, **extra):
     return out
 
 
+_NAME_PREFIX = re.compile(r'^[A-Za-z_][\w.\-]*\s*=\s*')
+_HEX32 = re.compile(r'(?<![0-9A-Za-z])[0-9a-fA-F]{32}(?![0-9A-Za-z])')
+
+
+def clean_key(value):
+    """Forgive a key pasted with its TOML/env syntax: ` = "abc"`, `ODDS_API_KEY="abc"`, quotes, spaces, newlines.
+
+    Returns the bare key (or '' for non-strings/blank). A real key is never altered: only wrapping punctuation,
+    a leading `NAME =` and surrounding whitespace are removed; if what remains still is not a single token but holds
+    exactly one 32-hex key, that key is used.
+    """
+    if not isinstance(value, str):
+        return ''
+    s = value.strip()
+    for _ in range(3):
+        before = s
+        s = _NAME_PREFIX.sub('', s, count=1) if _NAME_PREFIX.match(s) else s
+        if s.startswith('='):
+            s = s[1:]
+        s = s.strip().strip('\'"`').strip()
+        if s == before:
+            break
+    if re.search(r'\s', s):
+        found = _HEX32.findall(s)
+        s = found[0] if len(found) == 1 else s
+    return s
+
+
+def provider_detail(response):
+    """(error_code, message) from The Odds API's JSON error body, or (None, None). Never echoes a key."""
+    try:
+        body = response.json()
+    except Exception:
+        return None, None
+    if not isinstance(body, dict):
+        return None, None
+    code = body.get('error_code')
+    return (str(code)[:40] if isinstance(code, str) else None), (str(body.get('message'))[:200] if body.get('message') else None)
+
+
+_DETAIL_TEXT = {
+    'INVALID_KEY': ' The provider says the key itself is not valid (INVALID_KEY). Save only the 32-character key in Streamlit '
+                   'secrets (no "=", no extra quotes, no spaces), or generate a new key on the-odds-api.com.',
+    'MISSING_KEY': ' The provider received no key (MISSING_KEY).',
+    'INACTIVE_KEY': ' The provider says this key is deactivated (INACTIVE_KEY); check your Odds API account.',
+    'KEY_DISABLED': ' The provider says this key is disabled; check your Odds API account.',
+    'OUT_OF_USAGE_CREDITS': ' Out of Odds API credits (OUT_OF_USAGE_CREDITS); check your usage balance.',
+    'EXCEEDED_FREQ_LIMIT': ' Too many requests in a short burst (EXCEEDED_FREQ_LIMIT); it retries shortly.',
+    'UNKNOWN_SPORT': ' The sport key is unknown or out of season (UNKNOWN_SPORT).',
+    'INVALID_MARKET': ' The market is not offered for this sport (INVALID_MARKET).',
+    'INVALID_REGION': ' The region is not valid (INVALID_REGION).',
+    'INVALID_BOOKMAKER': ' A bookmaker key is not valid (INVALID_BOOKMAKER).',
+    'EVENT_NOT_FOUND': ' The game is no longer listed (EVENT_NOT_FOUND).',
+}
+
+
+def _with_detail(base, error_code):
+    return base + _DETAIL_TEXT.get(error_code or '', f' Provider code: {error_code}.' if error_code else '')
+
+
 def _credits_int(value):
     try:
         return int(str(value).strip())
@@ -124,9 +185,11 @@ class KeyPool:
         incoming = []
         for e in entries or []:
             value = e.get('value') if isinstance(e, dict) else (e[0] if e else '')
-            if not isinstance(value, str) or not value.strip():
+            value = clean_key(value)
+            if not value:
                 continue
-            value = value.strip()
+            if any(i['value'] == value for i in incoming):
+                continue   # same key under two names (or pasted two ways) = one key
             if isinstance(e, dict):
                 where, name, role = e.get('where') or '', e.get('name') or '', e.get('role') or 'only'
             else:
@@ -277,6 +340,19 @@ def key_status_text(rows):
     return ' · '.join(parts)
 
 
+def _http_error(provider, response, code, usage, scope):
+    """OddsFeedError for a non-200 response: the plain text first, then the provider's own reason (no key values)."""
+    ec, _msg = provider_detail(response)
+    base = {'auth': f'{provider} rejected credentials or market access (401/403).',
+            'quota': f'{provider} rate limit or quota reached (429).',
+            'invalid': f'{provider} rejected the market or region (422).'}.get(
+        code, f'{provider} returned HTTP {response.status_code}.')
+    status = _error_status(code, usage, **scope)
+    if ec:
+        status['provider_error'] = ec
+    return OddsFeedError(_with_detail(base, ec), code=code, status=status)
+
+
 def request_json(session, url, params, timeout, *, api_key=None, key_pool=None, headers=None,
                  provider='The Odds API', min_credits=0, scope=None):
     """GET JSON with optional KeyPool rotation. apiKey is only sent as a query param and never returned."""
@@ -324,18 +400,7 @@ def request_json(session, url, params, timeout, *, api_key=None, key_pool=None, 
                 except ValueError as exc:
                     raise OddsFeedError(f'{provider} returned malformed JSON.', code='malformed',
                                         status=_error_status('malformed', usage, **scope)) from exc
-            if code == 'auth':
-                err = OddsFeedError(f'{provider} rejected credentials or market access (401/403).',
-                                    code='auth', status=_error_status('auth', usage, **scope))
-            elif code == 'quota':
-                err = OddsFeedError(f'{provider} rate limit or quota reached (429).',
-                                    code='quota', status=_error_status('quota', usage, **scope))
-            elif code == 'invalid':
-                err = OddsFeedError(f'{provider} rejected the market or region (422).',
-                                    code='invalid', status=_error_status('invalid', usage, **scope))
-            else:
-                err = OddsFeedError(f'{provider} returned HTTP {response.status_code}.',
-                                    code='unavailable', status=_error_status('unavailable', usage, **scope))
+            err = _http_error(provider, response, code, usage, scope)
             other = key_pool.pick(skip=tried + [entry['fp']])
             if code in ('auth', 'quota') and other is not None:
                 tried.append(entry['fp'])
@@ -343,7 +408,8 @@ def request_json(session, url, params, timeout, *, api_key=None, key_pool=None, 
                 continue
             raise err
     # Single key, no pool
-    if not api_key or not str(api_key).strip():
+    api_key = clean_key(api_key)
+    if not api_key:
         raise OddsFeedError('No API key configured. Add ODDS_API_KEY (or PAID_ODDS_API_KEY) to Streamlit secrets or upload CSV.',
                             code='missing_key')
     try:
@@ -358,18 +424,9 @@ def request_json(session, url, params, timeout, *, api_key=None, key_pool=None, 
     except requests.RequestException as exc:
         raise OddsFeedError(f'Could not reach {provider}.', code='network',
                             status=_error_status('network', usage, **scope)) from exc
-    if response.status_code in (401, 403):
-        raise OddsFeedError(f'{provider} rejected credentials or market access (401/403).',
-                            code='auth', status=_error_status('auth', usage, **scope))
-    if response.status_code == 429:
-        raise OddsFeedError(f'{provider} rate limit or quota reached (429).',
-                            code='quota', status=_error_status('quota', usage, **scope))
-    if response.status_code == 422:
-        raise OddsFeedError(f'{provider} rejected the market or region (422).',
-                            code='invalid', status=_error_status('invalid', usage, **scope))
     if response.status_code != 200:
-        raise OddsFeedError(f'{provider} returned HTTP {response.status_code}.',
-                            code='unavailable', status=_error_status('unavailable', usage, **scope))
+        raise _http_error(provider, response, {401: 'auth', 403: 'auth', 429: 'quota', 422: 'invalid'}.get(
+            response.status_code, 'unavailable'), usage, scope)
     try:
         return response.json(), usage
     except ValueError as exc:

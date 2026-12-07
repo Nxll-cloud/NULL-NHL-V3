@@ -207,7 +207,8 @@ if not _hpg_disc.empty:
     st.markdown(''.join(_rows),unsafe_allow_html=True)
     st.caption('Open Odds for full comparisons. Prices are not verified player identities or scoring probabilities.')
 elif _np_live_error:
-    st.warning(f'Odds feed unavailable: {_np_live_error}')
+    import home_price_intel_v67 as _hpi
+    st.markdown(_hpi.feed_error_html(_np_live_error,_np_feed_status),unsafe_allow_html=True)
 elif _np_shared_error:
     st.warning(f'Odds validation issue: {_np_shared_error}')
 elif not _np_shared_discrepancies.empty:

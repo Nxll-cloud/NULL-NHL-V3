@@ -25,6 +25,14 @@ def _items(m):
         return []
 
 
+def _clean(v):
+    """Bare key text (forgives ` = "abc"`-style pastes); non-strings pass through unchanged."""
+    if not isinstance(v, str):
+        return v
+    from odds_api_v45 import clean_key
+    return clean_key(v)
+
+
 def _norm(k):
     return str(k).strip().upper().replace('-', '_').replace(' ', '_')
 
@@ -34,24 +42,24 @@ def find_odds_key(secrets=None, environ=None):
     top = _items(secrets) if secrets is not None else []
     for k, v in top:
         if k == 'ODDS_API_KEY':                       # documented location: unchanged semantics
-            return (v.strip() if isinstance(v, str) else v), 'secrets: top-level ODDS_API_KEY'
+            return _clean(v), 'secrets: top-level ODDS_API_KEY'
     for k, v in top:
-        if _norm(k) in ALIASES and isinstance(v, str) and v.strip():
-            return v.strip(), f'secrets: top-level {k}'
+        if _norm(k) in ALIASES and isinstance(v, str) and _clean(v):
+            return _clean(v), f'secrets: top-level {k}'
     for k, v in top:
         if isinstance(v, Mapping) and 'ODDS' in _norm(k):
             for sk, sv in _items(v):
-                if _norm(sk) in SECTION_KEYS + ALIASES and isinstance(sv, str) and sv.strip():
-                    return sv.strip(), f'secrets: [{k}] {sk}'
+                if _norm(sk) in SECTION_KEYS + ALIASES and isinstance(sv, str) and _clean(sv):
+                    return _clean(sv), f'secrets: [{k}] {sk}'
     for k, v in top:                                   # any section holding an ODDS_API_KEY-style name
         if isinstance(v, Mapping):
             for sk, sv in _items(v):
-                if _norm(sk) in ALIASES and isinstance(sv, str) and sv.strip():
-                    return sv.strip(), f'secrets: [{k}] {sk}'
+                if _norm(sk) in ALIASES and isinstance(sv, str) and _clean(sv):
+                    return _clean(sv), f'secrets: [{k}] {sk}'
     for name in ENV_NAMES:
         v = environ.get(name)
-        if isinstance(v, str) and v.strip():
-            return v.strip(), f'environment: {name}'
+        if isinstance(v, str) and _clean(v):
+            return _clean(v), f'environment: {name}'
     return '', None
 
 
@@ -73,17 +81,17 @@ def find_extra_keys(secrets=None, environ=None, primary=''):
     environ = os.environ if environ is None else environ
     top = _items(secrets) if secrets is not None else []
     out, used = {'backup': None, 'sgo': None, 'other': []}, set()
-    primary = primary.strip() if isinstance(primary, str) else ''
+    primary = _clean(primary) if isinstance(primary, str) else ''
 
     def ok(v):
-        return isinstance(v, str) and v.strip() and v.strip() != primary
+        return isinstance(v, str) and bool(_clean(v)) and _clean(v) != primary
 
     for k, v in top:
         n = _norm(k)
         if out['backup'] is None and n in BACKUP_NAMES and ok(v):
-            out['backup'] = (v.strip(), f'secrets: top-level {k}'); used.add(k)
+            out['backup'] = (_clean(v), f'secrets: top-level {k}'); used.add(k)
         elif out['sgo'] is None and n in SGO_NAMES and isinstance(v, str) and v.strip():
-            out['sgo'] = (v.strip(), f'secrets: top-level {k}'); used.add(k)
+            out['sgo'] = (_clean(v), f'secrets: top-level {k}'); used.add(k)
     for k, v in top:
         if not isinstance(v, Mapping):
             continue
@@ -92,20 +100,20 @@ def find_extra_keys(secrets=None, environ=None, primary=''):
             sn = _norm(sk)
             if out['sgo'] is None and (('SGO' in n or 'SPORTSGAMEODDS' in n.replace('_', '')) and sn in SECTION_KEYS
                                        or sn in SGO_NAMES) and isinstance(sv, str) and sv.strip():
-                out['sgo'] = (sv.strip(), f'secrets: [{k}] {sk}')
+                out['sgo'] = (_clean(sv), f'secrets: [{k}] {sk}')
             elif out['backup'] is None and ('ODDS' in n and sn in BACKUP_SECTION_KEYS or sn in BACKUP_NAMES) and ok(sv):
-                out['backup'] = (sv.strip(), f'secrets: [{k}] {sk}')
+                out['backup'] = (_clean(sv), f'secrets: [{k}] {sk}')
     if out['backup'] is None:   # a second alias at top level holding a DIFFERENT value than the primary key
         for k, v in top:
             if k != 'ODDS_API_KEY' and _norm(k) in ALIASES and ok(v) and primary:
-                out['backup'] = (v.strip(), f'secrets: top-level {k}'); used.add(k)
+                out['backup'] = (_clean(v), f'secrets: top-level {k}'); used.add(k)
                 break
     for name in BACKUP_NAMES:
         if out['backup'] is None and ok(environ.get(name)):
-            out['backup'] = (environ[name].strip(), f'environment: {name}')
+            out['backup'] = (_clean(environ[name]), f'environment: {name}')
     for name in SGO_NAMES:
         if out['sgo'] is None and isinstance(environ.get(name), str) and environ[name].strip():
-            out['sgo'] = (environ[name].strip(), f'environment: {name}')
+            out['sgo'] = (_clean(environ[name]), f'environment: {name}')
     if out['backup'] is None:
         paid = _paid_from_list(secrets, environ, primary)
         if paid:
@@ -166,18 +174,17 @@ def odds_key_entries(secrets=None, environ=None):
     reports that configuration error for the paid slot.
     """
     paid_val, paid_where = find_odds_key(secrets, environ)
-    if not isinstance(paid_val, str) or not paid_val.strip():
-        paid_val, paid_where = '', None
-    else:
-        paid_val = paid_val.strip()
+    paid_val = _clean(paid_val) if isinstance(paid_val, str) else ''
+    if not paid_val:
+        paid_where = None
     extra = find_extra_keys(secrets, environ, primary=paid_val)
     backup = extra.get('backup')
     entries = []
     if paid_val:
         entries.append({'value': paid_val, 'where': paid_where,
                         'name': secret_name(paid_where) or 'ODDS_API_KEY', 'role': 'paid'})
-    if backup and isinstance(backup[0], str) and backup[0].strip() and backup[0].strip() != paid_val:
-        entries.append({'value': backup[0].strip(), 'where': backup[1], 'name': secret_name(backup[1]), 'role': 'backup'})
+    if backup and isinstance(backup[0], str) and _clean(backup[0]) and _clean(backup[0]) != paid_val:
+        entries.append({'value': _clean(backup[0]), 'where': backup[1], 'name': secret_name(backup[1]), 'role': 'backup'})
     if len(entries) == 1:
         entries[0]['role'] = 'only'
     return entries
