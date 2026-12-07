@@ -86,7 +86,7 @@
   [data-testid="stHorizontalBlock"] > [data-testid="stColumn"],[data-testid="stHorizontalBlock"] > [data-testid="column"]{
     flex:1 1 min(100%,340px)!important;width:auto!important;min-width:min(100%,340px)!important
   }
-  .np-leads,.np-intel-row,.np-gk-grid,.np-slates,.v55 .prow,.v55 .mgrid,.v55 .npp-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))!important}
+  .np-leads,.np-intel-row,.np-gk-grid,.np-slates,.v55 .prow,.v55 .npp-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))!important}
 }
 @media (min-width:601px) and (max-width:900px){
   .v55 .board{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));overflow:visible}
@@ -97,5 +97,5 @@
 }
 @media (max-width:600px){
   .v55 .tile{flex-basis:min(78%,260px)}
-  .np-leads,.np-intel-row,.np-gk-grid,.np-slates,.v55 .prow,.v55 .mgrid,.v55 .npp-grid{grid-template-columns:minmax(0,1fr)!important}
+  .np-leads,.np-intel-row,.np-gk-grid,.np-slates,.v55 .prow,.v55 .npp-grid{grid-template-columns:minmax(0,1fr)!important}
 }

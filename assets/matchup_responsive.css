@@ -1,0 +1,72 @@
+/* ============================================================================================
+   V6.9 Matchup targets (Home): fluid at every width, phone 390 / iPad 768 + 1024 / desktop 1280+.
+   The cards size themselves from their own width (container query on .mcol) so the same block works
+   in one wide column (tablet) and in two narrower ones (desktop). Default = compact rows, which is
+   also the fallback for browsers without container queries. Display only; no data or model change.
+   ============================================================================================ */
+.v55 .sec.mc > .sh{flex-direction:column;align-items:flex-start;gap:8px}
+.v55 .mc .sh h3{display:block;max-width:100%;font-size:clamp(1.5rem,1.1rem + 1.5vw,2.1rem);line-height:1.08;overflow-wrap:break-word;text-wrap:balance}
+.v55 .mc .sh h3 small.vn{display:block;margin:6px 0 0;white-space:normal;overflow:visible;text-overflow:clip;font-size:max(13px,.8rem);line-height:1.35}
+.v55 .mc .sh p{flex:none;max-width:72ch;text-align:left;line-height:1.5;overflow-wrap:break-word}
+.v55 .mc .mgrid{grid-template-columns:repeat(auto-fit,minmax(min(100%,480px),1fr));gap:clamp(14px,2vw,22px)}
+.v55 .mc .mcol{min-width:0;padding:clamp(14px,2.2vw,22px);container-type:inline-size}
+.v55 .mc .mhead{gap:10px 14px;margin-bottom:14px}
+.v55 .mc .mhead > div{flex:1 1 180px;min-width:0}
+.v55 .mc .mhead h4{font-size:clamp(1.25rem,1rem + 1vw,1.6rem);line-height:1.08;overflow-wrap:break-word}
+.v55 .mc .mhead p{font-size:max(13px,.85rem);line-height:1.35}
+.v55 .mc .mhead .chip{margin-left:0;max-width:100%;white-space:normal;line-height:1.3}
+/* goalie cards: two across only when each gets 260px, else stacked; numbers wrap, names wrap */
+.v55 .mc .gcs{grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:10px}
+.v55 .mc .gc{min-width:0;align-items:flex-start;padding:12px}
+.v55 .mc .gcm{width:52px;height:52px}
+.v55 .mc .gcb{flex:1 1 0;min-width:0}
+.v55 .mc .gcb b{overflow:visible;white-space:normal;text-overflow:clip;font-size:clamp(1.05rem,1rem + .3vw,1.2rem);line-height:1.2;overflow-wrap:anywhere}
+.v55 .mc .gcb .chip{white-space:normal;max-width:100%;line-height:1.3}
+.v55 .mc .gcb small{overflow-wrap:anywhere;line-height:1.35}
+.v55 .mc .gl{flex-wrap:wrap;gap:6px 16px}
+.v55 .mc .gl span{min-width:0}
+.v55 .mc .gl .gnum,.v55 .mc .gl em{font-size:clamp(1.1rem,1rem + .4vw,1.3rem)}
+.v55 .mc .gcb .gpos{display:block;margin-top:6px;max-width:100%}
+.v55 .mc .gcb .gpos b{white-space:normal;overflow-wrap:anywhere}
+/* player rows, compact: rank | photo | name + badges | form %, then the trend strip and the goalie marker under the name */
+.v55 .mc .tl > .tr{grid-template-columns:22px 48px minmax(0,1fr) minmax(72px,auto);column-gap:10px;row-gap:8px;align-items:start;padding:12px 8px}
+.v55 .mc .tl > .tr.none{display:block}
+.v55 .mc .tr > .rk,.v55 .mc .tr > .tm,.v55 .mc .tr > .tn,.v55 .mc .tr > .tf{grid-row:1}
+.v55 .mc .tr > .rk{grid-column:1;align-self:center}
+.v55 .mc .tr > .tm{grid-column:2;width:48px;height:48px;align-self:center}
+.v55 .mc .tr > .tn{grid-column:3;min-width:0}
+.v55 .mc .tr > .tf{grid-column:4;grid-row:1;min-width:72px;display:flex;flex-direction:column;align-items:flex-end;gap:6px;align-self:center}
+.v55 .mc .tr > .tt{grid-column:3 / -1;grid-row:2;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px}
+.v55 .mc .tr > .tt .sparkw{flex:1 1 110px;min-width:0;max-width:150px;margin:0}
+.v55 .mc .tr > .tt .heat{flex:1 1 150px;min-width:150px;max-width:200px}
+.v55 .mc .tr > .gwr{grid-column:3 / -1;grid-row:3;margin:0;min-width:0}
+.v55 .mc .tr .gwk{flex-wrap:wrap;max-width:100%;white-space:normal;line-height:1.45;padding:2px 8px}
+.v55 .mc .tf .tnum,.v55 .mc .tf .num{font-size:clamp(1.25rem,1.1rem + .5vw,1.5rem);line-height:1}
+.v55 .mc .tf .fbar{display:block;flex:none;width:72px;max-width:100%}
+.v55 .mc .tn b.tnp{display:block;white-space:normal;overflow:visible;text-overflow:clip;font-size:clamp(1rem,.95rem + .3vw,1.12rem);line-height:1.2;overflow-wrap:anywhere}
+.v55 .mc .tn b.tnp .tnn{display:inline;white-space:normal;overflow:visible;text-overflow:clip}
+.v55 .mc .tn small{display:block;margin-top:3px;line-height:1.35;white-space:normal;overflow-wrap:anywhere}
+.v55 .mc .tn .cats{flex-wrap:wrap;gap:6px;margin-top:6px}
+.v55 .mc .tn .chip{white-space:nowrap;max-width:100%}
+.v55 .mc .tr.none{padding:14px;line-height:1.5}
+/* player rows, roomy: when the card itself is 760px or wider (tablet, single column) everything sits on one line */
+@container (min-width: 760px){
+  .v55 .mc .tl > .tr{grid-template-columns:28px 56px minmax(0,1fr) minmax(104px,128px) minmax(200px,250px);column-gap:16px;align-items:center;padding:12px 10px}
+  .v55 .mc .tr > .tm{width:56px;height:56px}
+  .v55 .mc .tr > .tf{grid-column:4;min-width:0;align-items:stretch}
+  .v55 .mc .tr > .tf .tnum,.v55 .mc .tr > .tf .num{align-self:flex-start}
+  .v55 .mc .tf .fbar{width:100%}
+  .v55 .mc .tr > .tt{grid-column:5;grid-row:1;flex-direction:column;align-items:stretch;flex-wrap:nowrap;gap:4px}
+  .v55 .mc .tr > .tt .sparkw,.v55 .mc .tr > .tt .heat{flex:none;min-width:0;max-width:none;width:100%}
+  .v55 .mc .tr > .gwr{grid-row:2;grid-column:3 / -1}
+}
+@media (max-width:420px){
+  .v55 .mc .tl > .tr{grid-template-columns:20px 44px minmax(0,1fr) minmax(64px,auto);column-gap:8px;padding:12px 4px}
+  .v55 .mc .tr > .tm{width:44px;height:44px}
+  .v55 .mc .tr > .tf{min-width:64px}
+  .v55 .mc .tf .fbar{width:64px}
+  .v55 .mc .tr > .tt .heat{min-width:140px}
+}
+/* readable type floor for the small print inside Matchup targets at every width (desktop included) */
+.v55 .mc :is(small,.chip,.npos,.npg,.gwk,.gwk b,.gwk i,.gwk em,.gl small,.hc b,.gpos,.gpos b,.gpos em){font-size:max(13px,.8125rem)}
+.v55 .mc .hc{height:auto;min-height:18px}
