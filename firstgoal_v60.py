@@ -133,10 +133,10 @@ def _event_on(day):
     return keep
 
 
-def fetch_board(api_key, day, games=(), rankings=(), session=None):
+def fetch_board(api_key, day, games=(), rankings=(), session=None, key_pool=None):
     """-> {'day','source','quotes','board','warnings'}; raises odds_api_v45.OddsFeedError (no key, 401/403, 429 ...)."""
     import odds_api_v45 as oapi
-    df, warn = oapi.fetch_odds(api_key, regions=REGIONS, markets=MARKET, session=session, keep_event=_event_on(day))
+    df, warn = oapi.fetch_odds(api_key, regions=REGIONS, markets=MARKET, session=session, keep_event=_event_on(day), key_pool=key_pool)
     recs = df.to_dict('records') if hasattr(df, 'to_dict') else list(df or [])
     idx = oddsc.slate_index(games, rankings) if (games or rankings) else None
     quotes = quotes_from_records(recs, idx)

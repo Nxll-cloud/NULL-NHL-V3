@@ -1,6 +1,9 @@
 """Optional The Odds API v4 adapter. No credentials, no quotes; no fabricated prices."""
 from datetime import datetime, timezone
+from hashlib import sha256
 import math
+import threading
+import time
 import requests
 import pandas as pd
 
@@ -78,54 +81,309 @@ def _error_status(code, usage=None, **extra):
     return out
 
 
-def fetch_odds(api_key, *, regions="us", markets=DEFAULT_MARKETS, bookmakers=None, timeout=12, session=None, keep_event=None, event_cache=None):
+def _credits_int(value):
+    try:
+        return int(str(value).strip())
+    except (TypeError, ValueError):
+        return None
+
+
+# How long to wait before probing a key that was exhausted or rejected, in case credits reset.
+EXHAUST_RETRY_SEC = 300
+
+
+def _role_label(role):
+    if role == 'paid':
+        return 'Paid key (primary)'
+    if role == 'free':
+        return 'Free key (fallback)'
+    return 'Odds key'
+
+
+class KeyPool:
+    """Process-local rotation across The Odds API keys. Never stores status text that includes a key value.
+
+    Try order is the order of entries (paid / backup-named key first, free ODDS_API_KEY last).
+    On 401/403 a key is rejected; on 429, quota, or remaining <= 0 (or below the next call's cost)
+    it is exhausted. The next usable key is tried for that same request. A later response whose
+    headers show remaining credits clears the exhausted/rejected flag.
+    """
+
+    def __init__(self, entries=None, clock=time.monotonic):
+        self.clock = clock
+        self.lock = threading.RLock()
+        self._entries = []
+        self._active = None
+        if entries:
+            self.set_entries(entries)
+
+    def set_entries(self, entries):
+        """Update the key list. State is kept for keys whose values still match (compared privately)."""
+        incoming = []
+        for e in entries or []:
+            value = e.get('value') if isinstance(e, dict) else (e[0] if e else '')
+            if not isinstance(value, str) or not value.strip():
+                continue
+            value = value.strip()
+            if isinstance(e, dict):
+                where, name, role = e.get('where') or '', e.get('name') or '', e.get('role') or 'only'
+            else:
+                where, name, role = (e[1] if len(e) > 1 else ''), (e[2] if len(e) > 2 else ''), (e[3] if len(e) > 3 else 'only')
+            incoming.append({'value': value, 'where': where, 'name': name or 'ODDS_API_KEY',
+                             'role': role, 'fp': sha256(value.encode()).hexdigest()})
+        with self.lock:
+            prev = {e['fp']: e for e in self._entries}
+            built = []
+            for e in incoming:
+                old = prev.get(e['fp'])
+                built.append({
+                    **e,
+                    'state': old['state'] if old else 'unused',
+                    'credits_remaining': old.get('credits_remaining') if old else None,
+                    'credits_used': old.get('credits_used') if old else None,
+                    'http_status': old.get('http_status') if old else None,
+                    'blocked_until': old.get('blocked_until', 0) if old else 0,
+                })
+            self._entries = built
+            if self._active not in {e['fp'] for e in built}:
+                self._active = None
+
+    def has_keys(self):
+        return bool(self._entries)
+
+    def cache_id(self):
+        """Non-reversible cache identity covering every key in the pool (never the values)."""
+        fps = ','.join(e['fp'] for e in self._entries)
+        return 'pool:' + sha256(fps.encode()).hexdigest() if fps else ''
+
+    def first_value(self):
+        return self._entries[0]['value'] if self._entries else ''
+
+    def _usable(self, e, now, skip):
+        if e['fp'] in skip:
+            return False
+        if e['state'] in ('exhausted', 'rejected') and now < (e.get('blocked_until') or 0):
+            return False
+        return True
+
+    def pick(self, skip=None):
+        skip = set(skip or ())
+        now = self.clock()
+        with self.lock:
+            for e in self._entries:
+                if self._usable(e, now, skip):
+                    return e
+            return None
+
+    def record(self, fingerprint, usage=None, error_code=None, min_credits=0):
+        usage = usage or {}
+        rem = _credits_int(usage.get('credits_remaining'))
+        used = usage.get('credits_used')
+        http = usage.get('http_status')
+        with self.lock:
+            for e in self._entries:
+                if e['fp'] != fingerprint:
+                    continue
+                if rem is not None:
+                    e['credits_remaining'] = str(rem)
+                if used is not None and str(used).strip() != '':
+                    e['credits_used'] = str(used).strip()
+                if http is not None:
+                    e['http_status'] = http
+                if error_code == 'auth' or http in (401, 403):
+                    e['state'] = 'rejected'
+                    e['blocked_until'] = self.clock() + EXHAUST_RETRY_SEC
+                elif (error_code == 'quota' or http == 429 or (rem is not None and rem <= 0)
+                      or (rem is not None and min_credits and rem < min_credits)):
+                    e['state'] = 'exhausted'
+                    e['blocked_until'] = self.clock() + EXHAUST_RETRY_SEC
+                else:
+                    e['state'] = 'ok'
+                    e['blocked_until'] = 0
+                    if rem is not None and rem > 0:
+                        pass  # credits visible again: cleared above
+                self._active = fingerprint
+                return e['state']
+        return None
+
+    def public_status(self):
+        """UI rows: role, label, secret name, state, credits. Never the key value."""
+        with self.lock:
+            active = self._active
+            return [{
+                'role': e['role'],
+                'label': _role_label(e['role']),
+                'name': e['name'],
+                'state': e['state'],
+                'credits_remaining': e['credits_remaining'],
+                'credits_used': e['credits_used'],
+                'http_status': e['http_status'],
+                'active': e['fp'] == active,
+            } for e in self._entries]
+
+
+def key_status_text(rows):
+    """Status-line fragment for KeyPool.public_status rows. No values."""
+    parts = []
+    rows = rows or []
+    active = next((r for r in rows if r.get('active')), None)
+    if active:
+        parts.append(f"Active: {_role_label(active['role'])}: {active['name']}")
+    for r in rows:
+        label = f"{_role_label(r['role'])}: {r['name']}"
+        state = r.get('state') or 'unused'
+        if state == 'unused':
+            detail = 'not used yet'
+        elif state == 'exhausted':
+            detail = 'exhausted'
+        elif state == 'rejected':
+            detail = 'rejected'
+        else:
+            bits = []
+            if r.get('credits_used') is not None:
+                bits.append(f"used {r['credits_used']}")
+            if r.get('credits_remaining') is not None:
+                bits.append(f"remaining {r['credits_remaining']}")
+            detail = ', '.join(bits) if bits else 'ok'
+        if state == 'exhausted' and r.get('credits_remaining') is not None:
+            detail = f"exhausted, remaining {r['credits_remaining']}"
+            if r.get('credits_used') is not None:
+                detail += f", used {r['credits_used']}"
+        elif state == 'rejected' and r.get('http_status'):
+            detail = f"rejected (HTTP {r['http_status']})"
+        parts.append(f"{label}: {detail}")
+    return ' · '.join(parts)
+
+
+def request_json(session, url, params, timeout, *, api_key=None, key_pool=None, headers=None,
+                 provider='The Odds API', min_credits=0, scope=None):
+    """GET JSON with optional KeyPool rotation. apiKey is only sent as a query param and never returned."""
+    scope = scope or {}
+    usage = {}
+    if key_pool is not None and key_pool.has_keys():
+        tried, last = [], None
+        while True:
+            entry = key_pool.pick(skip=tried)
+            if entry is None:
+                if last is not None:
+                    raise last
+                raise OddsFeedError('No API key configured. Add ODDS_API_KEY to Streamlit secrets or upload CSV.',
+                                    code='missing_key')
+            try:
+                req = {'params': {**(params or {}), 'apiKey': entry['value']}, 'timeout': timeout}
+                if headers is not None:
+                    req['headers'] = headers
+                response = session.get(url, **req)
+                usage = _usage(response)
+            except requests.Timeout as exc:
+                raise OddsFeedError(f'{provider} request timed out.', code='timeout',
+                                    status=_error_status('timeout', usage, **scope)) from exc
+            except requests.RequestException as exc:
+                raise OddsFeedError(f'Could not reach {provider}.', code='network',
+                                    status=_error_status('network', usage, **scope)) from exc
+            code = None
+            if response.status_code in (401, 403):
+                code = 'auth'
+            elif response.status_code == 429:
+                code = 'quota'
+            elif response.status_code == 422:
+                code = 'invalid'
+            elif response.status_code != 200:
+                code = 'unavailable'
+            key_pool.record(entry['fp'], usage, error_code=code,
+                            min_credits=0 if code is None and response.status_code == 200 else min_credits)
+            # A successful response with too few credits left is kept, then the key is marked exhausted.
+            if response.status_code == 200:
+                if _credits_int(usage.get('credits_remaining')) is not None and min_credits:
+                    rem = _credits_int(usage.get('credits_remaining'))
+                    if rem is not None and rem < min_credits:
+                        key_pool.record(entry['fp'], usage, error_code=None, min_credits=min_credits)
+                try:
+                    return response.json(), usage
+                except ValueError as exc:
+                    raise OddsFeedError(f'{provider} returned malformed JSON.', code='malformed',
+                                        status=_error_status('malformed', usage, **scope)) from exc
+            if code == 'auth':
+                err = OddsFeedError(f'{provider} rejected credentials or market access (401/403).',
+                                    code='auth', status=_error_status('auth', usage, **scope))
+            elif code == 'quota':
+                err = OddsFeedError(f'{provider} rate limit or quota reached (429).',
+                                    code='quota', status=_error_status('quota', usage, **scope))
+            elif code == 'invalid':
+                err = OddsFeedError(f'{provider} rejected the market or region (422).',
+                                    code='invalid', status=_error_status('invalid', usage, **scope))
+            else:
+                err = OddsFeedError(f'{provider} returned HTTP {response.status_code}.',
+                                    code='unavailable', status=_error_status('unavailable', usage, **scope))
+            other = key_pool.pick(skip=tried + [entry['fp']])
+            if code in ('auth', 'quota') and other is not None:
+                tried.append(entry['fp'])
+                last = err
+                continue
+            raise err
+    # Single key, no pool
+    if not api_key or not str(api_key).strip():
+        raise OddsFeedError('No API key configured. Add ODDS_API_KEY to Streamlit secrets or upload CSV.',
+                            code='missing_key')
+    try:
+        req = {'params': {**(params or {}), 'apiKey': api_key}, 'timeout': timeout}
+        if headers is not None:
+            req['headers'] = headers
+        response = session.get(url, **req)
+        usage = _usage(response)
+    except requests.Timeout as exc:
+        raise OddsFeedError(f'{provider} request timed out.', code='timeout',
+                            status=_error_status('timeout', usage, **scope)) from exc
+    except requests.RequestException as exc:
+        raise OddsFeedError(f'Could not reach {provider}.', code='network',
+                            status=_error_status('network', usage, **scope)) from exc
+    if response.status_code in (401, 403):
+        raise OddsFeedError(f'{provider} rejected credentials or market access (401/403).',
+                            code='auth', status=_error_status('auth', usage, **scope))
+    if response.status_code == 429:
+        raise OddsFeedError(f'{provider} rate limit or quota reached (429).',
+                            code='quota', status=_error_status('quota', usage, **scope))
+    if response.status_code == 422:
+        raise OddsFeedError(f'{provider} rejected the market or region (422).',
+                            code='invalid', status=_error_status('invalid', usage, **scope))
+    if response.status_code != 200:
+        raise OddsFeedError(f'{provider} returned HTTP {response.status_code}.',
+                            code='unavailable', status=_error_status('unavailable', usage, **scope))
+    try:
+        return response.json(), usage
+    except ValueError as exc:
+        raise OddsFeedError(f'{provider} returned malformed JSON.', code='malformed',
+                            status=_error_status('malformed', usage, **scope)) from exc
+
+
+def fetch_odds(api_key, *, regions="us", markets=DEFAULT_MARKETS, bookmakers=None, timeout=12, session=None, keep_event=None, event_cache=None, key_pool=None):
     """Fetch available NHL event-level player props, retaining source event IDs and timestamps.
 
     Provider coverage depends on subscription, region, market availability, and supported bookmakers.
     keep_event(event) -> bool (V6.0, optional): skip events before their odds call (saves credits).
     Cost = markets x regions, or markets x ceil(bookmakers/10) when a bookmakers list is used (token or argument).
     The API key is sent as a query param and is never stored on feed_status, warnings, or error messages.
+    key_pool (optional KeyPool): try the paid / backup-named key first, then the free ODDS_API_KEY, and
+    retry the same request on 401/429/quota before raising.
     """
-    if api_key is not None and not isinstance(api_key,str):
-        raise OddsFeedError("ODDS_API_KEY must be a string in top-level Streamlit secrets.", code="configuration")
-    if not api_key or not str(api_key).strip():
-        raise OddsFeedError("No API key configured. Add ODDS_API_KEY to Streamlit secrets or upload CSV.", code="missing_key")
+    pool = key_pool if (key_pool is not None and key_pool.has_keys()) else None
+    if pool is None:
+        if api_key is not None and not isinstance(api_key,str):
+            raise OddsFeedError("ODDS_API_KEY must be a string in top-level Streamlit secrets.", code="configuration")
+        if not api_key or not str(api_key).strip():
+            raise OddsFeedError("No API key configured. Add ODDS_API_KEY to Streamlit secrets or upload CSV.", code="missing_key")
     if not markets or any(not m.replace('_','').isalnum() for m in markets.split(',')):
         raise OddsFeedError("Invalid markets configuration")
     scope = query_scope(regions, bookmakers)
+    event_cost = scope_credits(markets=markets, **scope)
     usage = {}
     s = session or requests.Session()
-    def get(path, params):
+    def get(path, params, min_credits=0):
         nonlocal usage
-        try:
-            response = s.get(BASE+path,params={**params,"apiKey":api_key},timeout=timeout)
-            usage = _usage(response)
-            if response.status_code != 200:
-                if response.status_code in (401,403):
-                    raise OddsFeedError("Odds provider rejected credentials or market access (401/403).",
-                                        code="auth", status=_error_status('auth', usage, **scope))
-                if response.status_code == 429:
-                    raise OddsFeedError("Odds provider rate limit or quota reached (429).",
-                                        code="quota", status=_error_status('quota', usage, **scope))
-                if response.status_code == 422:
-                    raise OddsFeedError("Odds provider rejected the market or region (422).",
-                                        code="invalid", status=_error_status('invalid', usage, **scope))
-                raise OddsFeedError(f"Odds provider returned HTTP {response.status_code}.",
-                                    code="unavailable", status=_error_status('unavailable', usage, **scope))
-            try:
-                return response.json()
-            except ValueError as exc:  # V5.3: malformed provider JSON is a feed error, not a crash
-                raise OddsFeedError("Odds provider returned malformed JSON.",
-                                    code="malformed", status=_error_status('malformed', usage, **scope)) from exc
-        except OddsFeedError:
-            raise
-        except requests.Timeout as exc:
-            raise OddsFeedError("Odds provider request timed out.",
-                                code="timeout", status=_error_status('timeout', usage, **scope)) from exc
-        except requests.RequestException as exc:
-            raise OddsFeedError("Could not reach odds provider.",
-                                code="network", status=_error_status('network', usage, **scope)) from exc
-    events=get('/sports/icehockey_nhl/events',{})
+        data, usage = request_json(s, BASE+path, params, timeout, api_key=api_key, key_pool=pool,
+                                   provider='The Odds API', min_credits=min_credits, scope=scope)
+        return data
+    events=get('/sports/icehockey_nhl/events',{}, min_credits=0)
     if not isinstance(events,list):
         raise OddsFeedError('Invalid event list from provider', code='malformed',
                             status=_error_status('malformed', usage, **scope))
@@ -142,7 +400,7 @@ def fetch_odds(api_key, *, regions="us", markets=DEFAULT_MARKETS, bookmakers=Non
             def load_event():
                 nonlocal event_requests
                 event_requests+=1
-                return get(f'/sports/icehockey_nhl/events/{eid}/odds',{**scope,'markets':markets,'oddsFormat':'american','dateFormat':'iso'})
+                return get(f'/sports/icehockey_nhl/events/{eid}/odds',{**scope,'markets':markets,'oddsFormat':'american','dateFormat':'iso'}, min_credits=event_cost)
             data=event_cache(eid,load_event) if event_cache else load_event()
         except OddsFeedError as exc:
             warnings.append(f"Event {eid}: {exc.safe_message}")
@@ -176,10 +434,13 @@ def fetch_odds(api_key, *, regions="us", markets=DEFAULT_MARKETS, bookmakers=Non
     frame=pd.DataFrame(rows,columns=columns)
     n_books = int(frame['sportsbook'].nunique()) if not frame.empty else 0
     state = 'partial' if failed else 'ok' if rows else 'empty'
+    keys = pool.public_status() if pool is not None else []
     frame.attrs['feed_status']={
         'state': state, 'provider': 'The Odds API', 'events': len(events),
         'attempted_events': attempted, 'failed_events': failed, 'event_requests': event_requests,
         'issues': issues, 'quotes': len(rows), 'fetched_at': fetched_at, 'books': n_books,
         **scope, **usage,
+        'keys': keys,
+        'key_line': key_status_text(keys) if keys else '',
     }
     return frame,warnings

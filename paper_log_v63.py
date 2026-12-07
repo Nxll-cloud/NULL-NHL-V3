@@ -254,7 +254,7 @@ def price_scope(regions=None):
     return obd.scope_token(obd.feed_scope(regions_secret=rg or None, bookmakers_secret=bk or None))
 
 
-def price_rows(key, day, snapshot, games, fetch_api=None, fetch_espn=None, regions=None, log=print):
+def price_rows(key, day, snapshot, games, fetch_api=None, fetch_espn=None, regions=None, log=print, key_pool=None):
     """-> (aggregate rows for due games, source, note). The Odds API first (only with a key), then ESPN DK."""
     idx = oddsc.slate_index(snapshot.get('games') or [], snapshot.get('rankings') or [])
     want = {f'{g.get("Away")} @ {g.get("Home")}' for g in games.values()}
@@ -268,7 +268,7 @@ def price_rows(key, day, snapshot, games, fetch_api=None, fetch_espn=None, regio
             else:
                 import odds_api_v45 as oapi
                 keep = lambda ev: _near(acc._iso(ev.get('commence_time')), starts)   # noqa: E731  due events only (credits)
-                df, _w = oapi.fetch_odds(key, regions=scope, markets=MARKET, keep_event=keep)
+                df, _w = oapi.fetch_odds(key, regions=scope, markets=MARKET, keep_event=keep, key_pool=key_pool)
             q = [x for x in oddsc.quotes_from_odds_api(df, idx) if x.get('game') in want]
             if q:
                 return oddsc.aggregate(q), SRC_API, ''
@@ -427,7 +427,18 @@ def update(now=None, root=None, snap_root=None, api_key=None, fetch_api=None, fe
     """One scan + results pass. Never raises (each part is isolated)."""
     now = _now(now)
     today = acc.eastern_today(now).isoformat()
-    key = api_key if api_key is not None else os.environ.get('ODDS_API_KEY', '').strip()
+    key_pool = None
+    if api_key is not None:
+        key = api_key.strip() if isinstance(api_key, str) else api_key
+    else:
+        try:
+            from deploy_info_v61 import odds_key_entries
+            from odds_api_v45 import KeyPool
+            _entries = odds_key_entries(secrets=None, environ=os.environ)
+        except Exception:
+            _entries = []
+        key = _entries[0]['value'] if _entries else ''
+        key_pool = KeyPool(_entries) if _entries else None
     regions = price_scope()
     done = []
     if getter is None:
@@ -460,7 +471,7 @@ def update(now=None, root=None, snap_root=None, api_key=None, fetch_api=None, fe
             if not eng:
                 done.append(f'{today}: engine {status}; nothing logged')
             else:
-                rows, source, note = price_rows(key, today, snap, games, fetch_api, fetch_espn, regions, log)
+                rows, source, note = price_rows(key, today, snap, games, fetch_api, fetch_espn, regions, log, key_pool=key_pool)
                 injured = injured_set(injuries_fetch, log)
                 merge(rec, games, eng, rows, source, now, injured)
                 rec['last_note'] = note.strip('; ')

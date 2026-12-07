@@ -133,7 +133,7 @@ with safe_section('Multi-book odds board'):
         if not _obd_sgo_props.empty:
             _obd_quotes=pd.concat([q for q in (_np_shared_quotes,_obd_sgo_props) if isinstance(q,pd.DataFrame) and not q.empty],ignore_index=True)
     if _obd_market in _obd.LINE_FILTERS:
-        _obd_lines,_obd_lnotes,_obd_lerr=_obd.load_lines(_obd_cache_get,_np_key if isinstance(_np_key,str) else '',_np_extra_keys,regions=_np_regions)
+        _obd_lines,_obd_lnotes,_obd_lerr=_obd.load_lines(_obd_cache_get,_np_key if isinstance(_np_key,str) else '',_np_extra_keys,regions=_np_regions,key_pool=_np_key_pool)
         _obd_notes=list(_obd_notes)+list(_obd_lnotes)
         _obd_parts=[q for q in ((_np_shared_quotes,_obd_sgo_props) if _obd_market=='Everything' else ())+(_obd_lines,) if isinstance(q,pd.DataFrame) and not q.empty]
         _obd_quotes=pd.concat(_obd_parts,ignore_index=True) if _obd_parts else pd.DataFrame()

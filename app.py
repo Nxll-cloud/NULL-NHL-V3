@@ -413,9 +413,20 @@ def np_quote_cache():
     return QuoteCache()
 
 
-def np_live_odds_cached(api_key, regions, markets):
+def np_live_odds_cached(api_key, regions, markets, *, key_pool=None):
     # Backward-compatible (frame, warnings); explicit short negative cooldown, never 30-min empty success.
-    return np_quote_cache().get(fetch_odds,api_key,regions,markets)
+    # When a KeyPool is present, rotation happens inside the fetch (before a 429 is cached).
+    cache = np_quote_cache()
+    if key_pool is not None and key_pool.has_keys():
+        def _fetch(k, **kw):
+            return fetch_odds(key_pool.first_value(), key_pool=key_pool, **kw)
+        return cache.get(_fetch, key_pool.cache_id(), regions, markets)
+    return cache.get(fetch_odds, api_key, regions, markets)
+
+@st.cache_resource(show_spinner=False)
+def np_odds_key_pool():
+    from odds_api_v45 import KeyPool
+    return KeyPool()
 
 def np_api_key():
     # V6.1: runtime read on every rerun. Top-level ODDS_API_KEY as before; when absent, case/alias names, an odds-named
@@ -428,12 +439,29 @@ def np_api_key():
     st.session_state['v61_odds_key_where']=where
     return value
 
+def np_odds_key_entries():
+    # Paid (backup-named) key first, free ODDS_API_KEY second. Locations only go into session state.
+    from deploy_info_v61 import odds_key_entries
+    try:
+        return odds_key_entries(st.secrets)
+    except Exception:
+        return []
+
 
 _np_live_quotes=pd.DataFrame()
 _np_live_error=None
 _np_live_warnings=[]
 _np_feed_status={'state':'missing_key','quotes':0}
+_np_key_entries=np_odds_key_entries()
+_np_key_pool=np_odds_key_pool()
+_np_key_pool.set_entries(_np_key_entries)
 _np_key=np_api_key()
+_np_key_misconfigured = _np_key is not None and not isinstance(_np_key, str)
+if _np_key_pool.has_keys():
+    _np_key=_np_key_pool.first_value()
+    st.session_state['v61_odds_key_where']=_np_key_entries[0].get('where')
+elif _np_key_misconfigured:
+    pass  # handled below as configuration error
 def np_extra_keys():
     # V6.1 odds board: second odds credentials (backup The Odds API key = failover; SGO_API_KEY = SportsGameOdds game
     # lines). Locations only are kept in session state; values stay in this rerun's locals.
@@ -467,20 +495,16 @@ try:   # V6.1: deploy freshness + key location (never the value) in the sidebar
     _np_sidebar_status.caption(_np_deploy.sidebar_caption(_np_deploy.build_stamp(),st.session_state.get('v61_odds_key_where'),_np_extra_keys))
 except Exception:
     pass
-if _np_key is not None and not isinstance(_np_key,str):
+if _np_key_misconfigured and not _np_key_pool.has_keys():
     _np_feed_status={'state':'configuration','quotes':0}
     _np_key=''
 if _np_key:
     try:
         st.session_state.pop('v61_odds_failover',None)
-        try:
-            _np_live_quotes,_np_live_warnings=np_live_odds_cached(_np_key,_np_regions,'player_goal_scorer_anytime')
-        except OddsFeedError as _exc0:   # V6.1: backup Odds API key only when the primary is rejected / out of quota
-            if _exc0.code not in ('auth','quota') or not _np_extra_keys.get('backup'):
-                raise
-            _np_live_quotes,_np_live_warnings=np_live_odds_cached(_np_extra_keys['backup'][0],_np_regions,'player_goal_scorer_anytime')
-            st.session_state['v61_odds_failover']=f'primary key {_exc0.code}; using backup ({_np_extra_keys["backup"][1]})'
+        _np_live_quotes,_np_live_warnings=np_live_odds_cached(_np_key,_np_regions,'player_goal_scorer_anytime',key_pool=_np_key_pool)
         _np_feed_status=dict(_np_live_quotes.attrs.get('feed_status') or {})
+        if _np_feed_status.get('key_line'):
+            st.session_state['v61_odds_failover']=_np_feed_status['key_line']
     except (OddsFeedError,ValueError,KeyError,TypeError) as _exc:
         _np_live_error=str(_exc)
         _np_feed_status=dict(getattr(_exc,'status',{}) or {},state=getattr(_exc,'code','malformed'))
@@ -544,15 +568,17 @@ if np_flags.show_odds_scorers(st.secrets):
 # V6.0: First Goal Intelligence (firstgoal_v60) - separate market board for Prediction Models + Research. Only with
 # ODDS_API_KEY; tonight's events only; cached 30 min like the anytime feed (~2 credits per game per refresh).
 @st.cache_data(ttl=1800,show_spinner=False, max_entries=8)
-def np_firstgoal_cached(api_key, day, _games, _rankings, sig):
-    return fgv.fetch_board(api_key, day, _games, _rankings)
+def np_firstgoal_cached(api_key, day, _games, _rankings, sig, pool_id=''):
+    pool = np_odds_key_pool() if pool_id else None
+    return fgv.fetch_board(api_key, day, _games, _rankings, key_pool=pool)
 
 _np_firstgoal=None
 _np_firstgoal_error=None
 if _np_key:
     try:
         _np_firstgoal=np_firstgoal_cached(_np_key,np_day,(np_snapshot or {}).get('games') or [],(np_snapshot or {}).get('rankings') or [],
-                                          len((np_snapshot or {}).get('games') or []))
+                                          len((np_snapshot or {}).get('games') or []),
+                                          _np_key_pool.cache_id() if _np_key_pool.has_keys() else '')
     except (OddsFeedError,ValueError,KeyError,TypeError) as _exc:
         _np_firstgoal_error=str(_exc)
     except Exception as _exc:  # never break the app

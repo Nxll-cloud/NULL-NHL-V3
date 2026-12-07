@@ -57,7 +57,9 @@ def find_odds_key(secrets=None, environ=None):
 
 BACKUP_NAMES = ('ODDS_API_KEY_2', 'ODDS_API_KEY2', 'ODDS_API_KEY_BACKUP', 'ODDS_API_KEY_SECONDARY', 'ODDS_API_KEY_ALT',
                 'ODDS_API_KEY_FALLBACK', 'BACKUP_ODDS_API_KEY', 'SECONDARY_ODDS_API_KEY', 'THE_ODDS_API_KEY_2',
-                'ODDS_API_BACKUP_KEY', 'ODDS_KEY_2')
+                'ODDS_API_BACKUP_KEY', 'ODDS_KEY_2', 'ODDS_API_KEY_TWO', 'THE_ODDS_API_KEY2', 'PAID_ODDS_API_KEY',
+                'ODDS_PAID_API_KEY', 'ODDS_API_PAID_KEY')
+LIST_NAMES = ('ODDS_API_KEYS', 'THE_ODDS_API_KEYS')
 BACKUP_SECTION_KEYS = ('API_KEY_2', 'KEY_2', 'BACKUP', 'BACKUP_KEY', 'BACKUP_API_KEY', 'SECONDARY', 'SECONDARY_KEY',
                        'SECONDARY_API_KEY', 'FALLBACK_KEY', 'ALT_KEY') + BACKUP_NAMES
 SGO_NAMES = ('SGO_API_KEY', 'SPORTSGAMEODDS_API_KEY', 'SPORTS_GAME_ODDS_API_KEY', 'SGO_KEY', 'SPORTSGAMEODDS_KEY')
@@ -104,18 +106,91 @@ def find_extra_keys(secrets=None, environ=None, primary=''):
     for name in SGO_NAMES:
         if out['sgo'] is None and isinstance(environ.get(name), str) and environ[name].strip():
             out['sgo'] = (environ[name].strip(), f'environment: {name}')
-    known = set(ALIASES) | set(BACKUP_NAMES) | set(SGO_NAMES)
+    if out['backup'] is None:
+        paid = _paid_from_list(secrets, environ, primary)
+        if paid:
+            out['backup'] = paid
+    known = set(ALIASES) | set(BACKUP_NAMES) | set(SGO_NAMES) | set(LIST_NAMES)
     out['other'] = sorted(k for k, v in top if isinstance(v, str) and _norm(k) not in known
                           and any(t in _norm(k) for t in ('ODDS', 'JAM', 'BOOK', 'ESPN', 'DRAFTKINGS', 'FANDUEL')))
     return out
+
+
+def _list_values(value):
+    if isinstance(value, (list, tuple)):
+        return [x.strip() for x in value if isinstance(x, str) and x.strip()]
+    if isinstance(value, str) and value.strip():
+        if ',' in value:
+            return [p.strip() for p in value.split(',') if p.strip()]
+        return [value.strip()]
+    return []
+
+
+def _paid_from_list(secrets, environ, primary=''):
+    """A list secret (ODDS_API_KEYS) can supply the paid key: the first value that is not the free key."""
+    top = _items(secrets) if secrets is not None else []
+    environ = environ if environ is not None else {}
+    for k, v in top:
+        if _norm(k) in LIST_NAMES:
+            extras = [x for x in _list_values(v) if x != primary]
+            if extras:
+                return extras[0], f'secrets: top-level {k}'
+            if not primary and _list_values(v):
+                # only the list is present: first value is the only / paid key
+                return _list_values(v)[0], f'secrets: top-level {k}'
+    for name in LIST_NAMES:
+        extras = [x for x in _list_values(environ.get(name)) if x != primary]
+        if extras:
+            return extras[0], f'environment: {name}'
+        vals = _list_values(environ.get(name))
+        if not primary and vals:
+            return vals[0], f'environment: {name}'
+    return None
+
+
+def secret_name(where):
+    """Human secret / location name from a find_* `where` string. Never a key value."""
+    if not where:
+        return ''
+    for prefix in ('secrets: top-level ', 'environment: ', 'secrets: '):
+        if where.startswith(prefix):
+            return where[len(prefix):]
+    return where
+
+
+def odds_key_entries(secrets=None, environ=None):
+    """The Odds API keys in request order: paid (backup-named) first, then free (ODDS_API_KEY / aliases).
+
+    Each entry is {'value', 'where', 'name', 'role'} with role 'paid', 'free', or 'only' (a single key).
+    Duplicate values are dropped. A non-string top-level ODDS_API_KEY is skipped here; find_odds_key still
+    reports that configuration error for the free slot.
+    """
+    free_val, free_where = find_odds_key(secrets, environ)
+    if not isinstance(free_val, str) or not free_val.strip():
+        free_val, free_where = '', None
+    else:
+        free_val = free_val.strip()
+    extra = find_extra_keys(secrets, environ, primary=free_val)
+    paid = extra.get('backup')
+    entries = []
+    if paid and isinstance(paid[0], str) and paid[0].strip() and paid[0].strip() != free_val:
+        entries.append({'value': paid[0].strip(), 'where': paid[1], 'name': secret_name(paid[1]), 'role': 'paid'})
+    if free_val:
+        entries.append({'value': free_val, 'where': free_where,
+                        'name': secret_name(free_where) or 'ODDS_API_KEY', 'role': 'free'})
+    if len(entries) == 1:
+        entries[0]['role'] = 'only'
+    return entries
 
 
 def extra_caption(extra):
     """Sidebar stamp addition, same style as the primary 'Odds key: found (...)': locations only."""
     x = extra or {}
     parts = []
-    parts.append(f"Backup Odds API key: found ({x['backup'][1]}; failover on 401/403/429)" if x.get('backup')
-                 else 'Backup Odds API key: not found')
+    if x.get('backup'):
+        parts.append(f"Paid Odds API key (primary): found ({x['backup'][1]}); tried first, free ODDS_API_KEY is the fallback")
+    else:
+        parts.append('Paid Odds API key (primary): not found')
     parts.append(f"SportsGameOdds key: found ({x['sgo'][1]}; game-line books)" if x.get('sgo') else 'SportsGameOdds key: not found')
     if x.get('other'):
         parts.append('Other odds-named secrets (no adapter, not used): ' + ', '.join(x['other']))

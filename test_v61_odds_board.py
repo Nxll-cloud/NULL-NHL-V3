@@ -229,16 +229,21 @@ def test_failover_only_on_auth_or_quota():
 
 
 def test_load_lines_merges_sources_and_reports_errors():
+    seen = []
     def cache_get(fetch, key, regions, markets):
         if fetch is ob.fetch_game_lines:
-            if key == 'p':
+            seen.append(key)
+            if key == 'b':   # paid / backup-named key is tried first
                 raise OddsFeedError('rate limit (429).', code='quota')
-            return _lines(), []
+            if key == 'p':
+                return _lines(), []
+            raise AssertionError(f'unexpected key {key!r}')
         return pd.DataFrame([q('Fanatics', 140, market='h2h', sel=TEAMS['CAR'], team=TEAMS['CAR'], source='SportsGameOdds')]), []
     extra = {'backup': ('b', 'secrets: top-level ODDS_API_KEY_2'), 'sgo': ('s', 'secrets: top-level SGO_API_KEY'), 'other': []}
     f, notes, err = ob.load_lines(cache_get, 'p', extra)
-    assert err is None and 'Fanatics' in set(f['sportsbook']) and any('backup Odds API key' in n for n in notes)
-    assert not any(v in ' '.join(notes) for v in ('"b"', "'s'"))
+    assert seen == ['b', 'p']
+    assert err is None and 'Fanatics' in set(f['sportsbook']) and any('free ODDS_API_KEY' in n for n in notes)
+    assert not any(v in ' '.join(notes) for v in ('"b"', "'s'", "'p'"))
     f2, _n, err2 = ob.load_lines(lambda *a: (_ for _ in ()).throw(OddsFeedError('down', code='network')), 'p', {'sgo': None, 'backup': None})
     assert f2.empty and 'The Odds API: down' in err2
 
@@ -251,7 +256,8 @@ def test_key_discovery_locations_only_and_sidebar_stamp():
     cap = di.sidebar_caption({'commit': 'abc'}, 'secrets: top-level ODDS_API_KEY', x)
     for v in ('aaa', 'bbb', 'ccc', 'ddd'):
         assert v not in cap
-    assert 'Backup Odds API key: found (secrets: top-level ODDS_API_KEY_2' in cap and 'SportsGameOdds key: found' in cap
+    assert 'Paid Odds API key (primary): found (secrets: top-level ODDS_API_KEY_2' in cap and 'SportsGameOdds key: found' in cap
+    assert 'tried first' in cap and 'free ODDS_API_KEY is the fallback' in cap
     assert di.sidebar_caption({'commit': 'abc'}, None) == di.sidebar_caption({'commit': 'abc'}, None, None)   # old stamp unchanged
     same = di.find_extra_keys({'ODDS_API_KEY': 'aaa', 'THE_ODDS_API_KEY': 'aaa'}, environ={}, primary='aaa')
     assert same['backup'] is None                                                   # same value is not a second key
@@ -269,7 +275,8 @@ def test_odds_tab_wiring_appends_section_only():
     for k in ("key='v61_obd_market'", "key='v61_obd_flag'", "key='v61_obd_search'", "key='v61_obd_tight'", "key='v61_obd_disc'"):
         assert k in src
     app = open('app.py', encoding='utf-8').read()
-    assert "if _exc0.code not in ('auth','quota') or not _np_extra_keys.get('backup')" in app
+    assert "np_live_odds_cached(_np_key,_np_regions,'player_goal_scorer_anytime',key_pool=_np_key_pool)" in app
+    assert 'odds_key_entries' in app and 'np_odds_key_pool' in app
 
 
 def test_apptest_odds_tab_board_empty_state(monkeypatch, tmp_path):

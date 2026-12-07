@@ -13,8 +13,10 @@ Data (no new provider for props):
     cheaper than adding the markets to every per-event call). SportsGameOdds (only with SGO_API_KEY): documented
     /v2/events filtered to the six full-game oddIDs, header x-api-key, cached 30 min. Books from both are merged; when
     the same book appears in both, the most recently updated price wins.
-  * A second The Odds API key (ODDS_API_KEY_2 / _BACKUP / ...) is a failover: used only when the primary key is
-    rejected (401/403) or out of quota (429). Key values are never shown, logged or cached by value.
+  * Two The Odds API keys: the backup-named key (ODDS_API_KEY_2 / _BACKUP / ...) is the paid key and is tried
+    first. The top-level ODDS_API_KEY is the free fallback, used only when the paid key is out of credits,
+    rate-limited (429/quota), or rejected (401/403). A single key is used as before. Key values are never shown,
+    logged or cached by value.
 
 Cents: American odds mapped to a continuous scale where +100 and -100 are the same point (even money):
   s(a) = a - 100 for a >= +100,  s(a) = a + 100 for a <= -100.
@@ -37,7 +39,8 @@ import requests
 
 import edgelab_prices_v60 as elp
 import home_pricegap_v61 as hpg
-from odds_api_v45 import BASE, OddsFeedError, _items, _valid_price, _usage, query_scope, scope_credits, split_scope
+from odds_api_v45 import (BASE, OddsFeedError, _items, _valid_price, _usage, query_scope, scope_credits,
+                           split_scope, request_json, key_status_text, _role_label)
 import odds_scorers_v59 as oddsc
 from v55_ui import game_state
 
@@ -245,19 +248,29 @@ def _frame(rows, status):
     return f
 
 
-def fetch_game_lines(api_key, *, regions='us', markets=GAME_MARKETS, timeout=12, session=None, event_cache=None, keep_event=None):
+def fetch_game_lines(api_key, *, regions='us', markets=GAME_MARKETS, timeout=12, session=None, event_cache=None, keep_event=None, key_pool=None):
     """The Odds API bulk NHL odds (h2h / spreads / totals) in the shared quote schema (player = '').
-    One request for all events. Signature matches fetch_odds so QuoteCache.get can cache it."""
-    if api_key is not None and not isinstance(api_key, str):
-        raise OddsFeedError('ODDS_API_KEY must be a string in top-level Streamlit secrets.', code='configuration')
-    if not api_key or not api_key.strip():
-        raise OddsFeedError('No API key configured. Add ODDS_API_KEY to Streamlit secrets or upload CSV.', code='missing_key')
+    One request for all events. Signature matches fetch_odds so QuoteCache.get can cache it.
+    key_pool (optional): same paid-first rotation as fetch_odds."""
+    pool = key_pool if (key_pool is not None and key_pool.has_keys()) else None
+    if pool is None:
+        if api_key is not None and not isinstance(api_key, str):
+            raise OddsFeedError('ODDS_API_KEY must be a string in top-level Streamlit secrets.', code='configuration')
+        if not api_key or not api_key.strip():
+            raise OddsFeedError('No API key configured. Add ODDS_API_KEY to Streamlit secrets or upload CSV.', code='missing_key')
     if any(m not in LINE_LABELS for m in str(markets).split(',')):
         raise OddsFeedError('Invalid markets configuration')
     s = session or requests.Session()
     scope = query_scope(regions)
-    data, usage = _get(s, BASE + '/sports/icehockey_nhl/odds', {**scope, 'markets': markets, 'oddsFormat': 'american',
-                                                                'dateFormat': 'iso', 'apiKey': api_key}, None, timeout, 'The Odds API')
+    cost = scope_credits(markets=markets, **scope)
+    if pool is not None:
+        data, usage = request_json(s, BASE + '/sports/icehockey_nhl/odds',
+                                   {**scope, 'markets': markets, 'oddsFormat': 'american', 'dateFormat': 'iso'},
+                                   timeout, api_key=api_key, key_pool=pool, provider='The Odds API',
+                                   min_credits=cost, scope=scope)
+    else:
+        data, usage = _get(s, BASE + '/sports/icehockey_nhl/odds', {**scope, 'markets': markets, 'oddsFormat': 'american',
+                                                                    'dateFormat': 'iso', 'apiKey': api_key}, None, timeout, 'The Odds API')
     if not isinstance(data, list):
         raise OddsFeedError('Invalid event list from provider', code='malformed',
                             status={'state': 'malformed', 'provider': 'The Odds API', **scope, **usage})
@@ -283,9 +296,11 @@ def fetch_game_lines(api_key, *, regions='us', markets=GAME_MARKETS, timeout=12,
                                  'updated_at': updated, 'home_team': home, 'away_team': away,
                                  'commence_time': str(ev.get('commence_time') or ''), 'source': 'The Odds API'})
     n_books = len({r['sportsbook'] for r in rows})
+    keys = pool.public_status() if pool is not None else []
     return _frame(rows, {'state': 'ok' if rows else 'empty', 'provider': 'The Odds API', 'events': len(data),
                          'event_requests': 1, 'issues': {}, 'quotes': len(rows), 'fetched_at': fetched,
-                         'books': n_books, **scope, **usage}), []
+                         'books': n_books, **scope, **usage,
+                         'keys': keys, 'key_line': key_status_text(keys) if keys else ''}), []
 
 
 def fetch_sgo_lines(api_key, *, timeout=12, session=None, max_pages=3):
@@ -404,8 +419,9 @@ def key_id(value):
 
 
 def with_failover(get, keys, *args):
-    """get(key, *args) with [(key, where), ...]; the next key is tried only on auth/quota errors.
-    -> (result, where_used). Re-raises the last error when every key fails."""
+    """get(key, *args) with [(key, where), ...] in the given order; the next key is tried only on auth/quota errors.
+    Callers that have both keys should pass the paid / backup-named key first. -> (result, where_used).
+    Re-raises the last error when every key fails."""
     last = None
     for i, (key, where) in enumerate([k for k in keys if k and k[0]]):
         try:
@@ -714,18 +730,24 @@ def diag_caption(status, *, used=None, books=None, key_where=None):
     scope = _scope_label(st)
     if scope:
         parts.append('requested ' + scope)
-    rem, used_c = st.get('credits_remaining'), st.get('credits_used')
-    if rem is not None or used_c is not None:
-        bits = []
-        if used_c is not None:
-            bits.append(f'used {used_c}')
-        if rem is not None:
-            bits.append(f'remaining {rem}')
-        parts.append('credits ' + ', '.join(bits))
-    if key_where:
-        parts.append(f'key from {key_where}')
-    elif st.get('state') == 'missing_key':
-        parts.append('key not found in Streamlit secrets')
+    keys = st.get('keys') or []
+    dual = len(keys) >= 2 and any(r.get('role') in ('paid', 'free') for r in keys)
+    key_line = st.get('key_line') or (key_status_text(keys) if dual else '')
+    if dual and key_line:
+        parts.append(key_line)
+    else:
+        rem, used_c = st.get('credits_remaining'), st.get('credits_used')
+        if rem is not None or used_c is not None:
+            bits = []
+            if used_c is not None:
+                bits.append(f'used {used_c}')
+            if rem is not None:
+                bits.append(f'remaining {rem}')
+            parts.append('credits ' + ', '.join(bits))
+        if key_where:
+            parts.append(f'key from {key_where}')
+        elif st.get('state') == 'missing_key':
+            parts.append('key not found in Streamlit secrets')
     if st.get('cached'):
         parts.append('cached')
     text = ' · '.join(parts) if parts else 'Odds feed status is not available.'
@@ -821,18 +843,43 @@ def restrict_books(rows, selected, tight=TIGHT_DEFAULT, disc=DISC_DEFAULT):
     return out
 
 
-def load_lines(cache_get, primary, extra, regions='us'):
+def _odds_api_key_list(primary, extra):
+    """Paid / backup-named key first, free ODDS_API_KEY second. Skips blanks and duplicate values."""
+    backup = (extra or {}).get('backup')
+    paid = (backup[0], 'paid Odds API key') if backup and backup[0] else None
+    free = (primary, 'free ODDS_API_KEY') if primary else None
+    keys = []
+    for item in (paid, free):
+        if item and item[0] and item[0] not in {k for k, _ in keys}:
+            keys.append(item)
+    return keys
+
+
+def load_lines(cache_get, primary, extra, regions='us', *, key_pool=None):
     """Game-line quotes from every configured source. cache_get(fetch, key, regions, markets) -> (frame, warnings).
-    -> (frame, notes, error). The Odds API: primary key, backup on auth/quota. SportsGameOdds: merged when keyed."""
+    -> (frame, notes, error). The Odds API: paid key first, free ODDS_API_KEY on auth/quota. SportsGameOdds: merged when keyed."""
     frames, notes, errors = [], [], []
-    keys = [(primary, 'primary ODDS_API_KEY')] + ([(extra['backup'][0], 'backup Odds API key')] if (extra or {}).get('backup') else [])
-    if any(k for k, _ in keys):
+    if key_pool is not None and key_pool.has_keys():
         try:
-            (f, _w), used = with_failover(lambda k: cache_get(fetch_game_lines, k, regions, GAME_MARKETS), keys)
+            def _fetch(k, **kw):
+                return fetch_game_lines(key_pool.first_value(), key_pool=key_pool, **kw)
+            f, _w = cache_get(_fetch, key_pool.cache_id(), regions, GAME_MARKETS)
             frames.append(f)
+            rows = key_pool.public_status()
+            active = next((r for r in rows if r.get('active')), rows[0] if rows else None)
+            used = f"{_role_label(active['role'])}: {active['name']}" if active else 'Odds API key'
             notes.append(f'The Odds API ({used}): {len(f)} quotes')
         except OddsFeedError as exc:
             errors.append(f'The Odds API: {exc.safe_message}')
+    else:
+        keys = _odds_api_key_list(primary, extra)
+        if any(k for k, _ in keys):
+            try:
+                (f, _w), used = with_failover(lambda k: cache_get(fetch_game_lines, k, regions, GAME_MARKETS), keys)
+                frames.append(f)
+                notes.append(f'The Odds API ({used}): {len(f)} quotes')
+            except OddsFeedError as exc:
+                errors.append(f'The Odds API: {exc.safe_message}')
     if (extra or {}).get('sgo'):
         try:
             f, _w = cache_get(sgo_for_cache, extra['sgo'][0], 'sgo', SGO_IDENTITY)

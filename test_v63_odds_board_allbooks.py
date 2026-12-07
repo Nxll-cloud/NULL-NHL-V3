@@ -76,7 +76,7 @@ def test_regions_secret_parsing():
     assert ob.regions_from('us') == 'us' and ob.regions_from(' US , us2, us_ex ,us') == 'us,us2,us_ex'
     assert ob.regions_from('us;drop table') == 'us,us2' and ob.regions_from('xx,eu') == 'eu'
     app = open('app.py', encoding='utf-8').read()
-    assert "np_live_odds_cached(_np_key,_np_regions,'player_goal_scorer_anytime')" in app and "_np_regions=np_odds_regions()" in app
+    assert "np_live_odds_cached(_np_key,_np_regions,'player_goal_scorer_anytime',key_pool=_np_key_pool)" in app and "_np_regions=np_odds_regions()" in app
     assert "'us','player_goal_scorer_anytime'" not in app
 
 
