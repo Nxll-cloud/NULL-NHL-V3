@@ -70,7 +70,7 @@ def test_defaults_and_html_hides_cents_column():
           'sources': {'DraftKings': 'The Odds API', 'FanDuel': 'The Odds API', 'BetMGM': 'The Odds API'},
           'n': 3, 'spread': 150, 'flag': 'disc', 'best': {'DraftKings'}, 'worst': {'FanDuel'}}],
         ['DraftKings', 'FanDuel', 'BetMGM'])
-    assert 'Green = best price · Amber = differs from other books · Red = way off' in h
+    assert 'Green = Best · Amber = Off · Red = Way off' in h
     assert '✓ Best' in h and 'Way off' in h and 'class="best"' in h and 'class="red"' in h
     assert 'Spread' not in h and 'TIGHT' not in h and '40¢<' not in h and 'class="obd-sp"' not in h
     assert 'best price' in h  # hover title

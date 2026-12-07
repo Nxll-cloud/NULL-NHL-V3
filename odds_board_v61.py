@@ -1260,7 +1260,10 @@ def callouts_html(rows, disc=DISC_DEFAULT, red=RED_DEFAULT, interesting=None):
                     '<p>No prices on this board to pick a favorite.</p></article>')
     int_html = _interesting_html(interesting, e)
     out_html = _outliers_html(outs, e)
-    return f'<div class="obd-calls">{tight_card}{fav_card}{int_html}{out_html}</div>'
+    agree = '<p class="obd-lead">Where books agree.</p>'
+    disc = '<p class="obd-lead">Where they disagree in a way worth a look.</p>'
+    pack = '<p class="obd-lead">Single books far off the pack.</p>'
+    return f'<div class="obd-calls">{agree}{tight_card}{fav_card}{disc}{int_html}{pack}{out_html}</div>'
 
 
 # ------------------------------------------------------------------ html
@@ -1384,11 +1387,12 @@ def table_html(rows, book_cols, tight=TIGHT_DEFAULT, disc=DISC_DEFAULT, empty=No
     spark_txt = ('⚡ marks a notable gap between the shortest and longest implied chances (listed above). '
                  if interesting else '')
     spark_chip = '<span class="obd-k obd-spark">⚡ Notable</span>' if interesting else ''
-    legend = ('<p class="obd-leg-txt">Green = best price · Amber = differs from other books · Red = way off. '
+    legend = ('<p class="obd-lead obd-lead-board">The full board.</p>'
+              '<p class="obd-leg-txt">Green = Best · Amber = Off · Red = Way off. '
               'A Tight badge means the books on that line agree closely. '
               + spark_txt +
               'A best price stays green even when it is far from the others.</p>'
-              '<div class="obd-leg"><span class="obd-k best">Best price</span><span class="obd-k amber">Differs</span>'
+              '<div class="obd-leg"><span class="obd-k best">Best</span><span class="obd-k amber">Off</span>'
               '<span class="obd-k red">Way off</span><span class="obd-k tight">Tight</span>'
               + spark_chip +
               '<span class="obd-k na">— no price</span></div>')
@@ -1438,9 +1442,10 @@ def table_html(rows, book_cols, tight=TIGHT_DEFAULT, disc=DISC_DEFAULT, empty=No
             is_spark = (r.get('game_key') or '', r.get('label') or '', r.get('market') or '') in spark_keys
             spark_html = '<span class="obd-spark" title="Interesting discrepancy">⚡</span>' if is_spark else ''
             row_cls = ' '.join(c for c in (row_cls, 'notable' if is_spark else '') if c)
+            flags = f'<span class="obd-flags">{spark_html}{tight_html}{best_html}</span>' if (spark_html or tight_html or best_html) else ''
             trs.append(f'<tr class="obd-r {e(row_cls)}"><th class="obd-s" scope="row"><span class="obd-l">{e(r["label"])}</span>'
                        f'<small>{e(r["market"])} · {r["n"]} book{"s" if r["n"] != 1 else ""}</small>'
-                       f'{spark_html}{tight_html}{best_html}</th>{"".join(cells)}</tr>')
+                       f'{flags}</th>{"".join(cells)}</tr>')
         body = (f'<div class="obd-w"><table class="obd-t"><thead><tr><th class="obd-s">Line</th>{th}</tr></thead>'
                 f'<tbody>{"".join(trs)}</tbody></table></div>')
     banner = f'<p class="obd-note obd-fb"><b>{e(banner)}</b></p>' if banner else ''   # V6.2: fallback reason, above the table

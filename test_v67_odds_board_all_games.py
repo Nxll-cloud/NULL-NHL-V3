@@ -62,4 +62,4 @@ def test_table_html_lists_every_default_game_and_keeps_colour_coding():
     h = ob.table_html(ob.filter_rows(rows), ob.books(rows))
     assert 'CAR @ NYR' in h and 'EDM @ STL' in h
     assert 'tonight’s slate · all games · display only' in h
-    assert 'Green = best price' in h and 'class="best"' in h and '✓ Best' in h
+    assert 'Green = Best' in h and 'class="best"' in h and '✓ Best' in h

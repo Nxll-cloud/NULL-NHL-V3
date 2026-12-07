@@ -2,6 +2,18 @@
 
 Newest first. Model details: [MODEL_CARD.md](MODEL_CARD.md). Older release notes: [docs/notes/](docs/notes/).
 
+## Odds board: readable edge flags and a connected top-to-grid story (2026-12-07)
+
+* Edge flags on the multi-book board — ⚡, Tight, ✓ Best / Off / Way off, and the legend chips —
+  now use a 13px minimum type size, wrap instead of clipping, and stack under the player name or
+  the American odds on narrow widths (same container-aware pattern as the matchup targets fix).
+* Short one-line lead-ins connect the top section to the grid: "Where books agree" (Tightest
+  consensus and the Shortest-priced favorite, still side by side), then "Where they disagree in
+  a way worth a look" (Interesting discrepancies, full width), then "Single books far off the
+  pack" (Outliers, full width), then "The full board." Legend labels match the grid (Best, Off,
+  Way off, Tight, ⚡). "Based on odds" stays on the favorite card. Empty cards still show a brief
+  neutral line. No new computations.
+
 ## Odds board: callout cards in a CSS grid (2026-12-07)
 
 * The board top section is four distinct cards: Tightest consensus and Shortest-priced favorite

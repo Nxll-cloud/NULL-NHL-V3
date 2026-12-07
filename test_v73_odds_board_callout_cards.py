@@ -26,8 +26,12 @@ def test_all_four_cards_render_headers_and_fixture_data():
     assert 'Leon Draisaitl' in h and 'Artemi Panarin' in h
     assert 'Wide Line' in h
     assert 'check line' not in h  # this gap is well under 25pp
+    assert h.index('Where books agree') < h.index('Tightest consensus')
     assert h.index('Tightest consensus') < h.index('Shortest-priced favorite')
-    assert h.index('Interesting discrepancies') < h.index('aria-label="Outliers"')
+    assert h.index('Shortest-priced favorite') < h.index('Where they disagree in a way worth a look')
+    assert h.index('Where they disagree in a way worth a look') < h.index('Interesting discrepancies')
+    assert h.index('Interesting discrepancies') < h.index('Single books far off the pack')
+    assert h.index('Single books far off the pack') < h.index('aria-label="Outliers"')
     # All four sit in one grid so CSS can place them.
     assert 'class="obd-calls"' in h
     inner = h.split('class="obd-calls"', 1)[1]
@@ -55,6 +59,9 @@ def test_empty_sections_show_none_tonight_inside_the_card():
     assert 'None tonight' in empty
     assert empty.count('None tonight') == 2   # interesting + outliers
     assert 'Tightest consensus' in empty and 'Outliers' in empty
+    assert 'Where books agree' in empty and 'Where they disagree in a way worth a look' in empty
+    assert 'Single books far off the pack' in empty
+    assert 'None tonight' in empty
     # Completely empty board: omit the whole block (the tab already shows its empty state).
     assert ob.callouts_html([]) == ''
     assert ob.callouts_html([], interesting=[]) == ''
@@ -88,3 +95,27 @@ def test_check_line_and_game_scope_are_unchanged():
     h = ob.callouts_html(only)
     assert 'Suspicious' in h and 'check line' in h
     assert 'Wide Line' not in h
+
+
+def test_table_has_full_board_lead_and_flag_wrapper():
+    h = ob.table_html(_rows() + [_wide_row()], ob.books(_rows() + [_wide_row()]))
+    assert 'The full board.' in h
+    assert h.index('aria-label="Outliers"') < h.index('The full board.')
+    assert 'class="obd-flags"' in h
+    assert 'obd-tightmark">Tight</span>' in h
+    assert 'class="obd-spark"' in h
+    assert 'Based on odds' in h
+
+
+def test_edge_flag_css_is_width_aware_and_13px_minimum():
+    css = open('assets/v58.css', encoding='utf-8').read()
+    assert 'container-type:inline-size' in css
+    assert 'container-name:obd-sticky' in css
+    assert '@container obd-sticky (max-width:168px)' in css
+    assert '.v61-obd .obd-flags{display:flex;flex-wrap:wrap' in css
+    assert 'font-size:max(13px,.8125rem)' in css
+    # Price-cell labels wrap under the American odds instead of clipping.
+    assert '.v61-obd .obd-t td.best,.v61-obd .obd-t td.amber,.v61-obd .obd-t td.red{white-space:normal' in css
+    assert '.v61-obd .obd-int,.v61-obd .obd-out{grid-column:1/-1}' in css
+    # Tightest + favorite stay side by side at 768px+; lists stack in reading order.
+    assert re.search(r'\.v61-obd \.obd-calls\{[^}]*grid-template-columns:1fr 1fr', css)

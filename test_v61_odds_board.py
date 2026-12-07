@@ -129,7 +129,7 @@ def test_filter_rows_flag_and_search():
 def test_table_html_colours_legend_sticky_and_escaping():
     rows = ob.build_rows(ob.normalize(_quotes(), GAMES, DAY, now=NOW)[0])
     h = ob.table_html(rows, ob.books(rows))
-    assert 'Green = best price' in h and 'Amber = differs from other books' in h and 'Red = way off' in h
+    assert 'Green = Best' in h and 'Amber = Off' in h and 'Red = Way off' in h
     assert 'Worst price' not in h and 'TIGHT' not in h and '>Spread<' not in h and '40¢<' not in h
     assert 'class="obd-sp"' not in h
     assert '<td class="best" title="DraftKings · The Odds API · best price">+340<span class="obd-mark">✓ Best</span></td>' in h
