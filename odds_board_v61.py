@@ -1157,51 +1157,83 @@ def list_outliers(rows, disc=DISC_DEFAULT, red=RED_DEFAULT, limit=8):
 
 
 
+def _ico():
+    return '<span class="obd-call-ico" aria-hidden="true"></span>'
+
+
+def _none():
+    return '<p class="obd-none">None tonight</p>'
+
+
 def _interesting_html(items, e=None):
-    """Markup for the Interesting discrepancies list, or '' when `items` is empty."""
-    if not items:
-        return ''
+    """Interesting discrepancies card. Always rendered; muted 'None tonight' when empty."""
     e = e or (lambda x: html.escape(str(x)))
-    int_items = []
-    for o in items:
-        gap_txt = f'{o["gap"] * 100:.1f} pp'
-        long_p = _p(o['long_price'])
-        short_p = _p(o['short_price'])
-        why = (f'{e(o["long_book"])} {e(long_p)} ({o["long_prob"] * 100:.1f}%) vs '
-               f'{e(o["short_book"])} {e(short_p)} ({o["short_prob"] * 100:.1f}%) · {e(gap_txt)} gap')
-        check = ' · check line' if o.get('check_line') else ''
-        cls = ' class="obd-int-check"' if o.get('check_line') else ''
-        int_items.append(
-            f'<li{cls}><b>{e(o["label"])}</b> · {e(o["market"])} · {e(o["away"])} @ {e(o["home"])}'
-            f' · {why}{e(check)}</li>'
-        )
-    return (f'<div class="obd-int" aria-label="Interesting discrepancies">'
-            f'<h4>Interesting discrepancies</h4><ul>{"".join(int_items)}</ul></div>')
+    head = f'<h4>{_ico()}Interesting discrepancies</h4>'
+    if not items:
+        body = _none()
+    else:
+        int_items = []
+        for o in items:
+            gap_txt = f'{o["gap"] * 100:.1f} pp'
+            long_p = _p(o['long_price'])
+            short_p = _p(o['short_price'])
+            why = (f'{e(o["long_book"])} {e(long_p)} ({o["long_prob"] * 100:.1f}%) vs '
+                   f'{e(o["short_book"])} {e(short_p)} ({o["short_prob"] * 100:.1f}%) · {e(gap_txt)} gap')
+            check = ' · check line' if o.get('check_line') else ''
+            cls = ' class="obd-int-check"' if o.get('check_line') else ''
+            int_items.append(
+                f'<li{cls}><span class="obd-li-name">{e(o["label"])}</span>'
+                f'<span class="obd-li-meta">{e(o["market"])} · {e(o["away"])} @ {e(o["home"])}</span>'
+                f'<span class="obd-li-stat">{why}{e(check)}</span></li>'
+            )
+        body = f'<ul class="obd-call-list">{"".join(int_items)}</ul>'
+    return f'<article class="obd-call obd-int" aria-label="Interesting discrepancies">{head}{body}</article>'
+
+
+def _outliers_html(outs, e=None):
+    """Outliers card. Always rendered; muted 'None tonight' when empty."""
+    e = e or (lambda x: html.escape(str(x)))
+    head = f'<h4>{_ico()}Outliers</h4>'
+    if not outs:
+        body = _none()
+    else:
+        items = []
+        for o in outs:
+            gap = '—' if o['gap'] is not None and o['gap'] != o['gap'] else (
+                f'{int(round(o["gap"]))}¢' if o['gap'] is not None else '—')
+            kind = 'way off' if o['mark'] == 'red' else 'off'
+            cons = _p(o['consensus']) if o.get('consensus') is not None else '—'
+            items.append(
+                f'<li class="obd-out-{e(o["mark"])}"><span class="obd-li-name">{e(o["label"])}</span>'
+                f'<span class="obd-li-stat">{e(o["book"])} {e(_p(o["price"]))}'
+                f' vs consensus {e(cons)} · {e(gap)} {e(kind)}</span></li>'
+            )
+        body = f'<ul class="obd-call-list">{"".join(items)}</ul>'
+    return f'<article class="obd-call obd-out" aria-label="Outliers">{head}{body}</article>'
 
 
 def callouts_html(rows, disc=DISC_DEFAULT, red=RED_DEFAULT, interesting=None):
-    """Two labeled cards, an optional Interesting discrepancies list, and Outliers, or '' if nothing to show.
+    """Four labeled cards: Tightest consensus, Shortest-priced favorite, Interesting discrepancies, Outliers.
 
     Tightest consensus, Shortest-priced favorite and Outliers stay based on `rows` (the current
     board view). The Interesting list may be passed in separately so it can be computed from
-    the game/team-scoped lines, not the Show filter. Omit it when nothing qualifies.
+    the game/team-scoped lines, not the Show filter. Cards stay visible when a section is
+    empty (muted "None tonight"), except this block is omitted entirely when there are no
+    rows and no interesting lines (the board is already in its empty state).
     """
     if interesting is None:
         interesting = list_interesting(rows)
     if not rows and not interesting:
         return ''
     e = lambda x: html.escape(str(x))
-    if not rows:
-        # Show-filter emptied the grid; still surface the interesting list for this game scope.
-        int_html = _interesting_html(interesting, e)
-        return int_html
-    tight = tightest_consensus(rows)
-    fav = shortest_favorite(rows)
+    tight = tightest_consensus(rows) if rows else None
+    fav = shortest_favorite(rows) if rows else None
+    outs = list_outliers(rows, disc=disc, red=red) if rows else []
     if tight:
         spread = tight['spread']
         spread_txt = f'{int(round(spread))}¢' if spread is not None else '—'
         tight_card = (
-            f'<article class="obd-call" aria-label="Tightest consensus"><h4>Tightest consensus</h4>'
+            f'<article class="obd-call" aria-label="Tightest consensus"><h4>{_ico()}Tightest consensus</h4>'
             f'<p class="obd-call-name">{e(tight["label"])}</p>'
             f'<p class="obd-call-meta">{e(tight["away"])} @ {e(tight["home"])} · {e(tight["market"])}</p>'
             f'<p class="obd-call-stat">Books are {e(spread_txt)} apart'
@@ -1210,11 +1242,12 @@ def callouts_html(rows, disc=DISC_DEFAULT, red=RED_DEFAULT, interesting=None):
             + '</p></article>'
         )
     else:
-        tight_card = ('<article class="obd-call obd-call-empty" aria-label="Tightest consensus"><h4>Tightest consensus</h4>'
+        tight_card = (f'<article class="obd-call obd-call-empty" aria-label="Tightest consensus">'
+                      f'<h4>{_ico()}Tightest consensus</h4>'
                       '<p>Need prices from at least two books on the same line to measure agreement.</p></article>')
     if fav:
         fav_card = (
-            f'<article class="obd-call" aria-label="Shortest-priced favorite"><h4>Shortest-priced favorite</h4>'
+            f'<article class="obd-call" aria-label="Shortest-priced favorite"><h4>{_ico()}Shortest-priced favorite</h4>'
             f'<p class="obd-based">Based on odds</p>'
             f'<p class="obd-call-name">{e(fav["label"])}</p>'
             f'<p class="obd-call-meta">{e(fav["away"])} @ {e(fav["home"])} · {e(fav["market"])}</p>'
@@ -1222,25 +1255,12 @@ def callouts_html(rows, disc=DISC_DEFAULT, red=RED_DEFAULT, interesting=None):
             f' · shortest consensus on this board</p></article>'
         )
     else:
-        fav_card = ('<article class="obd-call obd-call-empty" aria-label="Shortest-priced favorite">'
-                    '<h4>Shortest-priced favorite</h4><p class="obd-based">Based on odds</p>'
+        fav_card = (f'<article class="obd-call obd-call-empty" aria-label="Shortest-priced favorite">'
+                    f'<h4>{_ico()}Shortest-priced favorite</h4><p class="obd-based">Based on odds</p>'
                     '<p>No prices on this board to pick a favorite.</p></article>')
-    outs = list_outliers(rows, disc=disc, red=red)
-    out_html = ''
-    if outs:
-        items = []
-        for o in outs:
-            gap = '—' if o['gap'] is not None and o['gap'] != o['gap'] else (
-                f'{int(round(o["gap"]))}¢' if o['gap'] is not None else '—')
-            kind = 'way off' if o['mark'] == 'red' else 'off'
-            cons = _p(o['consensus']) if o.get('consensus') is not None else '—'
-            items.append(
-                f'<li class="obd-out-{e(o["mark"])}"><b>{e(o["label"])}</b> · {e(o["book"])} {e(_p(o["price"]))}'
-                f' vs consensus {e(cons)} · {e(gap)} {e(kind)}</li>'
-            )
-        out_html = f'<div class="obd-out" aria-label="Outliers"><h4>Outliers</h4><ul>{"".join(items)}</ul></div>'
     int_html = _interesting_html(interesting, e)
-    return f'<div class="obd-calls">{tight_card}{fav_card}</div>{int_html}{out_html}'
+    out_html = _outliers_html(outs, e)
+    return f'<div class="obd-calls">{tight_card}{fav_card}{int_html}{out_html}</div>'
 
 
 # ------------------------------------------------------------------ html

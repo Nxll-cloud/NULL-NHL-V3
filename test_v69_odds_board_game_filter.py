@@ -190,5 +190,5 @@ def test_callouts_and_outliers_respect_the_game_filter():
 def test_callout_css_stacks_on_phone_and_sits_side_by_side_on_desktop():
     css = open('assets/v58.css', encoding='utf-8').read()
     assert '.v61-obd .obd-calls{display:grid;grid-template-columns:1fr 1fr' in css
-    assert '@media (max-width:700px){.v61-obd .obd-calls{grid-template-columns:1fr}' in css
+    assert '@media (max-width:767px){.v61-obd .obd-calls{grid-template-columns:1fr}' in css
     assert '.v61-obd .obd-bestbook' in css and '.v61-obd .obd-based' in css

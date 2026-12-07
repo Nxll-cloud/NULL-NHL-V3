@@ -2,6 +2,14 @@
 
 Newest first. Model details: [MODEL_CARD.md](MODEL_CARD.md). Older release notes: [docs/notes/](docs/notes/).
 
+## Odds board: callout cards in a CSS grid (2026-12-07)
+
+* The board top section is four distinct cards: Tightest consensus and Shortest-priced favorite
+  side by side, then Interesting discrepancies and Outliers. Each card has a labeled header,
+  a bordered rounded container, and tidy list rows. On desktop and tablet (768px and up) they
+  sit in a two-column grid; under 768px they stack. Empty Interesting or Outliers sections
+  keep the card and show a muted "None tonight". Colors use theme CSS variables.
+
 ## Odds board: show Interesting discrepancies on the live Odds tab (2026-12-07)
 
 * The Interesting discrepancies list and ⚡ markers are computed from the Game/Team-scoped

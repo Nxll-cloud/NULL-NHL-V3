@@ -127,6 +127,8 @@ def test_apptest_odds_tab_renders_interesting_discrepancies(monkeypatch, tmp_pat
     assert 'Interesting discrepancies' in h
     assert 'class="obd-spark"' in h
     assert 'class="obd-int"' in h or 'aria-label="Interesting discrepancies"' in h
+    assert 'Tightest consensus' in h and 'Shortest-priced favorite' in h
+    assert 'Based on odds' in h and 'Outliers' in h
     # Tight / cell colours still render on the same board (O'Reilly is a tight cluster).
     assert 'obd-tightmark' in h or 'Tight' in h
     assert 'class="best"' in h

@@ -151,7 +151,7 @@ def test_no_flags_when_nothing_qualifies():
     assert all((ob.interesting_gap(r['prices']) or 0) < 0.08 for r in rows)
     assert ob.list_interesting(rows) == []
     h = ob.table_html(rows, ob.books(rows))
-    assert 'Interesting discrepancies' not in h
+    assert 'Interesting discrepancies' in h and 'None tonight' in h
     assert 'class="obd-spark"' not in h
     assert '⚡ Notable' not in h
     # Tight badges and Outliers callouts are still present / available and unchanged.
