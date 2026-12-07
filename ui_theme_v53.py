@@ -327,7 +327,7 @@ CSS = r"""
  --font:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;--mono:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,monospace}
 html,body,.stApp,[data-testid="stMarkdownContainer"],button,input,select,textarea{font-family:var(--font)!important}
 .stApp{background:radial-gradient(1200px 500px at 15% -10%,#13284a 0%,transparent 60%),radial-gradient(900px 400px at 100% 0%,#1d1540 0%,transparent 55%),var(--bg);color:var(--tx)}
-[data-testid="stHeader"]{background:transparent}
+[data-testid="stHeader"],[data-testid="stToolbar"]{background:var(--bg,#0a0f1c);color:var(--tx,#e6edf7)}
 [data-testid="stSidebar"]{background:#0c1424;border-right:1px solid var(--line)}
 .block-container{max-width:1240px;padding-top:2.2rem!important;padding-bottom:4rem!important}
 h1,h2,h3,h4{color:#f3f7fd!important;letter-spacing:-.02em;font-weight:750!important}

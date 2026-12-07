@@ -12,9 +12,13 @@ def test_premium_layers_load_last_and_are_small():
     dark, light = v5.design_css('dark'), v5.design_css('light')
     prem = (ROOT / 'assets' / 'v60_premium.css').read_text(encoding='utf-8')
     darkonly = (ROOT / 'assets' / 'v60_premium_dark.css').read_text(encoding='utf-8')
-    assert dark.rstrip().endswith(darkonly.rstrip()) and prem in dark and prem in light and darkonly not in light
+    contrast = (ROOT / 'assets' / 'v73_theme_contrast.css').read_text(encoding='utf-8')
+    assert dark.rstrip().endswith(contrast.rstrip()) and prem in dark and prem in light and darkonly not in light
+    assert contrast in light and darkonly in dark
     assert dark.index(prem) > dark.index('.v58-num .npr{')  # after v58 + mobile layers
-    for f in ('v60_premium.css', 'v60_premium_dark.css'):
+    assert dark.index(darkonly) > dark.index(prem)
+    assert dark.index(contrast) > dark.index(darkonly)
+    for f in ('v60_premium.css', 'v60_premium_dark.css', 'v73_theme_contrast.css'):
         assert (ROOT / 'assets' / f).stat().st_size < 100 * 1024
         assert not re.search(r'<[A-Za-z/!]', (ROOT / 'assets' / f).read_text(encoding='utf-8'))
 

@@ -8,3 +8,5 @@
 .stApp [data-testid="stSidebar"]{background:#000!important;border-right:2px solid #fff}
 .v55[data-theme=contrast] .th{background:#000;border:2px solid #fff}.v55[data-theme=contrast] .th-beam{display:none}
 .v55[data-theme=contrast] .kp,.v55[data-theme=contrast] .empty-st{background:#000;border:2px solid #fff}
+.stApp [data-testid="stHeader"],.stApp [data-testid="stToolbar"]{background:#000!important;color:#fff!important}
+:root,html,body{color-scheme:dark;background-color:#000;color:#fff}

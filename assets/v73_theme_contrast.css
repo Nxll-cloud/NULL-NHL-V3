@@ -1,0 +1,97 @@
+/* V7.3: last layer. Every bar and header sets a background and a foreground together
+   from the active theme tokens, so text, links and icons stay readable in Night, Light
+   and High contrast, and under both Streamlit base light and base dark. */
+.stApp{--bar-bg:var(--v5-bg,#05070f);--bar-fg:var(--v5-ink,#f4f7ff);--bar-muted:var(--v5-mut,#97a3c2);
+ --bar-line:var(--v5-line,rgba(148,170,255,.16));--bar-link:var(--v5-neon,#38e1ff);
+ --hero-bg:#070a16;--hero-fg:#f4f7ff;--hero-muted:#c6cee3;--hero-kicker:#38e1ff}
+
+/* Canvas + color-scheme follow the app theme, not the OS or Streamlit base.
+   :root stays color-scheme:dark in ui_theme_v53; Light must flip the document
+   or a transparent header can sit on a black UA canvas with dark text. */
+html,body,:root{color-scheme:dark;background-color:#05070f;color:#f4f7ff}
+html:has(.v55-theme-flag[data-theme=light]),html:has(.v55-theme-flag[data-theme=light]) body,
+:root:has(.v55-theme-flag[data-theme=light]){color-scheme:light;background-color:#eef2fa;color:#0b1226}
+html:has(.v55-theme-flag[data-theme=contrast]),html:has(.v55-theme-flag[data-theme=contrast]) body,
+:root:has(.v55-theme-flag[data-theme=contrast]){color-scheme:dark;background-color:#000;color:#fff}
+
+/* Streamlit top bar (logo, sidebar toggle, toolbar, Deploy/menu). Never leave it transparent. */
+.stApp [data-testid="stHeader"],.stApp header.stAppHeader,.stApp [data-testid="stToolbar"]{
+ background:var(--bar-bg)!important;background-color:var(--bar-bg)!important;color:var(--bar-fg)!important;
+ border-bottom:1px solid var(--bar-line)}
+.stApp [data-testid="stHeader"] p,.stApp [data-testid="stHeader"] span,.stApp [data-testid="stHeader"] label,
+.stApp [data-testid="stHeader"] button,.stApp [data-testid="stToolbar"] p,.stApp [data-testid="stToolbar"] span,
+.stApp [data-testid="stToolbar"] label,.stApp [data-testid="stToolbar"] button{color:var(--bar-fg)!important}
+.stApp [data-testid="stHeader"] a,.stApp [data-testid="stToolbar"] a{color:var(--bar-link)!important}
+.stApp [data-testid="stHeader"] svg,.stApp [data-testid="stToolbar"] svg,
+.stApp [data-testid="stExpandSidebarButton"] svg,.stApp [data-testid="stMainMenu"] svg{
+ color:var(--bar-fg)!important;fill:currentColor!important;stroke:currentColor}
+
+/* Sidebar header and rail */
+.stApp [data-testid="stSidebar"],.stApp [data-testid="stSidebarHeader"],.stApp [data-testid="stSidebarContent"]{
+ background-color:var(--bar-bg)!important;color:var(--bar-fg)!important}
+.stApp [data-testid="stSidebar"] p,.stApp [data-testid="stSidebar"] span,.stApp [data-testid="stSidebar"] label,
+.stApp [data-testid="stSidebar"] small,.stApp [data-testid="stSidebar"] [data-testid="stCaptionContainer"] p{
+ color:var(--bar-muted)!important}
+.stApp [data-testid="stSidebar"] a{color:var(--bar-link)!important}
+.stApp [data-testid="stSidebar"] svg{color:var(--bar-fg)!important;fill:currentColor!important}
+.stApp [data-testid="stSidebar"] b,.stApp [data-testid="stSidebarHeader"] b{color:var(--bar-fg)!important}
+
+/* Light / contrast sidebar surfaces already set on --v5-bg; keep the white rail in Light. */
+html:has(.v55-theme-flag[data-theme=light]) .stApp [data-testid="stSidebar"],
+html:has(.v55-theme-flag[data-theme=light]) .stApp [data-testid="stSidebarHeader"],
+html:has(.v55-theme-flag[data-theme=light]) .stApp [data-testid="stSidebarContent"]{
+ background-color:#fff!important;color:#0b1226!important}
+
+/* Native tab bar */
+.stApp [data-testid="stTabs"] [role="tablist"],.stApp .stTabs [data-baseweb="tab-list"]{
+ background:var(--v5-glass,var(--bar-bg))!important;color:var(--bar-muted)!important;border-color:var(--bar-line)}
+.stApp [data-testid="stTabs"] [role="tab"],.stApp .stTabs [data-baseweb="tab"]{color:var(--bar-muted)!important}
+.stApp [data-testid="stTabs"] [role="tab"] p,.stApp .stTabs [data-baseweb="tab"] p{color:inherit!important}
+.stApp [data-testid="stTabs"] [role="tab"][aria-selected="true"],.stApp .stTabs [aria-selected="true"],
+.stApp [data-testid="stTabs"] [role="tab"]:hover{color:var(--bar-fg)!important}
+
+/* Tab heroes and Home featured banners stay dark surfaces in every theme — keep light type. */
+.stApp .v55 .th,.stApp .np-hero2{color:var(--hero-fg)}
+.stApp .v55 .th .th-title,.stApp .v55 .th h1,.stApp .v55 .th h2,.stApp .v55 .th h3,
+.stApp .np-hero2 h1,.stApp .np-hero2 h2,.stApp .np-hero-title,.stApp .v55 .hero h2,.stApp .v55 .side h2{
+ color:var(--hero-fg)!important}
+.stApp .v55 .th .th-sub,.stApp .np-hero2 .np-hero-sub,.stApp .np-hero-sub{
+ color:var(--hero-muted)!important}
+.stApp .v55 .th .kicker,.stApp .np-kicker,.stApp .np-hero2 .np-kicker,.stApp .v55 .hero .kicker{
+ color:var(--hero-kicker)!important}
+
+/* Section heads, stat strips, chips on the page surface, footer */
+.stApp .v55 .sh h3,.stApp .v55 .sh.mini h3{color:var(--bar-fg)!important}
+.stApp .v55 .sh p,.stApp .v55 .sh.mini p{color:var(--bar-muted)!important}
+.stApp .v55 .kp{background:var(--v5-glass,var(--bar-bg));color:var(--bar-fg);border-color:var(--bar-line)}
+.stApp .v55 .kp .lbl{color:var(--bar-muted)}
+.stApp .v55 .kp strong{color:var(--bar-fg)}
+.stApp .v55 .foot,.stApp .np-foot{color:var(--bar-muted);background:transparent;border-color:var(--bar-line)}
+.stApp .v55 .foot span,.stApp .np-foot span{color:var(--bar-muted)!important}
+.stApp .np-brand-title b{color:var(--bar-fg)!important}
+.stApp .np-brand-title small{color:var(--bar-muted)!important}
+
+/* Expander headers, metric labels, dataframe / table heads, sticky table bars */
+.stApp [data-testid="stExpander"] details,.stApp [data-testid="stExpander"]{
+ background:var(--v5-glass,var(--bar-bg))!important;color:var(--bar-fg)!important;border-color:var(--bar-line)!important}
+.stApp [data-testid="stExpander"] summary,.stApp [data-testid="stExpander"] summary p{color:var(--bar-fg)!important}
+.stApp [data-testid="stMetric"]{background:var(--v5-glass,var(--bar-bg));color:var(--bar-fg)}
+.stApp [data-testid="stMetricValue"],.stApp [data-testid="stMetricValue"] div{color:var(--bar-fg)!important}
+.stApp [data-testid="stMetricLabel"],.stApp [data-testid="stMetricLabel"] p{color:var(--bar-muted)!important}
+.stApp [data-testid="stDataFrame"] thead th,.stApp [data-testid="stTable"] thead th,.stApp table thead th,
+.stApp .num-lp th,.stApp .v58-gm .gm th,.stApp .v61-obd .obd-t thead th,.stApp .v58-sl .sl-t thead th{
+ background:var(--bar-bg)!important;color:var(--bar-muted)!important}
+.stApp .num-lp th:first-child,.stApp .num-lp td:first-child,
+.stApp .v55 .v58-gm .gm th:first-child,.stApp .v55 .v58-gm .gm td:first-child{
+ background:var(--bar-bg)!important;color:var(--bar-fg)!important}
+
+/* High contrast: pure black / white on the same bars */
+html:has(.v55-theme-flag[data-theme=contrast]) .stApp{--bar-bg:#000;--bar-fg:#fff;--bar-muted:#e6e6e6;--bar-line:#fff;
+ --bar-link:#00f0ff;--hero-bg:#000;--hero-fg:#fff;--hero-muted:#e6e6e6;--hero-kicker:#00f0ff}
+/* Selected tab is a white pill in High contrast — keep dark type on it. */
+html:has(.v55-theme-flag[data-theme=contrast]) .stApp [data-testid="stTabs"] [role="tab"][aria-selected="true"],
+html:has(.v55-theme-flag[data-theme=contrast]) .stApp .stTabs [aria-selected="true"],
+html:has(.v55-theme-flag[data-theme=contrast]) .stApp [data-testid="stTabs"] [role="tab"][aria-selected="true"] p,
+html:has(.v55-theme-flag[data-theme=contrast]) .stApp .stTabs [aria-selected="true"] p{
+ color:#000!important;background:#fff!important}
+/* ===== end V7.3 theme contrast layer ===== */

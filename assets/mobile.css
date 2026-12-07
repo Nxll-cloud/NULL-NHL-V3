@@ -163,7 +163,7 @@
   .v55 .v58-gm .gm th:first-child,.v55 .v58-gm .gm td:first-child,.v55 .v58-gm .gm td.gm-p,.num-lp th:first-child,.num-lp td:first-child{
     position:sticky;left:0;z-index:2;background:var(--bg,#070a16)
   }
-  .num-lp th:first-child,.num-lp td:first-child{background:#141b2e}
+  .num-lp th:first-child,.num-lp td:first-child{background:var(--v5-bg,#141b2e);color:var(--v5-ink,#c9b6ff)}
   .v55 .v58-gm .gm tr.gm-c td{font-size:clamp(13px,.8rem,14px)}
   .num-pattern-ref .nprf-primary p,.num-daily .ndp-nums{overflow-wrap:break-word}
   .v55.v58-num .sh,.v55 .v58-num .sh{flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:6px}

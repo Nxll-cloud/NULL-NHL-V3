@@ -314,14 +314,14 @@ TABLE_STYLE = ('<style>.num-lp{min-width:0;max-width:100%;box-sizing:border-box;
                '.num-lp .lp-w{max-height:560px;overflow-y:auto;overflow-x:hidden}'
                '.num-lp table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:.85rem}'
                '.num-lp th{text-align:left;font-size:.72rem;letter-spacing:.07em;text-transform:uppercase;color:#c9b6ff;padding:6px 6px;'
-               'position:sticky;top:0;background:#141b2e}'
+               'position:sticky;top:0;background:var(--v5-bg,#141b2e);color:var(--v5-ink,#c9b6ff)}'
                '.num-lp td{padding:6px;border-top:1px solid rgba(155,92,255,.14);vertical-align:top;overflow-wrap:anywhere}'
                '.num-lp .lp-c{font-weight:700;color:#d9caff;font-variant-numeric:tabular-nums}'
                '.num-lp .lp-m{color:#c9b6ff;font-size:.8rem}.num-lp .lp-g{opacity:.85;font-size:.78rem;font-variant-numeric:tabular-nums}'
                '.num-lp .lp-note{font-size:.78rem;margin:8px 0 0;opacity:.8}.num-lp .lp-empty{padding:10px 0;opacity:.9}'
                '.num-lp th.lp-wp{width:30%}.num-lp th.lp-wt{width:12%}.num-lp th.lp-wl{width:16%}.num-lp th.lp-hg{width:16%}'
                '.num-lp .lp-sub{display:none;opacity:.8;font-size:.74rem}'
-               '@media(max-width:1279.98px){.num-lp .lp-w{overflow-x:auto;-webkit-overflow-scrolling:touch}.num-lp table{min-width:640px;table-layout:auto;font-size:14px}.num-lp td b,.num-lp .lp-c,.num-lp .lp-m,.num-lp .lp-g{font-size:clamp(14px,.9rem,16px)}.num-lp th:first-child,.num-lp td:first-child{position:sticky;left:0;z-index:2;background:#141b2e}}'
+               '@media(max-width:1279.98px){.num-lp .lp-w{overflow-x:auto;-webkit-overflow-scrolling:touch}.num-lp table{min-width:640px;table-layout:auto;font-size:14px}.num-lp td b,.num-lp .lp-c,.num-lp .lp-m,.num-lp .lp-g{font-size:clamp(14px,.9rem,16px)}.num-lp th:first-child,.num-lp td:first-child{position:sticky;left:0;z-index:2;background:var(--v5-bg,#141b2e);color:var(--v5-ink,#c9b6ff)}}'
                '@media(max-width:600px){.num-lp th{letter-spacing:.02em;font-size:.72rem}.num-lp th.lp-wp{width:36%}.num-lp th.lp-wt{width:15%}.num-lp th.lp-wl{width:20%}.num-lp th.lp-hg,.num-lp td.lp-hg{display:none}.num-lp .lp-sub{display:block}'
                '.num-lp table{font-size:14px}}</style>')
 
