@@ -39,7 +39,10 @@ Cents: American odds mapped to a continuous scale where +100 and -100 are the sa
   filter has a Tight only option. Callouts are unchanged.
   Callouts (scoped to the current Game / Team filter): Tightest consensus = the line whose books have the smallest
   cents spread (2+ books); Shortest-priced favorite = the shortest consensus price, labeled "Based on odds"; Outliers
-  lists the biggest amber/red gaps (player, book, price, consensus, difference).
+  lists the biggest amber/red gaps (player, book, price, consensus, difference). Interesting discrepancies (separate
+  from Outliers and Tight) lists only notable best-to-worst implied-chance gaps: at least 8 percentage points, with a
+  tier-one book on the line, ranked largest first, top 3 per game (INTERESTING). Those rows get a small ⚡ marker.
+  A gap of 25 pp or more is labelled "check line" rather than hidden.
 """
 from collections import Counter
 from datetime import datetime, timezone
@@ -64,6 +67,16 @@ TIGHT_DEFAULT, DISC_DEFAULT, RED_DEFAULT = 5, 20, 40
 # One constant: (minimum books, max implied-probability spread). 0.05 = 5 percentage points, about 20 cents
 # near even money (-110 vs -130 is 4.1pp). Longshots are compared in probability, so a larger cent spread can still count as Tight.
 TIGHT_CLUSTER = (3, 0.05)
+# One constant for Interesting discrepancies: (min implied-probability gap, per-game cap,
+# check-line gap, tier-one books). A line flags when its best minus worst implied chance
+# across books is at least 8 percentage points AND at least one price is from a tier-one
+# book (keys and titles, case-insensitive; William Hill maps to Caesars, ESPN Bet to
+# theScore Bet). Survivors are ranked by gap, largest first, and only the top 3 per game
+# are shown. Gaps at or above 25 pp are still shown and labelled "check line", never hidden.
+INTERESTING = (0.08, 3, 0.25, (
+    'FanDuel', 'DraftKings', 'BetMGM', 'Caesars', 'Fanatics',
+    'ESPN Bet', 'theScore Bet', 'bet365', 'BetRivers',
+))
 GAME_MARKETS = 'h2h,spreads,totals'
 SGO_BASE = 'https://api.sportsgameodds.com/v2'
 SGO_ODD_IDS = ('points-home-game-ml-home', 'points-away-game-ml-away', 'points-home-game-sp-home',
@@ -171,6 +184,121 @@ def is_tight_cluster(prices, cluster=TIGHT_CLUSTER):
     if len(vals) < int(min_books):
         return False
     return (max(vals) - min(vals)) <= float(max_pp)
+
+
+def _interesting_rule(rule=None):
+    """Unpack INTERESTING: (min_gap, per_game_cap, check_line_gap, tier_one_books)."""
+    min_gap, cap, check_at, tier = rule if rule is not None else INTERESTING
+    return float(min_gap), int(cap), float(check_at), tuple(tier)
+
+
+def _norm_book(value):
+    """Lowercase alphanumerics only, for case-insensitive key/title matching."""
+    return re.sub(r'[^a-z0-9]', '', str(value or '').casefold())
+
+
+def is_tier_one(book, names=None):
+    """True when `book` is a tier-one key or title (case-insensitive).
+
+    Matches the raw key or title against INTERESTING's list, and also the resolved
+    book_name() title so PropLine keys such as williamhill_us (Caesars) and espnbet
+    (theScore Bet / ESPN Bet) count. A soft book such as Bovada or Fliff does not.
+    """
+    _, _, _, tier = _interesting_rule()
+    wanted = {_norm_book(n) for n in (names if names is not None else tier)}
+    raw = str(book or '').strip()
+    if not raw:
+        return False
+    if _norm_book(raw) in wanted:
+        return True
+    return _norm_book(book_name(raw)) in wanted
+
+
+def line_has_tier_one(prices, names=None):
+    """True when at least one valid price on the line comes from a tier-one book."""
+    for book, price in (prices or {}).items():
+        if implied_prob(price) is None:
+            continue
+        if is_tier_one(book, names=names):
+            return True
+    return False
+
+
+def interesting_gap(prices):
+    """Best minus worst implied chance across valid prices, or None with fewer than 2."""
+    return prob_spread(prices)
+
+
+def interesting_candidate(prices, rule=None):
+    """Describe a qualifying line, or None if it should not flag.
+
+    Qualifies only when there are at least two valid prices, the best-to-worst implied
+    chance is at least INTERESTING's 8 pp, and at least one of those prices is from a
+    tier-one book. A soft-book-only cluster never flags, even if the gap is large.
+    Does not apply the per-game cap (see list_interesting).
+    """
+    min_gap, _cap, check_at, tier = _interesting_rule(rule)
+    vals = []
+    for book, price in (prices or {}).items():
+        ip = implied_prob(price)
+        if ip is None:
+            continue
+        vals.append((book, price, ip))
+    if len(vals) < 2:
+        return None
+    if not any(is_tier_one(book, names=tier) for book, _price, _ip in vals):
+        return None
+    short = max(vals, key=lambda t: (t[2], t[0]))   # highest implied chance (shortest price)
+    long = min(vals, key=lambda t: (t[2], t[0]))    # lowest implied chance (longest / best payout)
+    gap = short[2] - long[2]
+    if gap < min_gap:
+        return None
+    return {
+        'gap': gap,
+        'short_book': short[0], 'short_price': short[1], 'short_prob': short[2],
+        'long_book': long[0], 'long_price': long[1], 'long_prob': long[2],
+        'check_line': gap >= check_at,
+        'n': len(vals),
+        'prices': {b: p for b, p, _ip in vals},
+    }
+
+
+def list_interesting(rows, rule=None):
+    """Interesting discrepancies on `rows`, ranked by gap (largest first), top N per game.
+
+    Respects whatever Game / Team filter already narrowed `rows`. Lines that do not
+    meet the 8 pp + tier-one rule are omitted. The cap (3) is per game_key. A 25 pp+
+    gap is still included and marked check_line=True rather than dropped.
+    """
+    _min_gap, cap, _check_at, _tier = _interesting_rule(rule)
+    cands = []
+    for r in (rows or []):
+        item = interesting_candidate(r.get('prices') or {}, rule=rule)
+        if item is None:
+            continue
+        cands.append({
+            **item,
+            'label': r.get('label') or '',
+            'market': r.get('market') or '',
+            'away': r.get('away') or '',
+            'home': r.get('home') or '',
+            'start': r.get('start') or '',
+            'game_key': r.get('game_key') or '',
+        })
+    cands.sort(key=lambda x: (-x['gap'], str(x['label']), str(x['game_key']), str(x['market'])))
+    kept, counts = [], {}
+    for c in cands:
+        g = c['game_key']
+        if counts.get(g, 0) >= cap:
+            continue
+        counts[g] = counts.get(g, 0) + 1
+        kept.append(c)
+    return kept
+
+
+def interesting_row_keys(items):
+    """Identity set used to mark ⚡ on grid rows that made the per-game cap."""
+    return {(i.get('game_key') or '', i.get('label') or '', i.get('market') or '') for i in (items or [])}
 
 
 def flag(spread, n_books, tight=TIGHT_DEFAULT, disc=DISC_DEFAULT):
@@ -1028,8 +1156,13 @@ def list_outliers(rows, disc=DISC_DEFAULT, red=RED_DEFAULT, limit=8):
     return out[: max(0, int(limit))]
 
 
-def callouts_html(rows, disc=DISC_DEFAULT, red=RED_DEFAULT):
-    """Two labeled cards (Tightest consensus, Shortest-priced favorite) plus an Outliers list, or '' if no rows."""
+def callouts_html(rows, disc=DISC_DEFAULT, red=RED_DEFAULT, interesting=None):
+    """Two labeled cards, an optional Interesting discrepancies list, and Outliers, or '' if no rows.
+
+    Tightest consensus, Shortest-priced favorite and Outliers are unchanged. Interesting
+    discrepancies is a separate list (best-to-worst implied-chance gaps); omit it when
+    nothing qualifies so the board stays uncluttered.
+    """
     if not rows:
         return ''
     e = lambda x: html.escape(str(x))
@@ -1077,7 +1210,26 @@ def callouts_html(rows, disc=DISC_DEFAULT, red=RED_DEFAULT):
                 f' vs consensus {e(cons)} · {e(gap)} {e(kind)}</li>'
             )
         out_html = f'<div class="obd-out" aria-label="Outliers"><h4>Outliers</h4><ul>{"".join(items)}</ul></div>'
-    return f'<div class="obd-calls">{tight_card}{fav_card}</div>{out_html}'
+    if interesting is None:
+        interesting = list_interesting(rows)
+    int_html = ''
+    if interesting:
+        int_items = []
+        for o in interesting:
+            gap_txt = f'{o["gap"] * 100:.1f} pp'
+            long_p = _p(o['long_price'])
+            short_p = _p(o['short_price'])
+            why = (f'{e(o["long_book"])} {e(long_p)} ({o["long_prob"] * 100:.1f}%) vs '
+                   f'{e(o["short_book"])} {e(short_p)} ({o["short_prob"] * 100:.1f}%) · {e(gap_txt)} gap')
+            check = ' · check line' if o.get('check_line') else ''
+            cls = ' class="obd-int-check"' if o.get('check_line') else ''
+            int_items.append(
+                f'<li{cls}><b>{e(o["label"])}</b> · {e(o["market"])} · {e(o["away"])} @ {e(o["home"])}'
+                f' · {why}{e(check)}</li>'
+            )
+        int_html = (f'<div class="obd-int" aria-label="Interesting discrepancies">'
+                    f'<h4>Interesting discrepancies</h4><ul>{"".join(int_items)}</ul></div>')
+    return f'<div class="obd-calls">{tight_card}{fav_card}</div>{int_html}{out_html}'
 
 
 # ------------------------------------------------------------------ html
@@ -1195,11 +1347,18 @@ def _cell_title(book, source, mark, price, prices):
 
 def table_html(rows, book_cols, tight=TIGHT_DEFAULT, disc=DISC_DEFAULT, empty=None, note='', banner='', diag='', red=RED_DEFAULT):
     e = lambda x: html.escape(str(x))
+    interesting = [] if empty else list_interesting(rows)
+    spark_keys = interesting_row_keys(interesting)
+    spark_txt = ('⚡ marks a notable gap between the shortest and longest implied chances (listed above). '
+                 if interesting else '')
+    spark_chip = '<span class="obd-k spark">⚡ Notable</span>' if interesting else ''
     legend = ('<p class="obd-leg-txt">Green = best price · Amber = differs from other books · Red = way off. '
               'A Tight badge means the books on that line agree closely. '
+              + spark_txt +
               'A best price stays green even when it is far from the others.</p>'
               '<div class="obd-leg"><span class="obd-k best">Best price</span><span class="obd-k amber">Differs</span>'
               '<span class="obd-k red">Way off</span><span class="obd-k tight">Tight</span>'
+              + spark_chip +
               '<span class="obd-k na">— no price</span></div>')
     keys = {r.get('game_key') for r in (rows or []) if r.get('game_key')}
     if len(keys) == 1:
@@ -1211,7 +1370,7 @@ def table_html(rows, book_cols, tight=TIGHT_DEFAULT, disc=DISC_DEFAULT, empty=No
             f'{e(scope)}</p></div>')
     if diag:
         head += f'<p class="obd-diag">{e(diag)}</p>'
-    callouts = '' if empty else callouts_html(rows, disc=disc, red=red)
+    callouts = '' if empty else callouts_html(rows, disc=disc, red=red, interesting=interesting)
     if empty:
         body = f'<div class="obd-empty"><b>{e(empty[0])}</b><p>{e(empty[1])}</p></div>'
     else:
@@ -1244,9 +1403,12 @@ def table_html(rows, book_cols, tight=TIGHT_DEFAULT, disc=DISC_DEFAULT, empty=No
             best_txt = ', '.join(best)
             best_html = (f'<span class="obd-bestbook">Best: {e(best_txt)} ✓</span>' if best_txt else '')
             tight_html = '<span class="obd-tightmark">Tight</span>' if is_tight else ''
+            is_spark = (r.get('game_key') or '', r.get('label') or '', r.get('market') or '') in spark_keys
+            spark_html = '<span class="obd-spark" title="Interesting discrepancy">⚡</span>' if is_spark else ''
+            row_cls = ' '.join(c for c in (row_cls, 'spark' if is_spark else '') if c)
             trs.append(f'<tr class="obd-r {e(row_cls)}"><th class="obd-s" scope="row"><span class="obd-l">{e(r["label"])}</span>'
                        f'<small>{e(r["market"])} · {r["n"]} book{"s" if r["n"] != 1 else ""}</small>'
-                       f'{tight_html}{best_html}</th>{"".join(cells)}</tr>')
+                       f'{spark_html}{tight_html}{best_html}</th>{"".join(cells)}</tr>')
         body = (f'<div class="obd-w"><table class="obd-t"><thead><tr><th class="obd-s">Line</th>{th}</tr></thead>'
                 f'<tbody>{"".join(trs)}</tbody></table></div>')
     banner = f'<p class="obd-note obd-fb"><b>{e(banner)}</b></p>' if banner else ''   # V6.2: fallback reason, above the table

@@ -2,6 +2,17 @@
 
 Newest first. Model details: [MODEL_CARD.md](MODEL_CARD.md). Older release notes: [docs/notes/](docs/notes/).
 
+## Odds board: Interesting discrepancies (2026-12-07)
+
+* A compact "Interesting discrepancies" list sits near the top of the board, separate from Tight badges
+  and the Outliers list (both unchanged). Only notable gaps appear: the best-to-worst implied chance
+  across books must be at least 8 percentage points, and at least one price must come from a tier-one
+  book (FanDuel, DraftKings, BetMGM, Caesars, Fanatics, ESPN Bet / theScore Bet, bet365, BetRivers).
+  Soft-book-only clusters are ignored. Survivors are ranked by gap, largest first, and only the top 3
+  per game are shown (Game and Team filters apply). Those rows get a small ⚡ marker.
+* A gap of 25 percentage points or more is still listed and labelled "check line", not hidden.
+  Thresholds, the per-game cap and the tier-one list live in one constant, `INTERESTING`.
+
 ## Odds board: Tight badge on every close cluster in the full grid (2026-12-07)
 
 * The full multi-book grid always shows every sportsbook column (a dash if that book has no price on the line).
