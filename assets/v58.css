@@ -344,6 +344,7 @@
 .v55 .v58-gm.v59-al .al-cl li:first-child{border-top:0}
 .v55 .v58-gm.v59-al .al-m{color:var(--mut);font-weight:700;font-size:.7rem;letter-spacing:.04em;margin-right:4px}
 /* V6.1 multi-book odds board (odds_board_v61): sticky first column, horizontal scroll, best/worst + flags */
+.v61-obd .obd-diag{margin:0 0 8px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--glass);color:var(--mut);font:650 .78rem/1.45 var(--fb)}
 .v61-obd .obd-leg{display:flex;flex-wrap:wrap;gap:6px 8px;margin:2px 0 10px;font:700 .72rem var(--fb)}
 .v61-obd .obd-k{padding:3px 8px;border-radius:8px;border:1px solid var(--line);color:var(--mut)}
 .v61-obd .obd-k.best,.v61-obd td.best{background:color-mix(in srgb,var(--ok) 20%,transparent);color:var(--ok);border-color:color-mix(in srgb,var(--ok) 45%,transparent)}

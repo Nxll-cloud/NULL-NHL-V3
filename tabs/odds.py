@@ -166,6 +166,18 @@ with safe_section('Multi-book odds board'):
     _obd_note=(f'{len(_obd_rows)} of {len(_obd_all)} lines · {_obd_t} tight · {_obd_d} discrepanc{"y" if _obd_d==1 else "ies"}'+(' · '+'; '.join(_obd_notes) if _obd_notes else '')
                +(f' · {st.session_state["v61_odds_failover"]}' if st.session_state.get('v61_odds_failover') else '')) if _obd_all else ''
     _obd_banner=_obd.fallback_note(_obd_used,_obd_primary_reason) if _obd_used and _obd_all else ''
+    _obd_status=dict(_np_feed_status or {})
+    if 'bookmakers' not in _obd_status and 'regions' not in _obd_status:
+        _rg,_bk=None,None
+        try:
+            import odds_api_v45 as _oa_scope
+            _rg,_bk=_oa_scope.split_scope(_np_regions)
+        except Exception:
+            pass
+        if _bk: _obd_status['bookmakers']=_bk
+        elif _rg: _obd_status['regions']=_rg
+    _obd_diag=_obd.diag_caption(_obd_status,used=_obd_used,books=_obd_books_all,
+                                key_where=st.session_state.get('v61_odds_key_where'))
     if _obd_disc<_obd_tight:
         st.caption('Discrepancy threshold is below the tight threshold; a line can only carry one flag (tight is checked first).')
-    v5.html_block(st,_obd.table_html(_obd_rows,_obd.books(_obd_rows),tight=_obd_tight,disc=_obd_disc,empty=_obd_empty,note=_obd_note,banner=_obd_banner),extra_class='v61-obdw')
+    v5.html_block(st,_obd.table_html(_obd_rows,_obd.books(_obd_rows),tight=_obd_tight,disc=_obd_disc,empty=_obd_empty,note=_obd_note,banner=_obd_banner,diag=_obd_diag),extra_class='v61-obdw')

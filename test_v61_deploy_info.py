@@ -14,6 +14,8 @@ K = 'k_TEST_VALUE_DO_NOT_LEAK'
     ({'odds': {'api_key': K}}, 'secrets: [odds] api_key'),
     ({'the_odds_api': {'key': K}}, 'secrets: [the_odds_api] key'),
     ({'api': {'ODDS_API_KEY': K}}, 'secrets: [api] ODDS_API_KEY'),
+    ({'api_keys': {'ODDS_API_KEY': K}}, 'secrets: [api_keys] ODDS_API_KEY'),
+    ({'api_keys': {'odds_api_key': K}}, 'secrets: [api_keys] odds_api_key'),
 ])
 def test_key_found_and_location_named(secrets, where):
     assert di.find_odds_key(secrets, environ={}) == (K, where)
@@ -28,6 +30,7 @@ def test_top_level_wins_and_keeps_configuration_semantics():
 def test_unrelated_sections_and_empty_values_ignored_then_env_then_missing():
     assert di.find_odds_key({'db': {'api_key': 'no'}, 'ODDS_KEY': '  '}, environ={}) == ('', None)
     assert di.find_odds_key({}, environ={'ODDS_API_KEY': K}) == (K, 'environment: ODDS_API_KEY')
+    assert di.find_odds_key({}, environ={'THE_ODDS_API_KEY': K}) == (K, 'environment: THE_ODDS_API_KEY')
     assert di.find_odds_key(None, environ={}) == ('', None)
 
     class Raises:   # st.secrets with no secrets file

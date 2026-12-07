@@ -143,4 +143,7 @@ def test_odds_tab_book_picker_wiring():
     assert "st.multiselect(f'Sportsbooks ({len(_obd_books_all)} available)',_obd_books_all,default=_obd_books_all" in src
     assert src.index('_obd.build_rows(') < src.index('_obd.restrict_books(') < src.index('_obd.filter_rows(')
     assert '_obd.load_sgo_props(' in src and 'regions=_np_regions' in src
-    assert 'bookmakers' not in src and 'bookmakers=' not in open('odds_api_v45.py', encoding='utf-8').read()
+    assert '_obd.diag_caption(' in src and 'diag=_obd_diag' in src
+    # V6.4 requests books via The Odds API `bookmakers` parameter; the board still shows every book that arrives
+    # (the picker defaults to all). There is no post-filter allowlist of returned columns.
+    assert 'default=_obd_books_all' in src

@@ -2,15 +2,22 @@
 
 PAPER ONLY. No bet placement, no stakes, no Kelly, no numerology. Never feeds the Model / NP / engine / accuracy logs.
 
-What one workflow run does (``python paper_log_v63.py update``, a non-fatal step in precompute.yml, every 30 min):
-  * Window: only games that start within WINDOW_H (3 h) and have not started (like firstgoal_v60's 3 h credit rule).
-    Outside that window the run makes no odds calls at all.
+What one workflow run does (``python paper_log_v63.py update``, a non-fatal step in precompute.yml, every 30 min
+plus the extra late-morning / afternoon / early-evening crons):
+  * Window: every not-yet-started game on today's Eastern slate (no 3-hour gate). The first scan's price is 'open'
+    (its scan timestamp is stored); each later pre-game scan replaces 'close'; a game is frozen once it starts.
+  * Credit guard: the same game is not re-fetched within MIN_GAP_MIN (75 min), except one final scan allowed once
+    the start is inside FINAL_WINDOW_MIN (45 min). Games not due are skipped and cost no Odds API credits.
   * Engine: scorer_patterns_v62 (build_patterns -> tonight_rows -> update_tonight -> predict), the same chain as the
     EdgeLab tab; the app Model input comes from tonight's frozen accuracy_v58 entry (no Streamlit state in Actions).
-  * Prices: The Odds API player_goal_scorer_anytime (odds_api_v45.fetch_odds, only events in the window, regions
-    PAPER_ODDS_REGIONS or us,us2 = ~2 credits per game per run) when the ODDS_API_KEY secret is set; otherwise, or on
-    any feed error (401/403/429/timeout), the free ESPN DraftKings props (odds_scorers_v59.fetch_espn, one book).
-    Rows are aggregated by odds_scorers_v59.aggregate (fair = median of implied x FAIR_FACTOR 0.86 across books).
+  * Prices: The Odds API player_goal_scorer_anytime (odds_api_v45.fetch_odds, only due events). Default scope is all
+    us+us2 books plus Pinnacle via the bookmakers parameter (3 credits per game per scan). PAPER_ODDS_BOOKMAKERS or
+    PAPER_ODDS_REGIONS overrides. When the ODDS_API_KEY secret is missing, or on any feed error (401/403/429/timeout),
+    the free ESPN DraftKings props (odds_scorers_v59.fetch_espn, one book). Rows are aggregated by
+    odds_scorers_v59.aggregate (fair = median of implied x FAIR_FACTOR 0.86 across books).
+  * Credit estimate (with the key, 3 credits/game/scan, typical 7-game slate): if only the three fixed crons fire,
+    about 3 scans x 7 x 3 = ~63 credits/night; if */30 also runs reliably, the 75-min guard caps this at about 7-8
+    scans/game, or ~150-170 credits/night. Without the key, zero Odds API credits (ESPN fallback).
   * Flags: 'few' (< MIN_BOOKS books), 'disc' (odds_board_v61.flag(spread_cents) == 'disc'), 'stale' (newest provider
     update older than STALE_MIN before the scan).
   * Injured players (storylines_v58.injured_players, ESPN injuries feed) are dropped before anything is logged; a
@@ -37,8 +44,10 @@ HERE = Path(__file__).resolve().parent
 ROOT = Path(os.environ.get('PLAYBOOK_PAPER_DIR') or HERE / 'snapshots' / 'paper')   # env override: tests only
 SCHEMA = 1
 MARKET = 'player_goal_scorer_anytime'
-DEFAULT_REGIONS = 'us,us2'
-WINDOW_H = 3            # scan games starting within 3 h (credits); the workflow runs every 30 min
+DEFAULT_REGIONS = 'us,us2'   # only used if PAPER_ODDS_REGIONS is set; default scope is bookmakers (3 credits/game)
+WINDOW_H = None             # kept as a name so older tests/comments can refer to the retired 3-hour gate
+MIN_GAP_MIN = 75            # do not re-fetch a game within this many minutes
+FINAL_WINDOW_MIN = 45       # one extra scan is allowed once puck drop is this close
 MIN_BOOKS = 3
 STALE_MIN = 60
 CLOSE_GAP_MIN = 45      # a "closing" price taken more than 45 min before puck drop is not a true close (backtest flag)
@@ -159,15 +168,46 @@ def edge_of(p):
 
 
 # ------------------------------------------------------------------------------------------------ inputs
-def window_games(snapshot, now, hours=WINDOW_H):
-    """Snapshot games that start within `hours` and have not started -> {gid: game dict}."""
+def open_games(snapshot, now):
+    """Every not-yet-started snapshot game on this slate -> {gid: game dict}."""
     out = {}
     for g in (snapshot or {}).get('games') or []:
         t = acc._iso(g.get('Start (UTC)'))
         if not t or not g.get('Game ID') or str(g.get('Status') or '').upper() in ('LIVE', 'CRIT', 'OFF', 'FINAL', 'OVER'):
             continue
-        if now < t <= now + timedelta(hours=hours):
+        if now < t:
             out[str(g['Game ID'])] = g
+    return out
+
+
+def window_games(snapshot, now, hours=None):
+    """Backward-compatible alias: whole-day pre-game coverage (the 3-hour gate was removed)."""
+    return open_games(snapshot, now)
+
+
+def due_games(rec, games, now, min_gap=MIN_GAP_MIN, final_window=FINAL_WINDOW_MIN):
+    """Subset of open games that should be fetched this run (credit guard).
+
+    A game is due if it has never been scanned, or its last scan was at least `min_gap` minutes ago,
+    or puck drop is inside `final_window` minutes and the last scan was from before that window.
+    Closed games are never due.
+    """
+    out = {}
+    meta = (rec or {}).get('games') or {}
+    for gid, g in (games or {}).items():
+        m = meta.get(gid) or {}
+        if m.get('closed'):
+            continue
+        t = acc._iso(g.get('Start (UTC)') or m.get('start'))
+        last = acc._iso(m.get('scanned_at'))
+        if last is None:
+            out[gid] = g
+            continue
+        gap_ok = (now - last).total_seconds() >= min_gap * 60
+        in_final = bool(t) and 0 < (t - now).total_seconds() <= final_window * 60
+        last_before_final = bool(t) and last < (t - timedelta(minutes=final_window))
+        if gap_ok or (in_final and last_before_final):
+            out[gid] = g
     return out
 
 
@@ -204,20 +244,31 @@ def _near(t, starts, tol_min=20):
     return bool(t) and any(s and abs((t - s).total_seconds()) <= tol_min * 60 for s in starts)
 
 
+def price_scope(regions=None):
+    """Cache token for this run: PAPER_ODDS_BOOKMAKERS / PAPER_ODDS_REGIONS, or the board's default bookmakers list."""
+    import odds_board_v61 as obd
+    if regions:
+        return regions
+    bk = os.environ.get('PAPER_ODDS_BOOKMAKERS', '').strip()
+    rg = os.environ.get('PAPER_ODDS_REGIONS', '').strip()
+    return obd.scope_token(obd.feed_scope(regions_secret=rg or None, bookmakers_secret=bk or None))
+
+
 def price_rows(key, day, snapshot, games, fetch_api=None, fetch_espn=None, regions=None, log=print):
-    """-> (aggregate rows for in-window games, source, note). The Odds API first (only with a key), then ESPN DK."""
+    """-> (aggregate rows for due games, source, note). The Odds API first (only with a key), then ESPN DK."""
     idx = oddsc.slate_index(snapshot.get('games') or [], snapshot.get('rankings') or [])
     want = {f'{g.get("Away")} @ {g.get("Home")}' for g in games.values()}
     starts = {acc._iso(g.get('Start (UTC)')) for g in games.values()}
     note = ''
+    scope = price_scope(regions)
     if key or fetch_api:
         try:
             if fetch_api:
-                df = fetch_api(key, regions or DEFAULT_REGIONS)
+                df = fetch_api(key, scope)
             else:
                 import odds_api_v45 as oapi
-                keep = lambda ev: _near(acc._iso(ev.get('commence_time')), starts)   # noqa: E731  in-window events only (credits)
-                df, _w = oapi.fetch_odds(key, regions=regions or DEFAULT_REGIONS, markets=MARKET, keep_event=keep)
+                keep = lambda ev: _near(acc._iso(ev.get('commence_time')), starts)   # noqa: E731  due events only (credits)
+                df, _w = oapi.fetch_odds(key, regions=scope, markets=MARKET, keep_event=keep)
             q = [x for x in oddsc.quotes_from_odds_api(df, idx) if x.get('game') in want]
             if q:
                 return oddsc.aggregate(q), SRC_API, ''
@@ -254,7 +305,10 @@ def merge(rec, games, eng, prices, source, now, injured=None):
         m = gmeta.get(gid)
         if m and m.get('closed'):
             continue
-        gmeta[gid] = {'away': g.get('Away'), 'home': g.get('Home'), 'start': g.get('Start (UTC)'), 'closed': False, 'final': False}
+        prev = gmeta.get(gid) or {}
+        gmeta[gid] = {'away': g.get('Away'), 'home': g.get('Home'), 'start': g.get('Start (UTC)'),
+                      'closed': False, 'final': False, 'scanned_at': _z(now),
+                      **({k: prev[k] for k in ('final',) if prev.get(k)})}
         live[g.get('Away')] = live[g.get('Home')] = gid
     rec.setdefault('scans', []).append([_z(now), source])
     scan_i = len(rec['scans']) - 1
@@ -374,7 +428,7 @@ def update(now=None, root=None, snap_root=None, api_key=None, fetch_api=None, fe
     now = _now(now)
     today = acc.eastern_today(now).isoformat()
     key = api_key if api_key is not None else os.environ.get('ODDS_API_KEY', '').strip()
-    regions = os.environ.get('PAPER_ODDS_REGIONS', '').strip() or DEFAULT_REGIONS
+    regions = price_scope()
     done = []
     if getter is None:
         import requests
@@ -390,13 +444,17 @@ def update(now=None, root=None, snap_root=None, api_key=None, fetch_api=None, fe
     # 2) scan games in the window
     try:
         snap = acc._load_snap(today, snap_root or acc.SNAP_DIR)
-        games = window_games(snap, now) if snap else {}
+        open_ = open_games(snap, now) if snap else {}
         rec = load(today, root) or empty(today)
-        games = {gid: g for gid, g in games.items() if not (rec['games'].get(gid) or {}).get('closed')}
+        open_ = {gid: g for gid, g in open_.items() if not (rec['games'].get(gid) or {}).get('closed')}
+        games = due_games(rec, open_, now)
         if not snap:
             done.append(f'{today}: no slate snapshot')
+        elif not open_:
+            done.append(f'{today}: no pre-game games on the slate; no odds calls')
         elif not games:
-            done.append(f'{today}: no game starts within {WINDOW_H} h; no odds calls')
+            done.append(f'{today}: {len(open_)} pre-game game{"s" if len(open_) != 1 else ""} skipped '
+                        f'(scanned within {MIN_GAP_MIN} min); no odds calls')
         else:
             eng, status = engine(today, snap) if engine else engine_rows(today, snap)
             if not eng:
@@ -573,8 +631,9 @@ def table_rows(rec, limit=25):
 def section_html(rec, day, limit=25, summary=None):
     if not rec or not rec.get('players'):
         return (f'{CSS}<section class="ppl" aria-label="Paper log"><h4>Paper log · tonight</h4><p>No paper-log entries for '
-                f'{_e(acc.short_day(day))} yet. The scan runs with the slate workflow every 30 min, from about {WINDOW_H} h before each '
-                'puck drop. Without the ODDS_API_KEY Actions secret it logs the free ESPN DraftKings prices only (one book).</p>'
+                f'{_e(acc.short_day(day))} yet. The scan runs with the slate workflow on any game-day run and covers every '
+                'not-yet-started game (refetch at most about every 75 min, plus one scan in the last 45 min). Without the '
+                'ODDS_API_KEY Actions secret it logs the free ESPN DraftKings prices only (one book).</p>'
                 f'<p>{_e(CAVEAT)}</p></section>')
     rows, unpriced = table_rows(rec, limit)
     gm = rec.get('games') or {}

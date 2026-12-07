@@ -92,8 +92,10 @@ def test_scan_logs_engine_fair_best_book_flags_and_drops_injured(tmp_path):
 
 
 def test_close_is_last_pre_start_scan_and_frozen_after_puck_drop(tmp_path):
-    _run(tmp_path, api_key='k', fetch_api=lambda k, r: _api_df(250))
-    _run(tmp_path, now=NOW + timedelta(minutes=30), api_key='k', fetch_api=lambda k, r: _api_df(300))
+    early = NOW - timedelta(hours=4)          # 5.5 h before puck drop: first line
+    _run(tmp_path, now=early, api_key='k', fetch_api=lambda k, r: _api_df(250))
+    mid = early + timedelta(minutes=pl.MIN_GAP_MIN)   # next allowed refresh
+    _run(tmp_path, now=mid, api_key='k', fetch_api=lambda k, r: _api_df(300))
     a = pl.expand(_load(tmp_path), 1)
     assert a['open']['best_odds'] == 252 and a['close']['best_odds'] == 302 and a['close']['scan'] == 1
     # after puck drop: closed, never rewritten even if a (late) price shows up
@@ -115,18 +117,74 @@ def test_no_key_uses_espn_fallback_and_429_falls_back(tmp_path):
 
     def quota(k, r):
         raise oapi.OddsFeedError('Odds provider rate limit or quota reached (429).', code='quota')
-    _run(tmp_path, now=NOW + timedelta(minutes=30), api_key='k', fetch_api=quota, fetch_espn=lambda d, i: (espn, []))
+    _run(tmp_path, now=NOW + timedelta(minutes=pl.MIN_GAP_MIN), api_key='k', fetch_api=quota, fetch_espn=lambda d, i: (espn, []))
     rec = _load(tmp_path)
     assert rec['last_source'] == 'espn' and 'quota' in rec['last_note'] and len(rec['scans']) == 2
 
 
-def test_outside_window_makes_no_calls_and_errors_never_raise(tmp_path):
-    def boom(*a):
-        raise AssertionError('should not fetch')
+def test_early_day_scan_covers_the_whole_slate(tmp_path):
+    """A morning run (well outside the old 3-hour window) now logs the first line."""
     early = NOW - timedelta(hours=5)
-    done = _run(tmp_path, now=early, api_key='k', fetch_api=boom, fetch_espn=boom, engine=boom)
-    assert any('no game starts within 3 h' in d for d in done) and _load(tmp_path) is None
+    done = _run(tmp_path, now=early, api_key='k', fetch_api=lambda k, r: _api_df())
+    rec = _load(tmp_path)
+    assert rec and rec['last_source'] == 'api' and any('logged' in d for d in done)
+    assert pl.expand(rec, 1)['open']['best_odds'] == 252
+    assert rec['games']['2026020500']['scanned_at']
 
+
+def test_credit_guard_skips_refetch_except_final_window(tmp_path):
+    calls = []
+
+    def api(k, r):
+        calls.append(r)
+        return _api_df(250 + 10 * len(calls))
+
+    early = NOW - timedelta(hours=5)
+    _run(tmp_path, now=early, api_key='k', fetch_api=api)
+    # 30 min later: inside the 75-min gap, and not yet in the last 45 min -> no Odds API call
+    skip = _run(tmp_path, now=early + timedelta(minutes=30), api_key='k', fetch_api=api)
+    assert any('skipped' in d and 'no odds calls' in d for d in skip) and len(calls) == 1
+    assert pl.expand(_load(tmp_path), 1)['close']['best_odds'] == 262
+    # 75 min later: refresh allowed, close moves
+    _run(tmp_path, now=early + timedelta(minutes=pl.MIN_GAP_MIN), api_key='k', fetch_api=api)
+    assert len(calls) == 2 and pl.expand(_load(tmp_path), 1)['close']['best_odds'] == 272
+    # final window (20 min before puck drop), last scan was hours earlier -> one close scan
+    start = datetime(2026, 12, 2, 0, 0, tzinfo=timezone.utc)
+    in_final = start - timedelta(minutes=20)
+    _run(tmp_path, now=in_final, api_key='k', fetch_api=api)
+    assert len(calls) == 3 and pl.expand(_load(tmp_path), 1)['close']['best_odds'] == 282
+    # still inside the final window, already scanned after entering it -> skip
+    skip2 = _run(tmp_path, now=start - timedelta(minutes=10), api_key='k', fetch_api=api)
+    assert len(calls) == 3 and any('skipped' in d for d in skip2)
+
+
+def test_credit_guard_fetches_only_due_games(tmp_path):
+    """Two games on the slate: only the one that is due is requested."""
+    start_a, start_b = START, '2026-12-02T03:00:00Z'
+    games = _games(start=start_a) + [{'Game ID': 2026020501, 'Away': 'NYR', 'Home': 'NYI', 'Start (UTC)': start_b,
+                                      'Status': 'FUT', 'Venue': 'X'}]
+    root = tmp_path / 'snaps'
+    import snapshot_store as ss
+    ss.save_snapshot(DAY, games, [{'Player': 'Al Pha', 'Player ID': 1, 'Team': 'BOS'},
+                                  {'Player': 'Bo Ta', 'Player ID': 2, 'Team': 'TOR'}], root=root)
+    rec = pl.empty(DAY)
+    rec['games'] = {'2026020500': {'away': 'BOS', 'home': 'TOR', 'start': start_a, 'closed': False, 'final': False,
+                                   'scanned_at': '2026-12-01T21:30Z'}}   # 60 min before NOW: still inside 75-min gap
+    pl.save(rec, tmp_path / 'snapshots' / 'paper')
+    seen = []
+
+    def api(k, r):
+        seen.append('called')
+        return _api_df()
+
+    done = _run(tmp_path, api_key='k', fetch_api=api, snap_root=root)
+    rec = _load(tmp_path)
+    # Game A skipped (recent scan); game B never scanned, so a fetch happens
+    assert seen == ['called'] and rec['games']['2026020501']['scanned_at']
+    assert rec['games']['2026020500']['scanned_at'] == '2026-12-01T21:30Z'
+
+
+def test_errors_never_raise(tmp_path):
     def bad_engine(*a):
         raise RuntimeError('x')
     assert isinstance(_run(tmp_path, engine=bad_engine), list)
@@ -134,6 +192,12 @@ def test_outside_window_makes_no_calls_and_errors_never_raise(tmp_path):
     # missing snapshot
     assert any('no slate snapshot' in d for d in pl.update(now=NOW, root=tmp_path / 'p2', snap_root=tmp_path / 'none',
                                                            getter=_no_net, log=lambda *_: None))
+    # started / final games are not fetched
+    def boom(*a, **k):
+        raise AssertionError('should not fetch')
+    done = _run(tmp_path, now=NOW + timedelta(hours=5), snap_root=_snap(tmp_path, status='OFF'),
+                api_key='k', fetch_api=boom, fetch_espn=boom, engine=boom)
+    assert any('no pre-game games' in d for d in done)
 
 
 def test_engine_rows_uses_scorer_patterns_chain():
@@ -287,6 +351,8 @@ def test_workflow_step_and_edgelab_view_wired():
     assert wf.index('firstgoal_v60.py update') < wf.index('paper_log_v63.py update') < wf.index('Commit updated snapshots')
     seg = wf[wf.index('Paper log (V6.3'):wf.index('paper_log_v63.py update')]
     assert 'ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}' in seg
+    assert '7 16 * * *' in wf and '7 20 * * *' in wf and '37 23 * * *' in wf
+    assert 'cron: "*/30 * * * *"' in wf
     tab = (ROOT / 'tabs' / 'edgelab.py').read_text()
     assert '_ag_pl.section_html(' in tab and '_ag.section_html(_ag_pat' in tab
     assert tab.index('_ag.section_html(_ag_pat') < tab.index('_ag_pl.section_html(')

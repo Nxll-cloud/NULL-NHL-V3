@@ -444,14 +444,23 @@ def np_extra_keys():
         return {'backup':None,'sgo':None,'other':[]}
 _np_extra_keys=np_extra_keys()
 def np_odds_regions():
-    # V6.3: every US book in one request per event: The Odds API regions us + us2 by default (us2 adds Hard Rock Bet,
-    # theScore Bet, Bally Bet, betPARX, Fliff ...). Cost = markets x regions, so us,us2 doubles the anytime-feed credits.
-    # Optional secret ODDS_API_REGIONS (e.g. 'us' to save credits, or 'us,us2,us_ex' for exchanges). Not a credential.
+    # V6.4: default is all us+us2 books plus Pinnacle via The Odds API `bookmakers` parameter (25 keys = 3 credits
+    # per event per market). Optional secrets, neither is a credential:
+    #   ODDS_API_BOOKMAKERS  — comma-separated book keys (wins if both are set, same as the provider)
+    #   ODDS_API_REGIONS     — e.g. 'us' to save credits, or 'us,us2,us_ex' for exchanges
     import odds_board_v61 as _ob
     try:
-        return _ob.regions_from(st.secrets.get('ODDS_API_REGIONS'))
+        bk = st.secrets.get('ODDS_API_BOOKMAKERS')
     except Exception:
-        return _ob.DEFAULT_REGIONS
+        bk = None
+    try:
+        rg = st.secrets.get('ODDS_API_REGIONS')
+    except Exception:
+        rg = None
+    try:
+        return _ob.scope_token(_ob.feed_scope(regions_secret=rg, bookmakers_secret=bk))
+    except Exception:
+        return _ob.scope_token(_ob.feed_scope())
 _np_regions=np_odds_regions()
 try:   # V6.1: deploy freshness + key location (never the value) in the sidebar
     import deploy_info_v61 as _np_deploy

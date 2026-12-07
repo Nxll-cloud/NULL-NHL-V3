@@ -37,7 +37,8 @@ import requests
 
 import edgelab_prices_v60 as elp
 import home_pricegap_v61 as hpg
-from odds_api_v45 import BASE, OddsFeedError, _items, _valid_price
+from odds_api_v45 import BASE, OddsFeedError, _items, _valid_price, _usage, query_scope, scope_credits, split_scope
+import odds_scorers_v59 as oddsc
 from v55_ui import game_state
 
 TIGHT_DEFAULT, DISC_DEFAULT = 5, 20
@@ -53,6 +54,19 @@ SGO_PROP_RE = re.compile(r'^points-(?!home-|away-|all-)([A-Za-z0-9_]+)-game-yn-y
 # theScore Bet (ex ESPN BET), Bally Bet, betPARX, Fliff ... Cost = markets x regions per request (us,us2 = 2x 'us').
 DEFAULT_REGIONS = 'us,us2'
 KNOWN_REGIONS = ('us', 'us2', 'us_ex', 'us_dfs', 'uk', 'eu', 'ca', 'au', 'fr', 'se', 'fi')
+# Every US book The Odds API lists on us + us2, plus Pinnacle (eu). 25 keys = ceil(25/10) = 3 region-equivalents
+# = 3 credits per event per market. Cheaper than regions=us,us2,eu (also 3 credits but pulls every EU book).
+# State Hard Rock keys are only populated when they differ from hardrockbet; paid-only books (Caesars, Fanatics,
+# Circa, Courtside, ReBet) are requested and simply omitted if the plan does not include them.
+US_US2_PINNACLE_BOOKS = (
+    'betonlineag', 'betmgm', 'betrivers', 'betus', 'bovada', 'williamhill_us',
+    'circasports', 'draftkings', 'fanatics', 'fanduel', 'lowvig', 'mybookieag',
+    'ballybet', 'betanysports', 'betparx', 'betwhale', 'courtside', 'espnbet',
+    'fliff', 'hardrockbet', 'hardrockbet_az', 'hardrockbet_fl', 'hardrockbet_oh', 'rebet',
+    'pinnacle',
+)
+DEFAULT_BOOKMAKERS = ','.join(US_US2_PINNACLE_BOOKS)
+DEFAULT_SCOPE_CREDITS = 3   # scope_credits(bookmakers=DEFAULT_BOOKMAKERS)
 PREFERRED = ('FanDuel', 'DraftKings', 'BetMGM', 'Caesars', 'Fanatics')
 BOOK_NAMES = {'fanduel': 'FanDuel', 'draftkings': 'DraftKings', 'betmgm': 'BetMGM', 'caesars': 'Caesars',
               'williamhillus': 'Caesars', 'williamhill': 'Caesars', 'fanatics': 'Fanatics', 'espnbet': 'theScore Bet',
@@ -154,25 +168,71 @@ def regions_from(value):
     return ','.join(parts) or DEFAULT_REGIONS
 
 
+def _bookmakers_from(value):
+    """ODDS_API_BOOKMAKERS secret -> comma list of [a-z0-9_]+ keys, else ''."""
+    if not isinstance(value, str):
+        return ''
+    parts = [re.sub(r'[^a-z0-9_]', '', p.strip().lower()) for p in value.split(',') if p.strip()]
+    parts = [p for i, p in enumerate(parts) if p and p not in parts[:i]]
+    return ','.join(parts)
+
+
+def feed_scope(regions_secret=None, bookmakers_secret=None):
+    """Which books to request. Optional secrets override the default.
+
+    Priority (matches The Odds API: bookmakers wins over regions):
+      1. ODDS_API_BOOKMAKERS if set (any region's keys, comma-separated)
+      2. ODDS_API_REGIONS if set
+      3. Default: all us + us2 keys plus Pinnacle, via the bookmakers parameter (3 credits / event / market)
+    -> {'bookmakers': '...'} or {'regions': 'us,us2'}
+    """
+    bk = _bookmakers_from(bookmakers_secret)
+    if bk:
+        return {'bookmakers': bk}
+    if isinstance(regions_secret, str) and regions_secret.strip():
+        return {'regions': regions_from(regions_secret)}
+    return {'bookmakers': DEFAULT_BOOKMAKERS}
+
+
+def scope_token(params):
+    """Cache / fetch identity for QuoteCache's regions slot: 'bookmakers:...' or a region list."""
+    params = params or {}
+    if params.get('bookmakers'):
+        return 'bookmakers:' + params['bookmakers']
+    return params.get('regions') or DEFAULT_REGIONS
+
+
 # ------------------------------------------------------------------ fetchers (game lines)
 
 def _get(session, url, params, headers, timeout, provider):
+    usage = {}
     try:
         r = session.get(url, params=params, headers=headers, timeout=timeout)
+        usage = _usage(r)
     except requests.Timeout as exc:
-        raise OddsFeedError(f'{provider} request timed out.', code='timeout') from None
+        raise OddsFeedError(f'{provider} request timed out.', code='timeout',
+                            status={'state': 'timeout', 'provider': provider, **usage}) from None
     except requests.RequestException:
-        raise OddsFeedError(f'Could not reach {provider}.', code='network') from None
+        raise OddsFeedError(f'Could not reach {provider}.', code='network',
+                            status={'state': 'network', 'provider': provider, **usage}) from None
     if r.status_code in (401, 403):
-        raise OddsFeedError(f'{provider} rejected credentials or market access (401/403).', code='auth')
+        raise OddsFeedError(f'{provider} rejected credentials or market access (401/403).', code='auth',
+                            status={'state': 'auth', 'provider': provider, **usage})
     if r.status_code == 429:
-        raise OddsFeedError(f'{provider} rate limit or quota reached (429).', code='quota')
+        raise OddsFeedError(f'{provider} rate limit or quota reached (429).', code='quota',
+                            status={'state': 'quota', 'provider': provider, **usage})
+    if r.status_code == 422:
+        raise OddsFeedError(f'{provider} rejected the market or region (422).', code='invalid',
+                            status={'state': 'invalid', 'provider': provider, **usage})
     if r.status_code != 200:
-        raise OddsFeedError(f'{provider} returned HTTP {r.status_code}.', code='unavailable')
+        raise OddsFeedError(f'{provider} returned HTTP {r.status_code}.', code='unavailable',
+                            status={'state': 'unavailable', 'provider': provider, **usage})
     try:
-        return r.json()
+        data = r.json()
     except ValueError:
-        raise OddsFeedError(f'{provider} returned malformed JSON.', code='malformed') from None
+        raise OddsFeedError(f'{provider} returned malformed JSON.', code='malformed',
+                            status={'state': 'malformed', 'provider': provider, **usage}) from None
+    return data, usage
 
 
 COLUMNS = ['event_id', 'player', 'team', 'market', 'selection', 'line', 'sportsbook', 'american_odds', 'updated_at',
@@ -195,10 +255,12 @@ def fetch_game_lines(api_key, *, regions='us', markets=GAME_MARKETS, timeout=12,
     if any(m not in LINE_LABELS for m in str(markets).split(',')):
         raise OddsFeedError('Invalid markets configuration')
     s = session or requests.Session()
-    data = _get(s, BASE + '/sports/icehockey_nhl/odds', {'regions': regions, 'markets': markets, 'oddsFormat': 'american',
-                                                          'dateFormat': 'iso', 'apiKey': api_key}, None, timeout, 'The Odds API')
+    scope = query_scope(regions)
+    data, usage = _get(s, BASE + '/sports/icehockey_nhl/odds', {**scope, 'markets': markets, 'oddsFormat': 'american',
+                                                                'dateFormat': 'iso', 'apiKey': api_key}, None, timeout, 'The Odds API')
     if not isinstance(data, list):
-        raise OddsFeedError('Invalid event list from provider', code='malformed')
+        raise OddsFeedError('Invalid event list from provider', code='malformed',
+                            status={'state': 'malformed', 'provider': 'The Odds API', **scope, **usage})
     rows, fetched = [], datetime.now(timezone.utc).isoformat()
     for ev in _items(data):
         eid = str(ev.get('id') or '').strip()
@@ -220,8 +282,10 @@ def fetch_game_lines(api_key, *, regions='us', markets=GAME_MARKETS, timeout=12,
                                  'sportsbook': str(book.get('title') or book.get('key') or ''), 'american_odds': int(price),
                                  'updated_at': updated, 'home_team': home, 'away_team': away,
                                  'commence_time': str(ev.get('commence_time') or ''), 'source': 'The Odds API'})
+    n_books = len({r['sportsbook'] for r in rows})
     return _frame(rows, {'state': 'ok' if rows else 'empty', 'provider': 'The Odds API', 'events': len(data),
-                         'event_requests': 1, 'issues': {}, 'quotes': len(rows), 'fetched_at': fetched}), []
+                         'event_requests': 1, 'issues': {}, 'quotes': len(rows), 'fetched_at': fetched,
+                         'books': n_books, **scope, **usage}), []
 
 
 def fetch_sgo_lines(api_key, *, timeout=12, session=None, max_pages=3):
@@ -234,11 +298,12 @@ def fetch_sgo_lines(api_key, *, timeout=12, session=None, max_pages=3):
               'limit': 50}
     rows, events, pages, cursor = [], 0, 0, None
     while pages < max_pages:
-        data = _get(s, SGO_BASE + '/events', dict(params, **({'cursor': cursor} if cursor else {})),
+        data, _usage_sgo = _get(s, SGO_BASE + '/events', dict(params, **({'cursor': cursor} if cursor else {})),
                     {'x-api-key': api_key.strip()}, timeout, 'SportsGameOdds')
         pages += 1
         if not isinstance(data, dict) or not isinstance(data.get('data'), list):
-            raise OddsFeedError('SportsGameOdds returned an invalid event list.', code='malformed')
+            raise OddsFeedError('SportsGameOdds returned an invalid event list.', code='malformed',
+                                status={'state': 'malformed', 'provider': 'SportsGameOdds', **(_usage_sgo or {})})
         for ev in _items(data['data']):
             events += 1
             rows.extend(_sgo_rows(ev))
@@ -405,6 +470,8 @@ def normalize(quotes, games, day, now=None, market_filter=MARKET_FILTERS[0]):
         if game_state(s['game'], now) != 'pre':
             report['excluded']['game started or final'] += 1
             continue
+        team_code = hpg._team(q.get('team')) or ''
+        player = elp.text(q.get('player'))
         if is_line:
             market = LINE_LABELS[mk]
             if mk == 'totals':
@@ -418,34 +485,100 @@ def normalize(quotes, games, day, now=None, market_filter=MARKET_FILTERS[0]):
                 label = f'{code} ML' if mk == 'h2h' else f'{code} {_fmt_line(q.get("line"), True)}'
                 order = (0 if mk == 'h2h' else 1, side, american_line(q.get('line')) or 0)
             line = elp.text(q.get('line'))
+            ident = (s['key'], market, label.casefold(), line)
         else:
             mname = 'Anytime goal' if anytime else (elp.text(mk).replace('player_', '').replace('_', ' ').title())
             market = mname
             ln = elp.text(q.get('line'))
-            label = elp.text(q.get('player')) + ('' if anytime else f' · {sel}{" " + ln if ln else ""}')
-            order = (3, mname, elp.name_key(q.get('player')), sel.casefold(), american_line(ln) or 0)
+            label = player + ('' if anytime else f' · {sel}{" " + ln if ln else ""}')
+            nkey = oddsc.norm_name(player) or elp.name_key(player)
+            order = (3, mname, nkey, sel.casefold(), american_line(ln) or 0)
             line = ln
+            # Key on normalized name + team so Stützle/Stutzle and J.T./JT merge; team keeps
+            # two different players on opposite sides of the game from collapsing.
+            ident = (s['key'], market, nkey, team_code, line)
         out.append({'game_key': s['key'], 'away': s['away'], 'home': s['home'], 'start': s['game'].get('start') or s['game'].get('Start (UTC)'),
                     'kind': 'line' if is_line else 'prop', 'market': market, 'label': label, 'order': order,
-                    'ident': (s['key'], market, label.casefold(), line), 'book': book, 'price': price,
+                    'ident': ident, 'book': book, 'price': price, 'player': player, 'team_code': team_code, 'line': line,
                     'updated': elp.text(q.get('updated_at')), 'source': elp.text(q.get('source')) or 'CSV'})
     report['excluded'] = dict(report['excluded'])
     return out, report
 
 
+def _newer_price(old_when, new_when):
+    return old_when == 'missing' or (new_when is not None and (old_when is None or new_when > old_when))
+
+
+def _put_price(g, book, price, when, source):
+    old = g['when'].get(book, 'missing')
+    if _newer_price(old, when):
+        g['prices'][book], g['when'][book], g['src'][book] = price, when, source
+
+
+def _merge_alias_groups(groups):
+    """Second pass: merge prop groups whose names are aliases (Mitch/Mitchell) on the same game + market + line.
+    Teams must be compatible (same code, or one missing). Line markets are left alone."""
+    items = list(groups.items())
+    parent = list(range(len(items)))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    for i, (_, a) in enumerate(items):
+        ca = a['c']
+        if ca['kind'] == 'line' or not (ca.get('player') or ca.get('label')):
+            continue
+        for j in range(i + 1, len(items)):
+            cb = items[j][1]['c']
+            if cb['kind'] == 'line':
+                continue
+            if ca['game_key'] != cb['game_key'] or ca['market'] != cb['market'] or (ca.get('line') or '') != (cb.get('line') or ''):
+                continue
+            ta, tb = ca.get('team_code') or '', cb.get('team_code') or ''
+            if ta and tb and ta != tb:
+                continue
+            if oddsc.names_alias(ca.get('player') or ca['label'], cb.get('player') or cb['label']):
+                parent[find(j)] = find(i)
+    merged = {}
+    for i, (ident, g) in enumerate(items):
+        r = find(i)
+        if r == i:
+            merged[ident] = g
+            continue
+        root = merged[items[r][0]]
+        root['names'] = list(root.get('names') or []) + list(g.get('names') or [])
+        names = root['names'] or [root['c'].get('player') or root['c']['label'], g['c'].get('player') or g['c']['label']]
+        shown = oddsc.display_name(*names)
+        root['c'] = dict(root['c'], player=shown or root['c'].get('player'),
+                         label=shown or root['c']['label'],
+                         team_code=root['c'].get('team_code') or g['c'].get('team_code') or '')
+        for book, price in g['prices'].items():
+            _put_price(root, book, price, g['when'].get(book), g['src'].get(book, ''))
+    return merged
+
+
 def build_rows(canon, tight=TIGHT_DEFAULT, disc=DISC_DEFAULT):
-    """Canonical rows -> board rows (one per identical line), newest price per book wins."""
+    """Canonical rows -> board rows (one per identical line), newest price per book wins.
+    Player props are keyed on norm_name + team, then alias-merged (Mitch/Mitchell) within a game."""
     groups = {}
     for c in canon:
-        g = groups.setdefault(c['ident'], {'c': c, 'prices': {}, 'when': {}, 'src': {}})
+        g = groups.setdefault(c['ident'], {'c': c, 'prices': {}, 'when': {}, 'src': {}, 'names': []})
+        if c.get('player') or c.get('label'):
+            g['names'].append(c.get('player') or c['label'])
         w = pd.to_datetime(c['updated'], utc=True, errors='coerce')
         w = None if pd.isna(w) else w
-        old = g['when'].get(c['book'], 'missing')
-        if old == 'missing' or (w is not None and (old is None or w > old)):
-            g['prices'][c['book']], g['when'][c['book']], g['src'][c['book']] = c['price'], w, c['source']
+        _put_price(g, c['book'], c['price'], w, c['source'])
+    groups = _merge_alias_groups(groups)
     rows = []
     for g in groups.values():
         c, prices = g['c'], g['prices']
+        if c['kind'] != 'line' and g.get('names'):
+            shown = oddsc.display_name(*g['names'], c.get('player'), c.get('label'))
+            if shown:
+                c = dict(c, label=shown, player=shown)
         sp = spread_cents(prices.values())
         best, worst = best_worst(prices)
         rows.append({'game_key': c['game_key'], 'away': c['away'], 'home': c['home'], 'start': c['start'], 'kind': c['kind'],
@@ -521,13 +654,98 @@ def _time(iso):
     return t.strftime('%-I:%M %p ET')
 
 
-def table_html(rows, book_cols, tight=TIGHT_DEFAULT, disc=DISC_DEFAULT, empty=None, note='', banner=''):
+def _http_label(status):
+    code = (status or {}).get('http_status')
+    state = str((status or {}).get('state') or '')
+    if code in (401, 403) or state == 'auth':
+        return f'HTTP {code or "401/403"} (invalid or rejected key)'
+    if code == 429 or state == 'quota':
+        return f'HTTP {code or 429} (rate limit or quota exceeded)'
+    if code == 422 or state == 'invalid':
+        return f'HTTP {code or 422} (bad market or region)'
+    if state == 'empty' or (code == 200 and int((status or {}).get('quotes') or 0) == 0 and int((status or {}).get('books') or 0) == 0):
+        return f'HTTP {code or 200} (empty market)'
+    if code:
+        return f'HTTP {code}' + (f' ({state})' if state and state not in ('ok', 'partial', 'empty') else '')
+    if state and state not in ('ok', 'partial', 'missing_key'):
+        return state.replace('_', ' ')
+    return ''
+
+
+def _scope_label(status):
+    st = status or {}
+    if st.get('bookmakers'):
+        n = len([b for b in str(st['bookmakers']).split(',') if b.strip()])
+        cred = scope_credits(bookmakers=st['bookmakers'])
+        return f'bookmakers ({n} keys, {cred} credit{"" if cred == 1 else "s"}/event)'
+    if st.get('regions'):
+        cred = scope_credits(regions=st['regions'])
+        return f'regions {st["regions"]} ({cred} credit{"" if cred == 1 else "s"}/event)'
+    return ''
+
+
+def diag_caption(status, *, used=None, books=None, key_where=None):
+    """One-line Odds-tab diagnostic. Locations and counts only: never the API key or its value."""
+    st = dict(status or {})
+    parts = []
+    src = st.get('provider') or ('The Odds API' if st.get('state') not in ('missing_key', None, '') else '')
+    if used:
+        parts.append('Source: ESPN (DraftKings fallback)')
+    elif src:
+        parts.append(f'Source: {src}')
+    elif st.get('state') == 'missing_key':
+        parts.append('Source: none (no odds key found)')
+    http = _http_label(st)
+    if http:
+        parts.append(http)
+    elif st.get('state') == 'ok':
+        parts.append('HTTP 200')
+    n_books = len(books) if books is not None else st.get('books')
+    if n_books is not None and n_books != '':
+        try:
+            parts.append(f'{int(n_books)} book{"s" if int(n_books) != 1 else ""} returned')
+        except (TypeError, ValueError):
+            pass
+    if st.get('quotes') not in (None, ''):
+        try:
+            parts.append(f'{int(st["quotes"]):,} quote{"s" if int(st["quotes"]) != 1 else ""}')
+        except (TypeError, ValueError):
+            pass
+    scope = _scope_label(st)
+    if scope:
+        parts.append('requested ' + scope)
+    rem, used_c = st.get('credits_remaining'), st.get('credits_used')
+    if rem is not None or used_c is not None:
+        bits = []
+        if used_c is not None:
+            bits.append(f'used {used_c}')
+        if rem is not None:
+            bits.append(f'remaining {rem}')
+        parts.append('credits ' + ', '.join(bits))
+    if key_where:
+        parts.append(f'key from {key_where}')
+    elif st.get('state') == 'missing_key':
+        parts.append('key not found in Streamlit secrets')
+    if st.get('cached'):
+        parts.append('cached')
+    text = ' · '.join(parts) if parts else 'Odds feed status is not available.'
+    # Belt and suspenders: never leak a credential-looking token.
+    for bad in ('apiKey=', 'api_key=', 'x-api-key'):
+        if bad.lower() in text.lower():
+            text = 'Odds feed status is available, but it was hidden because it looked like it might contain a credential.'
+            break
+    return text
+
+
+def table_html(rows, book_cols, tight=TIGHT_DEFAULT, disc=DISC_DEFAULT, empty=None, note='', banner='', diag=''):
     e = lambda x: html.escape(str(x))
     legend = ('<div class="obd-leg"><span class="obd-k best">Best price</span><span class="obd-k worst">Worst price</span>'
               f'<span class="obd-f tight">TIGHT &lt; {e(tight)}¢</span><span class="obd-f disc">DISCREPANCY &gt; {e(disc)}¢</span>'
               '<span class="obd-k na">— no price</span></div>')
     head = ('<div class="sh"><h3>Multi-book odds board</h3><p>Same line, every book, side by side · '
             'pre-game, tonight’s slate · display only</p></div>')
+    if diag:
+        head += f'<p class="obd-diag">{e(diag)}</p>'
     if empty:
         body = f'<div class="obd-empty"><b>{e(empty[0])}</b><p>{e(empty[1])}</p></div>'
     else:

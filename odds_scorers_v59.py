@@ -102,6 +102,34 @@ def norm_name(n):
     return ' '.join(w for w in s.split() if w not in ('jr', 'sr', 'ii', 'iii'))
 
 
+def names_alias(a, b):
+    """True when two display names are the same player after norm_name, including first-name prefixes
+    (Tim Stützle / Tim Stutzle, J.T. Miller / JT Miller, Mitch Marner / Mitchell Marner).
+    Last names must match. The shorter first name must be at least 4 letters and a prefix of the longer
+    (Mitch/Mitchell, Alex/Alexander). Reuses norm_name; does not invent a second normalizer."""
+    na, nb = norm_name(a), norm_name(b)
+    if not na or not nb:
+        return False
+    if na == nb:
+        return True
+    pa, pb = na.split(), nb.split()
+    if len(pa) < 2 or len(pb) < 2 or pa[-1] != pb[-1]:
+        return False
+    fa, fb = pa[0], pb[0]
+    short, long = (fa, fb) if len(fa) <= len(fb) else (fb, fa)
+    return len(short) >= 4 and long.startswith(short) and short != long
+
+
+def display_name(*names):
+    """Prefer a diacritic form (Stützle), then punctuation (J.T.), then the longer name (Mitchell)."""
+    opts = [str(n).strip() for n in names if str(n or '').strip()]
+    if not opts:
+        return ''
+    def score(n):
+        return (sum(ord(c) > 127 for c in n), n.count('.'), len(n), n)
+    return max(opts, key=score)
+
+
 # ------------------------------------------------------------------------------------------------ aggregation
 def aggregate(quotes):
     """quotes [{player, team, game, book, american, updated, pid?, position?}] -> one row per (game, player):
@@ -176,11 +204,28 @@ def slate_index(games, rankings):
     return {'full': full, 'game_of': gl, 'people': people}
 
 
+def _people_for(idx, name, teams=(), has_team=False):
+    """Ranking rows matching name (norm_name, then names_alias) optionally restricted to a game's teams."""
+    people = idx.get('people') or {}
+    n = norm_name(name)
+    cands = list(people.get(n) or [])
+    if not cands:
+        cands = [c for k, rows in people.items() if names_alias(n, k) for c in rows]
+    if teams:
+        scoped = [c for c in cands if c['team'] in teams]
+        cands = scoped or ([] if has_team else cands)
+    seen, uniq = set(), []
+    for c in cands:
+        k = c.get('pid') or (c.get('team'), c.get('player'))
+        if k not in seen:
+            seen.add(k)
+            uniq.append(c)
+    return uniq
+
+
 def _attach(q, idx, teams=()):
     """Fill team / pid / position / game from the slate's ranking rows (name match, restricted to the game's teams)."""
-    cands = idx['people'].get(norm_name(q['player'])) or []
-    if teams:
-        cands = [c for c in cands if c['team'] in teams] or ([] if q.get('team') else cands)
+    cands = _people_for(idx, q['player'], teams, has_team=bool(q.get('team')))
     if len(cands) == 1:
         c = cands[0]
         q.update(team=c['team'], pid=c['pid'], position=q.get('position') or c['position'])

@@ -2,6 +2,15 @@ name: Precompute NHL slate
 on:
   schedule:
     - cron: "*/30 * * * *"
+    # Extra fixed times so a missed */30 still catches an early first line and a near-puck-drop close.
+    # Minutes are offset from :00/:30 so they do not collide with */30 when it does fire.
+    # Times below are Eastern Standard Time (UTC-5, in effect in December):
+    #   11:07 AM ET, 3:07 PM ET, 6:37 PM ET. During Eastern Daylight Time (UTC-4) they fall
+    #   one hour later (12:07 PM, 4:07 PM, 7:37 PM ET). The nhl-precompute concurrency group
+    #   (cancel-in-progress: false) queues a second run instead of cancelling or racing a push.
+    - cron: "7 16 * * *"
+    - cron: "7 20 * * *"
+    - cron: "37 23 * * *"
   workflow_dispatch:
     inputs:
       slate_date:
@@ -46,7 +55,7 @@ jobs:
         env:
           ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
         run: python firstgoal_v60.py update || echo "first-goal log update skipped"
-      - name: Paper log (V6.3; snapshots/paper/; engine vs no-vig price for games starting within 3 h, closing price, results; ESPN DraftKings fallback without the ODDS_API_KEY repo secret, ~2 credits/game per run with it; no bets)
+      - name: Paper log (V6.3; snapshots/paper/; engine vs no-vig price for every pre-game game on today's slate, 75-min refetch gap plus one scan in the last 45 min, closing price, results; ESPN DraftKings fallback without the ODDS_API_KEY repo secret; ~3 credits/game/scan with the key, about 63 credits/night if only the three fixed crons fire, or ~150-170 if */30 also runs; no bets)
         env:
           ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
         run: python paper_log_v63.py update || echo "paper log update skipped"
