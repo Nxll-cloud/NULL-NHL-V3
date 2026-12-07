@@ -381,3 +381,19 @@
 .v61-obd .obd-fb b{font-weight:600;color:var(--ink)}
 @media (max-width:1024px){.v61-obd .obd-t{font-size:14px}.v61-obd .obd-t th,.v61-obd .obd-t td{padding:8px 10px}.v61-obd .obd-t .obd-s{min-width:140px;max-width:42vw}.v61-obd .obd-l,.v61-obd .obd-leg-txt{font-size:14px}.v61-obd .obd-mark{font-size:12px}}
 @media (max-width:600px){.v61-obd .obd-t{font-size:14px}.v61-obd .obd-t th,.v61-obd .obd-t td{padding:8px 8px}.v61-obd .obd-t .obd-s{min-width:128px;max-width:46vw}.v61-obd .obd-l,.v61-obd .obd-leg-txt{font-size:14px}.v61-obd .obd-s small{font-size:12px}}
+.v61-obd .obd-bestbook{display:block;margin-top:4px;color:var(--ok);font:700 12px/1.25 var(--fb)}
+.v61-obd .obd-calls{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 12px;align-items:stretch}
+.v61-obd .obd-call{padding:12px 14px;border-radius:16px;border:1px solid var(--line);background:var(--glass);min-width:0}
+.v61-obd .obd-call h4{margin:0 0 6px;font:800 13px/1.2 var(--fd);letter-spacing:.06em;text-transform:uppercase;color:var(--ink)}
+.v61-obd .obd-call-name{margin:0;font:800 16px/1.25 var(--fb);color:var(--ink);overflow-wrap:anywhere}
+.v61-obd .obd-call-meta,.v61-obd .obd-call-stat,.v61-obd .obd-call p{margin:4px 0 0;color:var(--mut);font:600 13px/1.45 var(--fb);overflow-wrap:anywhere}
+.v61-obd .obd-based{display:inline-block;margin:0 0 6px;padding:2px 8px;border-radius:999px;border:1px solid var(--line);background:var(--glass);font:700 11px/1.3 var(--fb);letter-spacing:.04em;text-transform:uppercase;color:var(--ink)}
+.v61-obd .obd-out{margin:0 0 12px;padding:12px 14px;border-radius:16px;border:1px solid var(--line);background:var(--glass)}
+.v61-obd .obd-out h4{margin:0 0 6px;font:800 13px/1.2 var(--fd);letter-spacing:.06em;text-transform:uppercase;color:var(--ink)}
+.v61-obd .obd-out ul{margin:0;padding:0 0 0 1.15em}
+.v61-obd .obd-out li{margin:4px 0;font:600 13px/1.45 var(--fb);color:var(--ink);overflow-wrap:anywhere}
+.v61-obd .obd-out-amber{color:var(--warn)}
+.v61-obd .obd-out-red{color:var(--hot)}
+@media (max-width:1024px){.v61-obd .obd-calls{gap:8px}.v61-obd .obd-call-name{font-size:15px}.v61-obd .obd-bestbook{font-size:12px}}
+@media (max-width:700px){.v61-obd .obd-calls{grid-template-columns:1fr}.v61-obd .obd-call,.v61-obd .obd-out{padding:12px}}
+

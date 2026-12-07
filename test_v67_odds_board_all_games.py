@@ -11,9 +11,10 @@ LATER = datetime(2026, 11, 22, 18, 0, tzinfo=timezone.utc)  # CAR @ NYR has star
 def test_game_choices_default_to_all_games_then_each_slate_game():
     opts = ob.game_choices(GAMES)
     assert opts[0] == ob.GAME_ALL == 'All games'
-    assert opts[1:] == ['CAR @ NYR', 'EDM @ STL']
+    assert opts[1:] == ['CAR @ NYR · 12:30 PM ET', 'EDM @ STL · 7:00 PM ET']
     assert ob.game_key_for(GAMES, ob.GAME_ALL) == ''
     assert ob.game_key_for(GAMES, 'CAR @ NYR') == '1'
+    assert ob.game_key_for(GAMES, 'CAR @ NYR · 12:30 PM ET') == '1'
     assert ob.game_key_for(GAMES, 'EDM @ STL') == '2'
     assert ob.game_key_for(GAMES, 'zzz') == ''
     assert ob.game_choices([]) == ['All games']

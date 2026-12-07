@@ -250,11 +250,12 @@ def test_key_discovery_locations_only_and_sidebar_stamp():
 def test_odds_tab_wiring_appends_section_only():
     src = open('tabs/odds.py', encoding='utf-8').read()
     assert src.index("st.info('No sportsbook quotes available for the selected source.')") < src.index('import odds_board_v61 as _obd')
-    for k in ("key='v61_obd_market'", "key='v61_obd_flag'", "key='v61_obd_search'",
-              "key='v61_obd_game'", "key='v61_obd_state'"):
+    for k in ("key='v61_obd_market'", "key='v61_obd_flag'",
+              "key='v61_obd_game'", "key='v61_obd_state'", "key='v61_obd_team'"):
         assert k in src
     assert "index=0,key='v61_obd_game'" in src
-    assert '_obd.game_choices(_obd_games)' in src and '_obd.GAME_ALL' in src
+    assert "key='v61_obd_search'" not in src and "text_input('Team or game search'" not in src
+    assert '_obd.game_choices(_obd_games' in src and '_obd.GAME_ALL' in src
     assert "key='v61_obd_tight'" not in src and "key='v61_obd_disc'" not in src
     assert 'Tight under' not in src and 'Discrepancy over' not in src
     app = open('app.py', encoding='utf-8').read()

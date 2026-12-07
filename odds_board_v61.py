@@ -7,8 +7,9 @@ Data (V6.8: PropLine, key PROPLINE_API_KEY, header X-API-Key; see propline_api_v
   * Player props: the app's existing shared quotes (one bulk PropLine /sports/hockey_nhl/odds?markets=player_goals
     call for every game, 30-min QuoteCache, and/or the uploaded CSV, per the Odds source setting). Default view =
     tonight's full slate (every game, including started or finished ones), Yes side of anytime goal, no line, mapped
-    to a unique slate game (home_pricegap_v61). A Game selectbox (default "All games") and a "Pre-game only" filter can
-    narrow it; those are off the default.
+    to a unique slate game (home_pricegap_v61). A Game selectbox (default "All games", one option per slate matchup
+    with start time ET, built from the schedule plus any odds rows) and an optional Team selectbox can narrow it to one
+    game; a "Pre-game only" filter can hide started games. Those are off the default.
   * Game lines (moneyline, puck line, total): fetched ONLY when a game-line market is selected, through the same
     QuoteCache (30 min healthy): ONE bulk PropLine call (markets=h2h,spreads,totals) = 1 request per refresh. Main
     full-game lines only (alternate lines, team totals and period lines are dropped). SportsGameOdds (only with
@@ -28,9 +29,12 @@ Cents: American odds mapped to a continuous scale where +100 and -100 are the sa
   threshold (default 20). Those row flags still feed the paper log and the Discrepancy filter; the board itself no
   longer shows cent numbers.
   Display: each book cell is classified against the other books on that row (see classify_books). Green / "Best" =
-  the highest American payout for the bettor; ties all get it. Amber = a non-best book more than 20 cents off the
-  median of the other books; red = more than 40 cents off. A best price stays green even when it is far from the
-  others (possible value, not a warning).
+  the highest American payout for the bettor; ties all get it. The sticky line column also names the best book(s).
+  Amber = a non-best book more than 20 cents off the median of the other books; red = more than 40 cents off. A best
+  price stays green even when it is far from the others (possible value, not a warning).
+  Callouts (scoped to the current Game / Team filter): Tightest consensus = the line whose books have the smallest
+  cents spread (2+ books); Shortest-priced favorite = the shortest consensus price, labeled "Based on odds"; Outliers
+  lists the biggest amber/red gaps (player, book, price, consensus, difference).
 """
 from collections import Counter
 from datetime import datetime, timezone
@@ -86,6 +90,7 @@ LINE_FILTERS = {'Moneyline': ('Moneyline',), 'Puck line': ('Puck line',), 'Total
                 'All game lines': ('Moneyline', 'Puck line', 'Total'), 'Everything': ('Moneyline', 'Puck line', 'Total')}
 FLAG_FILTERS = ('All', 'Discrepancy')
 GAME_ALL = 'All games'
+TEAM_ALL = 'All teams'
 STATE_FILTERS = (GAME_ALL, 'Pre-game only')
 LINE_LABELS = {'h2h': 'Moneyline', 'spreads': 'Puck line', 'totals': 'Total'}
 CAPTION = ('Green is the best payout for you (highest American odds). Ties all get green. Amber means that book '
@@ -435,35 +440,15 @@ def _fmt_line(v, signed):
     return ('+' + s if f > 0 else s) if signed else s
 
 
-def game_choices(games):
-    """Selectbox labels for the Game filter: All games first, then each slate matchup."""
-    out, seen = [GAME_ALL], {GAME_ALL}
-    for s in hpg._slate_games(games):
-        label = f"{s['away']} @ {s['home']}"
-        if label in seen:
-            label = f"{label} ({s['key']})"
-        seen.add(label)
-        out.append(label)
-    return out
-
-
-def game_key_for(games, choice):
-    """Slate game_key for a game_choices() label, or '' for All games / an unknown label."""
-    if not choice or choice == GAME_ALL:
+def _game_start(game):
+    """ISO start time from a slate game dict (schedule or odds-row shape)."""
+    if not isinstance(game, dict):
         return ''
-    for s in hpg._slate_games(games):
-        label = f"{s['away']} @ {s['home']}"
-        if choice in (label, f"{label} ({s['key']})"):
-            return s['key']
-    return ''
+    return elp.text(game.get('Start (UTC)') or game.get('start') or game.get('commence_time') or '')
 
 
-def games_from_quotes(quotes):
-    """Schedule-shaped game dicts taken from odds rows (home/away + commence_time).
-
-    Used when the saved slate snapshot is missing, so a working PropLine feed is not wiped
-    with "event not on this slate" / "No games on this slate".
-    """
+def _quote_games(quotes):
+    """Unique matchups taken from odds rows (home/away + commence_time), so the dropdown still fills when the schedule is empty."""
     out, seen = [], set()
     if not isinstance(quotes, pd.DataFrame) or quotes.empty:
         return out
@@ -475,8 +460,94 @@ def games_from_quotes(quotes):
         seen.add((away, home))
         start = elp.text(q.get('commence_time') or q.get('Start (UTC)') or q.get('start') or '')
         key = elp.ident(q.get('event_id') or q.get('game_id') or q.get('Game ID')) or f'{away}@{home}'
-        out.append({'Game ID': key, 'Away': away, 'Home': home, 'Start (UTC)': start, 'Status': 'FUT'})
+        out.append({'away': away, 'home': home, 'start': start, 'key': key,
+                    'game': {'Away': away, 'Home': home, 'Start (UTC)': start, 'Game ID': key}})
     return out
+
+
+def board_slate(games, quotes=None):
+    """Unique slate games from the schedule plus any matchups found in odds rows, sorted by start time."""
+    primary, have = [], set()
+    for s in hpg._slate_games(games):
+        start = _game_start(s.get('game')) or elp.text(s.get('start') or '')
+        entry = {'away': s['away'], 'home': s['home'], 'key': s['key'], 'start': start, 'game': s.get('game') or {}}
+        primary.append(entry)
+        have.add((entry['away'], entry['home']))
+    for s in _quote_games(quotes):
+        pair = (s['away'], s['home'])
+        if pair in have:
+            for p in primary:
+                if (p['away'], p['home']) == pair and not p.get('start') and s.get('start'):
+                    p['start'] = s['start']
+            continue
+        primary.append(s)
+        have.add(pair)
+    primary.sort(key=lambda s: (s.get('start') or '9999', s['away'], s['home'], str(s.get('key') or '')))
+    return primary
+
+
+def game_label(entry):
+    """'AWAY @ HOME · start time ET', or 'AWAY @ HOME' when the start time is unknown."""
+    base = f"{entry['away']} @ {entry['home']}"
+    t = _time(entry.get('start') or _game_start(entry.get('game')))
+    return f'{base} · {t}' if t else base
+
+
+def labeled_slate(games, quotes=None):
+    """[(selectbox label, slate entry), ...] in start-time order. Labels are unique."""
+    out, seen = [], {GAME_ALL}
+    for s in board_slate(games, quotes):
+        label = game_label(s)
+        if label in seen:
+            label = f"{label} ({s['key']})"
+        seen.add(label)
+        out.append((label, s))
+    return out
+
+
+def _aliases(label, entry):
+    """Labels that should resolve to this matchup, including the older 'AWAY @ HOME' form without a time."""
+    bare = f"{entry['away']} @ {entry['home']}"
+    keyed = f"{bare} ({entry['key']})"
+    return (label, bare, keyed, f"{label} ({entry['key']})")
+
+
+def canonical_game_choice(choice, games, quotes=None):
+    """Map a stored or typed label (with or without a start time) to the current selectbox label, or All games."""
+    if not choice or choice == GAME_ALL:
+        return GAME_ALL
+    want = elp.text(choice)
+    for label, s in labeled_slate(games, quotes):
+        if want in _aliases(label, s) or want.casefold() == label.casefold():
+            return label
+    return GAME_ALL
+
+
+def game_choices(games, quotes=None):
+    """Selectbox labels for the Game filter: All games first, then each slate matchup sorted by start time."""
+    return [GAME_ALL] + [label for label, _s in labeled_slate(games, quotes)]
+
+
+def game_key_for(games, choice, quotes=None):
+    """Slate game_key for a game_choices() label, or '' for All games / an unknown label."""
+    if not choice or choice == GAME_ALL:
+        return ''
+    want = elp.text(choice)
+    for label, s in labeled_slate(games, quotes):
+        if want in _aliases(label, s) or want.casefold() == label.casefold():
+            return s['key']
+    return ''
+
+
+def games_from_quotes(quotes):
+    """Schedule-shaped game dicts taken from odds rows (home/away + commence_time).
+
+    Used when the saved slate snapshot is missing, so a working PropLine feed is not wiped
+    with "event not on this slate" / "No games on this slate".
+    """
+    return [{'Game ID': s['key'], 'Away': s['away'], 'Home': s['home'],
+             'Start (UTC)': s.get('start') or '', 'Status': 'FUT'}
+            for s in _quote_games(quotes)]
 
 
 def merge_slate_games(games, quotes=None):
@@ -488,6 +559,98 @@ def merge_slate_games(games, quotes=None):
             out.append(g)
             have.add((g['Away'], g['Home']))
     return out
+
+
+def team_choices(games, quotes=None):
+    """Selectbox labels for the Team filter: All teams first, then every team on the slate, A–Z by code."""
+    codes = sorted({t for s in board_slate(games, quotes) for t in (s['away'], s['home'])})
+    out = [TEAM_ALL]
+    for c in codes:
+        name = elp.TEAM_NAMES.get(c) or ''
+        out.append(f'{c} · {name}' if name else c)
+    return out
+
+
+def team_code_for(choice):
+    """Team code for a team_choices() label, or '' for All teams / an unknown label."""
+    if not choice or choice == TEAM_ALL:
+        return ''
+    raw = elp.text(choice)
+    code = raw.split('·', 1)[0].strip().upper()
+    mapped = hpg._team(code) or hpg._team(raw)
+    return mapped or (code if code.isalpha() and 2 <= len(code) <= 3 else '')
+
+
+def canonical_team_choice(choice, games, quotes=None):
+    """Map a stored code or label to the current Team selectbox label, or All teams."""
+    code = team_code_for(choice)
+    if not code:
+        return TEAM_ALL
+    for label in team_choices(games, quotes):
+        if team_code_for(label) == code:
+            return label
+    return TEAM_ALL
+
+
+def game_choice_for_team(team_choice, games, quotes=None):
+    """The one matchup on the slate that includes this team, or All games if none or more than one."""
+    code = team_code_for(team_choice)
+    if not code:
+        return GAME_ALL
+    hits = [(label, s) for label, s in labeled_slate(games, quotes) if code in (s['away'], s['home'])]
+    return hits[0][0] if len(hits) == 1 else GAME_ALL
+
+
+def sync_game_and_team(game_choice, team_choice, games, quotes=None, changed='game'):
+    """Keep the Game and Team selectboxes in agreement. The game is the only filter path.
+
+    changed='team': picking a team sets the game to that team's matchup (All teams leaves the game as-is).
+    changed='game': picking All games clears the team; picking a matchup that does not include the current
+    team clears the team. Returns (canonical game label, canonical team label).
+    """
+    game_choice = canonical_game_choice(game_choice, games, quotes)
+    team_choice = canonical_team_choice(team_choice, games, quotes)
+    if changed == 'team':
+        if team_choice == TEAM_ALL:
+            return game_choice, TEAM_ALL
+        return game_choice_for_team(team_choice, games, quotes), team_choice
+    # changed == 'game' (default)
+    if game_choice == GAME_ALL:
+        return GAME_ALL, TEAM_ALL
+    code = team_code_for(team_choice)
+    if code:
+        key = game_key_for(games, game_choice, quotes)
+        entry = next((s for label, s in labeled_slate(games, quotes) if label == game_choice or s['key'] == key), None)
+        if entry is None or code not in (entry['away'], entry['home']):
+            return game_choice, TEAM_ALL
+    return game_choice, team_choice
+
+
+def migrate_board_filters(state, games, quotes=None):
+    """Update leftover session_state from older board filters. Drops the free-text search key.
+
+    If v61_obd_search held a team code/name or a matchup label, that selection is applied (team wins when both
+    could match, then game). Stale game labels without a start time are upgraded. Missing or unknown values
+    fall back to All games / All teams. Mutates `state` and returns it.
+    """
+    if state is None:
+        return state
+    search = elp.text(state.pop('v61_obd_search', None) or '')
+    if search:
+        team_hit = canonical_team_choice(search, games, quotes)
+        game_hit = canonical_game_choice(search, games, quotes)
+        if team_hit != TEAM_ALL and 'v61_obd_team' not in state:
+            state['v61_obd_team'] = team_hit
+            g, t = sync_game_and_team(state.get('v61_obd_game', GAME_ALL), team_hit, games, quotes, changed='team')
+            state['v61_obd_game'], state['v61_obd_team'] = g, t
+        elif game_hit != GAME_ALL and not state.get('v61_obd_game'):
+            state['v61_obd_game'] = game_hit
+    if 'v61_obd_game' in state:
+        state['v61_obd_game'] = canonical_game_choice(state.get('v61_obd_game'), games, quotes)
+    if 'v61_obd_team' in state:
+        state['v61_obd_team'] = canonical_team_choice(state.get('v61_obd_team'), games, quotes)
+    return state
+
 
 
 def normalize(quotes, games, day, now=None, market_filter=MARKET_FILTERS[0]):
@@ -693,7 +856,7 @@ def filter_rows(rows, flag_filter='All', search='', game_key='', pregame_only=Fa
 # ------------------------------------------------------------------ empty states
 
 def empty_reason(market_filter, source, has_key, live_error, shared_error, quotes, report, games, now=None, lines_error=None,
-                 n_rows_unfiltered=0, pregame_only=False):
+                 n_rows_unfiltered=0, pregame_only=False, game_key='', n_game_rows=None, game_label=''):
     """(title, body) when the board has no rows; reuses the Home price-gap reasons for the prop feed."""
     now = now or datetime.now(timezone.utc)
     slate = [g for g in (games or []) if isinstance(g, dict)]
@@ -703,8 +866,13 @@ def empty_reason(market_filter, source, has_key, live_error, shared_error, quote
         return ('Every game has started',
                 'All of tonight’s games have started or finished. Switch Games shown to All games to see prices '
                 'on started games, or come back for the next slate.')
+    if game_key and n_game_rows == 0:
+        named = elp.text(game_label) or 'this game'
+        return ('No odds yet for this game',
+                f'No sportsbook prices are in yet for {named}. The game is on the slate; check back after the next '
+                '30-minute refresh.')
     if n_rows_unfiltered:
-        return 'No lines match these filters', 'Try All, turn off the Discrepancy filter, or clear the search.'
+        return 'No lines match these filters', 'Try All, or turn off the Discrepancy filter.'
     lines = market_filter in LINE_FILTERS
     if lines and lines_error:
         return 'Game lines unavailable', f'{lines_error} No prices are shown; nothing is invented.'
@@ -720,6 +888,152 @@ def empty_reason(market_filter, source, has_key, live_error, shared_error, quote
     ex = (report or {}).get('excluded') or {}
     detail = '; '.join(f'{k} ({v})' for k, v in sorted(ex.items(), key=lambda kv: -kv[1])[:3])
     return 'No comparable prices', 'The feed has no prices for this market on tonight’s unstarted games.' + (f' Excluded: {detail}.' if detail else '')
+
+
+# ------------------------------------------------------------------ callouts (tightest / favorite / outliers)
+
+def _american_from_scale(s):
+    """Inverse of cents_scale, rounded to an American price. 0 -> +100 (even money)."""
+    if s is None:
+        return None
+    if s > 0:
+        return int(round(s + 100))
+    if s < 0:
+        return int(round(s - 100))
+    return 100
+
+
+def _best_posted(prices):
+    """(book, price) for the highest American payout; stable alphabetical book name on a tie. None if empty."""
+    books = best_books(prices) or {b for b, p in prices.items() if cents_scale(p) is not None}
+    if not books:
+        return None, None
+    book = sorted(books)[0]
+    return book, prices[book]
+
+
+def tightest_consensus(rows):
+    """Line whose books agree most closely: smallest spread_cents among rows with 2+ books, else None.
+
+    Ties go to more books, then earlier start, then the player/line label. Includes the best available price.
+    """
+    cands = [r for r in (rows or []) if int(r.get('n') or 0) >= 2 and r.get('spread') is not None]
+    if not cands:
+        return None
+    cands.sort(key=lambda r: (r['spread'], -int(r.get('n') or 0), str(r.get('start') or ''), str(r.get('label') or '')))
+    r = cands[0]
+    book, price = _best_posted(r['prices'])
+    return {'label': r['label'], 'market': r.get('market') or '', 'away': r.get('away') or '', 'home': r.get('home') or '',
+            'start': r.get('start') or '', 'game_key': r.get('game_key') or '', 'spread': r['spread'],
+            'n': r['n'], 'best_book': book, 'best_price': price, 'row': r}
+
+
+def shortest_favorite(rows):
+    """Most likely outcome on the current board by consensus (median cents_scale), else None.
+
+    Shortest-priced = lowest median American payout (highest implied chance). Display-only and based on odds,
+    not the model. Tie-break: more books, then earlier start, then label. The posted shortest price is also
+    included so the card can name a book.
+    """
+    best = None
+    for r in (rows or []):
+        scs = [cents_scale(p) for p in (r.get('prices') or {}).values()]
+        scs = [s for s in scs if s is not None]
+        if not scs:
+            continue
+        mid = _median(scs)
+        if mid is None:
+            continue
+        key = (mid, -int(r.get('n') or 0), str(r.get('start') or ''), str(r.get('label') or ''))
+        if best is None or key < best[0]:
+            book = min((b for b in r['prices'] if cents_scale(r['prices'][b]) is not None),
+                       key=lambda b: (cents_scale(r['prices'][b]), b))
+            best = (key, r, mid, book, r['prices'][book])
+    if best is None:
+        return None
+    _key, r, mid, book, price = best
+    return {'label': r['label'], 'market': r.get('market') or '', 'away': r.get('away') or '', 'home': r.get('home') or '',
+            'start': r.get('start') or '', 'game_key': r.get('game_key') or '', 'consensus': _american_from_scale(mid),
+            'best_book': book, 'best_price': price, 'n': r.get('n') or 0, 'based_on': 'odds', 'row': r}
+
+
+def list_outliers(rows, disc=DISC_DEFAULT, red=RED_DEFAULT, limit=8):
+    """Biggest off-consensus books (amber > 20¢, red > 40¢ from the median of the other books).
+
+    Each item: label, book, price, consensus (median of the others as an American price), gap (cents), mark.
+    Sorted by gap descending. Best-price cells are never outliers (they stay green).
+    """
+    out = []
+    for r in (rows or []):
+        prices = r.get('prices') or {}
+        marks = classify_books(prices, disc=disc, red=red)
+        for book, mark in marks.items():
+            if mark not in ('amber', 'red'):
+                continue
+            price = prices[book]
+            sc = cents_scale(price)
+            others = [cents_scale(p) for k, p in prices.items() if k != book]
+            others = [s for s in others if s is not None]
+            mid = _median(others)
+            gap = None if sc is None or mid is None else abs(sc - mid)
+            out.append({'label': r.get('label') or '', 'market': r.get('market') or '',
+                        'away': r.get('away') or '', 'home': r.get('home') or '',
+                        'book': book, 'price': price, 'consensus': _american_from_scale(mid),
+                        'gap': gap, 'mark': mark, 'game_key': r.get('game_key') or ''})
+    out.sort(key=lambda x: (-(x['gap'] if x['gap'] is not None else -1), x['label'], x['book']))
+    return out[: max(0, int(limit))]
+
+
+def callouts_html(rows, disc=DISC_DEFAULT, red=RED_DEFAULT):
+    """Two labeled cards (Tightest consensus, Shortest-priced favorite) plus an Outliers list, or '' if no rows."""
+    if not rows:
+        return ''
+    e = lambda x: html.escape(str(x))
+    tight = tightest_consensus(rows)
+    fav = shortest_favorite(rows)
+    if tight:
+        spread = tight['spread']
+        spread_txt = f'{int(round(spread))}¢' if spread is not None else '—'
+        tight_card = (
+            f'<article class="obd-call" aria-label="Tightest consensus"><h4>Tightest consensus</h4>'
+            f'<p class="obd-call-name">{e(tight["label"])}</p>'
+            f'<p class="obd-call-meta">{e(tight["away"])} @ {e(tight["home"])} · {e(tight["market"])}</p>'
+            f'<p class="obd-call-stat">Books are {e(spread_txt)} apart'
+            f' ({tight["n"]} book{"s" if tight["n"] != 1 else ""})'
+            + (f' · Best {e(_p(tight["best_price"]))} at {e(tight["best_book"])}' if tight.get('best_book') is not None else '')
+            + '</p></article>'
+        )
+    else:
+        tight_card = ('<article class="obd-call obd-call-empty" aria-label="Tightest consensus"><h4>Tightest consensus</h4>'
+                      '<p>Need prices from at least two books on the same line to measure agreement.</p></article>')
+    if fav:
+        fav_card = (
+            f'<article class="obd-call" aria-label="Shortest-priced favorite"><h4>Shortest-priced favorite</h4>'
+            f'<p class="obd-based">Based on odds</p>'
+            f'<p class="obd-call-name">{e(fav["label"])}</p>'
+            f'<p class="obd-call-meta">{e(fav["away"])} @ {e(fav["home"])} · {e(fav["market"])}</p>'
+            f'<p class="obd-call-stat">{e(_p(fav["best_price"]))} at {e(fav["best_book"])}'
+            f' · shortest consensus on this board</p></article>'
+        )
+    else:
+        fav_card = ('<article class="obd-call obd-call-empty" aria-label="Shortest-priced favorite">'
+                    '<h4>Shortest-priced favorite</h4><p class="obd-based">Based on odds</p>'
+                    '<p>No prices on this board to pick a favorite.</p></article>')
+    outs = list_outliers(rows, disc=disc, red=red)
+    out_html = ''
+    if outs:
+        items = []
+        for o in outs:
+            gap = '—' if o['gap'] is not None and o['gap'] != o['gap'] else (
+                f'{int(round(o["gap"]))}¢' if o['gap'] is not None else '—')
+            kind = 'way off' if o['mark'] == 'red' else 'off'
+            cons = _p(o['consensus']) if o.get('consensus') is not None else '—'
+            items.append(
+                f'<li class="obd-out-{e(o["mark"])}"><b>{e(o["label"])}</b> · {e(o["book"])} {e(_p(o["price"]))}'
+                f' vs consensus {e(cons)} · {e(gap)} {e(kind)}</li>'
+            )
+        out_html = f'<div class="obd-out" aria-label="Outliers"><h4>Outliers</h4><ul>{"".join(items)}</ul></div>'
+    return f'<div class="obd-calls">{tight_card}{fav_card}</div>{out_html}'
 
 
 # ------------------------------------------------------------------ html
@@ -841,10 +1155,17 @@ def table_html(rows, book_cols, tight=TIGHT_DEFAULT, disc=DISC_DEFAULT, empty=No
               'A best price stays green even when it is far from the others.</p>'
               '<div class="obd-leg"><span class="obd-k best">Best price</span><span class="obd-k amber">Differs</span>'
               '<span class="obd-k red">Way off</span><span class="obd-k na">— no price</span></div>')
+    keys = {r.get('game_key') for r in (rows or []) if r.get('game_key')}
+    if len(keys) == 1:
+        r0 = next(r for r in rows if r.get('game_key') in keys)
+        scope = f'{r0["away"]} @ {r0["home"]}' + (f' · {_time(r0["start"])}' if _time(r0.get('start')) else '') + ' · display only'
+    else:
+        scope = 'tonight’s slate · all games · display only'
     head = ('<div class="sh"><h3>Multi-book odds board</h3><p>Same line, every book, side by side · '
-            'tonight’s slate · all games · display only</p></div>')
+            f'{e(scope)}</p></div>')
     if diag:
         head += f'<p class="obd-diag">{e(diag)}</p>'
+    callouts = '' if empty else callouts_html(rows, disc=disc, red=red)
     if empty:
         body = f'<div class="obd-empty"><b>{e(empty[0])}</b><p>{e(empty[1])}</p></div>'
     else:
@@ -869,12 +1190,16 @@ def table_html(rows, book_cols, tight=TIGHT_DEFAULT, disc=DISC_DEFAULT, empty=No
                 cls = mark or 'obd-px'
                 cells.append(f'<td class="{cls}" title="{title}">{e(_p(r["prices"][b]))}{badge}</td>')
             row_cls = 'disc' if any(m in ('amber', 'red') for m in marks.values()) else ''
+            best = sorted((r.get('best') or best_books(r['prices']) or set()))
+            best_txt = ', '.join(best)
+            best_html = (f'<span class="obd-bestbook">Best: {e(best_txt)} ✓</span>' if best_txt else '')
             trs.append(f'<tr class="obd-r {e(row_cls)}"><th class="obd-s" scope="row"><span class="obd-l">{e(r["label"])}</span>'
-                       f'<small>{e(r["market"])} · {r["n"]} book{"s" if r["n"] != 1 else ""}</small></th>{"".join(cells)}</tr>')
+                       f'<small>{e(r["market"])} · {r["n"]} book{"s" if r["n"] != 1 else ""}</small>'
+                       f'{best_html}</th>{"".join(cells)}</tr>')
         body = (f'<div class="obd-w"><table class="obd-t"><thead><tr><th class="obd-s">Line</th>{th}</tr></thead>'
                 f'<tbody>{"".join(trs)}</tbody></table></div>')
     banner = f'<p class="obd-note obd-fb"><b>{e(banner)}</b></p>' if banner else ''   # V6.2: fallback reason, above the table
-    return (f'<section class="sec v61-obd" aria-label="Multi-book odds board">{head}{banner}{legend}{body}'
+    return (f'<section class="sec v61-obd" aria-label="Multi-book odds board">{head}{banner}{callouts}{legend}{body}'
             + (f'<p class="obd-note">{e(note)}</p>' if note else '') + f'<p class="obd-note">{e(CAPTION)}</p></section>')
 
 

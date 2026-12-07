@@ -2,6 +2,20 @@
 
 Newest first. Model details: [MODEL_CARD.md](MODEL_CARD.md). Older release notes: [docs/notes/](docs/notes/).
 
+## Odds board: per-game and team filters, consensus callouts (2026-12-07)
+
+* The Game dropdown now lists every matchup on the slate as `AWAY @ HOME · start time ET` (sorted by start,
+  default still All games), built from the schedule plus any odds rows so games appear even before prices load.
+  A selected game with no prices shows "No odds yet for this game". The selection is kept in session state.
+* The free-text "Team or game search" box is replaced by a Team dropdown (All teams, then every team on the
+  slate). Picking a team selects that team's game; picking a different game clears a conflicting team. Filtering
+  is only by game — the two controls stay in sync and do not fight.
+* Each line names the best book next to the existing green ✓ Best badge. Two cards sit at the top of the board:
+  **Tightest consensus** (smallest cents spread between books, with the best price) and **Shortest-priced favorite**
+  (shortest consensus price, labeled "Based on odds"). An Outliers list summarizes books more than 20¢ (amber)
+  or 40¢ (red) off the median of the others. All three respect the Game / Team filter and stack cleanly on
+  phone, tablet and desktop.
+
 ## Odds board: show PropLine prices when tonight's snapshot is missing (2026-12-07)
 
 * The Odds tab built the multi-book board's slate only from `np_snapshot['games']`. On a day with no saved snapshot
