@@ -9,6 +9,7 @@ Nothing here feeds the model, the NP ranks, the parlay or the accuracy card."""
 import prediction_models_v59 as pmv
 import firstgoal_v60 as fgv
 import overall_accuracy_v60 as oav
+import twogoal_v74 as tgw   # V7.4: Two-Goal Watch (heuristic, display only)
 
 
 @st.cache_data(ttl=600, show_spinner=False, max_entries=4)
@@ -44,6 +45,40 @@ def _pm_card(yday, sig):
     """The Model accuracy card (moved here from Home in V5.9; accuracy_v58.home_html unchanged apart from the top-10
     list). Keyed on Eastern 'yesterday' (so the midnight rollover still switches the night) + the log signature."""
     return pmv.acc.home_html()
+
+
+@st.cache_data(ttl=6 * 3600, show_spinner=False, max_entries=8)
+def _tg_logs(day, season, pids):
+    """V7.4: current-season game logs for the Two-Goal Watch pool (NHL api-web, disk-cached per slate day). Never raises."""
+    import requests as _rq
+    return tgw.game_logs(pids, season, day, _rq.get)
+
+
+@st.cache_data(ttl=6 * 3600, show_spinner=False, max_entries=4)
+def _tg_skaters(day, season):
+    """V7.4: full PP / season skater report (paginated NHL stats API, ~18 requests). Never raises."""
+    return tgw.fetch_skaters(day, season)
+
+
+def _tg_ctx(day, games):
+    """The situational context (PP report + listed starters) the Live tab already built, else the app's own caches."""
+    _situ = globals().get('_v56_situ')
+    if _situ is not None and getattr(_situ, 'ctx', None):
+        return _situ.ctx
+    _sg = mc.slate_games(games)
+    _st = starters_cached(day, tuple((g['key'], g['game_id'], g['away'], g['home'], g['status']) for g in _sg))[0] if _sg else {}
+    return sit.with_starters(situ_cached(day, SEASON, np_flags.model_parts(st.secrets), xg_cutoff(day, games)), _st)
+
+
+def _tg_render(day, rows, games):
+    if not rows:
+        return tgw.section_html([], 'No rankings loaded for tonight yet.')
+    _ctx = tgw.with_skaters(_tg_ctx(day, games), _tg_skaters(day, SEASON)[0])
+    _pool = tuple(tgw.pool(rows, _ctx))
+    _logs, _errs = _tg_logs(day, SEASON, _pool)
+    _gl = lambda _gid: v59_goalie_pos_cached(_gid, day, SEASON)   # shared with Home / Matchup (6 h cache + disk)
+    _out = tgw.build(rows, _ctx, _logs, _gl, pool_ids=_pool)
+    return tgw.section_html(_out, (f'{len(_errs)} game log(s) unavailable.' if _errs else ''))
 
 
 @st.cache_data(ttl=900, show_spinner=False, max_entries=8)
@@ -85,6 +120,14 @@ try:
                 unsafe_allow_html=True)
     # Rendered with the plain streamlit module: the badges are placed by ID here, so the page-wide name pass must not add its own.
     v5.html_block(getattr(st, '_st', st), pmv.page_html(_pm_t, _pm_ns, _pm_scored, _pm_sc_rec))
+    # V7.4: Two-Goal Watch - separate heuristic section (feature flag FEATURE_TWO_GOAL_WATCH, default on); never breaks the tab.
+    if np_flags.show_two_goal_watch(st.secrets):
+        try:
+            st.markdown(v5.sec_head('Two-Goal Watch', 'Heuristic watch list for a 2+ goal night · volume, PP role, 2-goal games, '
+                                    'last 3, vs tonight’s goalie'), unsafe_allow_html=True)
+            v5.html_block(getattr(st, '_st', st), _tg_render(np_day, _pm_rows, _pm_games))
+        except Exception as _tg_exc:
+            st.caption('Two-Goal Watch unavailable: ' + type(_tg_exc).__name__)
     # Separate strategy section only; no changes to existing rankings, accuracy or Home selection.
     try:
         import strict_card_ui_v60 as _strict_ui

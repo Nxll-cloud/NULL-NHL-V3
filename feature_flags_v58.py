@@ -183,3 +183,12 @@ SHOW_ODDS_SCORERS = True
 
 def show_odds_scorers(secrets=None, environ=None):
     return _flag('FEATURE_ODDS_SCORERS', SHOW_ODDS_SCORERS, secrets, environ)
+
+
+# V7.4: 'Two-Goal Watch' heuristic section on the Prediction Models tab (twogoal_v74). On by default;
+# FEATURE_TWO_GOAL_WATCH = "false" (secrets) / =0 (env) hides it and skips its game-log / goalie-history loads.
+SHOW_TWO_GOAL_WATCH = True
+
+
+def show_two_goal_watch(secrets=None, environ=None):
+    return _flag('FEATURE_TWO_GOAL_WATCH', SHOW_TWO_GOAL_WATCH, secrets, environ)

@@ -182,7 +182,7 @@ def split(records, goalie_id):
 def aggregate(records, goalie_id):
     """Per-game schema-2 records -> every shooter and every club that took shots on this goalie.
 
-    {'shooters': {id: {'id','name','pos','team','shots','goals','games'}}, 'teams': {abbrev: {'shots','goals','games'}}, 'games': n}
+    {'shooters': {id: {'id','name','pos','team','shots','goals','games','multi'}}, 'teams': {abbrev: {'shots','goals','games'}}, 'games': n}
     ``team`` is the shooter's club in his most recent game vs this goalie (as-of team); the totals span all clubs.
     Records without shooter detail (schema-1 leftovers) are skipped and not counted in 'games'."""
     gid = str(int(goalie_id))
@@ -195,10 +195,12 @@ def aggregate(records, goalie_id):
         who = rec.get('p') or {}
         for sid, (s, g) in gd['s'].items():
             name, pos, team = (who.get(sid) or ['', '', ''])[:3]
-            d = shooters.setdefault(sid, {'id': int(sid), 'name': '', 'pos': '', 'team': '', 'shots': 0, 'goals': 0, 'games': 0})
+            d = shooters.setdefault(sid, {'id': int(sid), 'name': '', 'pos': '', 'team': '', 'shots': 0, 'goals': 0, 'games': 0,
+                                          'multi': 0})
             d['shots'] += int(s)
             d['goals'] += int(g)
             d['games'] += 1
+            d['multi'] += int(int(g) >= 2)     # V7.4: games with 2+ goals on him (Two-Goal Watch)
             d['name'], d['pos'], d['team'] = name or d['name'], pos or d['pos'], team or d['team']   # later games overwrite
         for team, (s, g) in (gd.get('t') or {}).items():
             t = teams.setdefault(team, {'shots': 0, 'goals': 0, 'games': 0})

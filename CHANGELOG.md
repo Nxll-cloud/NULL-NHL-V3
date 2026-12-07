@@ -2,6 +2,22 @@
 
 Newest first. Model details: [MODEL_CARD.md](MODEL_CARD.md). Older release notes: [docs/notes/](docs/notes/).
 
+## Prediction Models: Two-Goal Watch (2026-12-07)
+
+* New "Two-Goal Watch" section on the Prediction Models tab, under tonight's top 10: the ten skaters most set up
+  for a 2+ goal night, ranked by a transparent 0–100 heuristic (not a calibrated probability). Each row shows the
+  player, team, opponent and listed goalie, the score, and one chip per signal with its real value: shot volume
+  (SOG/g, saturating at 5+), power-play role (PP1/PP2 and PP TOI per game), 2-goal games this season, goals in the
+  last 3, and goals / SOG / multi-goal games against tonight's listed starter.
+* Weights live in `twogoal_v74.WEIGHTS` (volume 32%, PP 24%, 2-goal games 18%, streak 13%, vs goalie 13%). A missing
+  signal counts as neutral and is labeled; small samples are shrunk; head-to-head needs 5+ SOG to move the score.
+* Data: the app's situational context and listed starters, the goalie play-by-play counts behind "Who scores most on
+  him" (now also counting multi-goal games per shooter), plus one new cached pull — each pool player's current-season
+  NHL game log (40 players, cached per slate day). The PP / season skater report is paged through (the NHL stats API
+  now returns at most 100 rows per request).
+* Feature flag `FEATURE_TWO_GOAL_WATCH` (default on). Responsive at phone, tablet and desktop widths (chips stack
+  two-up, 13px minimum, theme contrast tokens). Display only: no model, rank, accuracy or log changes.
+
 ## Odds board: merge “Last, First” book names (2026-12-07)
 
 * BetRivers and Unibet send some players as "Horvat, Bo". The board treated that as a second
