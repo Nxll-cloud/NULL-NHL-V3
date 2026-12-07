@@ -118,18 +118,23 @@ def suffix_team_code(value):
     return ESPN_ABBR.get(key, '')
 
 
-def split_name_suffix(name):
-    """Strip a trailing team code/name in parentheses and a trailing jersey number.
+def parse_name_suffix(name):
+    """Strip a trailing team in parentheses and a trailing jersey number.
 
-    Returns (clean_name, team_code). team_code is set only when a real team suffix was
-    stripped, e.g. '(COL)', '( col )', or '(Colorado Avalanche)'. Parentheses that are
-    not a team ('(Nick)') stay in the name. Only trailing suffixes are removed.
+    Returns (clean_name, team_code, jersey_or_None). team_code is set only when a real
+    team suffix was stripped, e.g. '(COL)', '( col )', or '(Colorado Avalanche)'.
+    jersey is the int from a trailing '#25' / '# 25'. Parentheses that are not a team
+    ('(Nick)') stay in the name. Only trailing suffixes are removed.
     """
     s = str(name or '').strip()
-    team = ''
+    team, jersey = '', None
     while s:
         m = _RE_JERSEY_SUFFIX.search(s)
         if m:
+            if jersey is None:
+                digits = re.search(r'\d+', m.group(0))
+                if digits:
+                    jersey = int(digits.group(0))
             s = s[:m.start()].rstrip()
             continue
         m = _RE_PAREN_SUFFIX.search(s)
@@ -140,12 +145,23 @@ def split_name_suffix(name):
                 s = s[:m.start()].rstrip()
                 continue
         break
-    return s, team
+    return s, team, jersey
+
+
+def split_name_suffix(name):
+    """(clean_name, team_code) — see parse_name_suffix."""
+    clean, team, _ = parse_name_suffix(name)
+    return clean, team
+
+
+def suffix_jersey(name):
+    """Trailing '#25' as an int, or None."""
+    return parse_name_suffix(name)[2]
 
 
 def apply_name_suffix(name, team=''):
     """Clean a player name; use a stripped team suffix only when no team was provided."""
-    clean, suffix = split_name_suffix(name)
+    clean, suffix, _ = parse_name_suffix(name)
     provided = str(team or '').strip()
     return (clean or str(name or '').strip()), (provided or suffix)
 

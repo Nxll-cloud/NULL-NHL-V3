@@ -174,7 +174,17 @@ with safe_section('Multi-book odds board'):
     elif not _obd_games:
         _obd_games=_obd.games_from_quotes(_obd_quotes)
     _obd_canon,_obd_rep=_obd.normalize(_obd_quotes,_obd_games,np_day,market_filter=_obd_market)
-    _obd_all=_obd.build_rows(_obd_canon)
+    # Jersey numbers: same snapshot rankings + public NHL roster cache the Numbers tab already uses. No paid calls.
+    _obd_rank=list((np_snapshot or {}).get('rankings') or [])
+    try:
+        import jersey_v61 as _obd_jy
+        _obd_need=_obd_jy.missing_teams(_obd_rank)
+        _obd_maps=v55_rosters_cached(tuple(_obd_need))[0] if _obd_need else None
+        if _obd_maps:
+            _obd_rank=_obd_jy.fill_records(_obd_rank,_obd_jy.merge_maps(_obd_maps))
+    except Exception:
+        pass
+    _obd_all=_obd.build_rows(_obd_canon,jerseys=_obd.jersey_index(_obd_rank))
     # V6.3: every book the feeds returned is a column; this picker (default = all) only narrows the view.
     _obd_books_all=_obd.books(_obd_all)
     _obd_n_built=len(_obd_all)

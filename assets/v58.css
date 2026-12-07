@@ -368,7 +368,9 @@
 .v61-obd .obd-t thead th{position:sticky;top:0;z-index:2;background:var(--bg2);color:var(--mut);font:700 13px var(--fb);letter-spacing:.08em;text-transform:uppercase}
 .v61-obd .obd-t .obd-s{position:sticky;left:0;z-index:1;text-align:left;background:var(--bg2);min-width:150px;max-width:220px;white-space:normal;overflow-wrap:anywhere;box-shadow:1px 0 0 var(--line);container-type:inline-size;container-name:obd-sticky}
 .v61-obd .obd-t thead .obd-s{z-index:3}
-.v61-obd .obd-l{display:block;font:700 14px/1.25 var(--fb);color:var(--ink);overflow-wrap:anywhere}
+.v61-obd .obd-l{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 6px;font:700 14px/1.25 var(--fb);color:var(--ink)}
+.v61-obd .obd-name{overflow-wrap:anywhere;min-width:0}
+.v61-obd .obd-jn{flex:0 0 auto;display:inline-block;padding:1px 6px;border-radius:6px;border:1px solid var(--line);background:var(--bg2);color:var(--mut);font:650 13px/1.2 var(--fb);font-variant-numeric:tabular-nums;white-space:nowrap}
 .v61-obd .obd-s small{display:block;color:var(--dim);font:600 max(13px,.8125rem)/1.35 var(--fb);overflow-wrap:anywhere}
 .v61-obd .obd-g th,.v61-obd .obd-g td{background:linear-gradient(90deg,rgba(178,107,255,.2),rgba(56,225,255,.06));font:800 14px var(--fd);letter-spacing:.08em;color:var(--ink)}
 .v61-obd .obd-g th small{display:inline;margin-left:8px;color:var(--neon);font-size:max(13px,.8125rem)}
@@ -389,8 +391,9 @@
 .v61-obd .obd-note{margin:8px 0 0;color:var(--dim);font-size:13px;line-height:1.45}
 .v61-obd .obd-note.obd-fb{margin:0 0 10px;padding:9px 12px;border-radius:12px;border:1px solid color-mix(in srgb,var(--warn) 45%,transparent);background:color-mix(in srgb,var(--warn) 10%,transparent);color:var(--mut)}
 .v61-obd .obd-fb b{font-weight:600;color:var(--ink)}
-@media (max-width:1024px){.v61-obd .obd-t{font-size:14px}.v61-obd .obd-t th,.v61-obd .obd-t td{padding:8px 10px}.v61-obd .obd-t .obd-s{min-width:140px;max-width:42vw}.v61-obd .obd-l,.v61-obd .obd-leg-txt{font-size:14px}}
-@media (max-width:600px){.v61-obd .obd-t{font-size:14px}.v61-obd .obd-t th,.v61-obd .obd-t td{padding:8px 8px}.v61-obd .obd-t .obd-s{min-width:128px;max-width:46vw}.v61-obd .obd-l,.v61-obd .obd-leg-txt{font-size:14px}}
+@media (max-width:1024px){.v61-obd .obd-t{font-size:14px}.v61-obd .obd-t th,.v61-obd .obd-t td{padding:8px 10px}.v61-obd .obd-t .obd-s{min-width:140px;max-width:42vw}.v61-obd .obd-l,.v61-obd .obd-leg-txt{font-size:14px}.v61-obd .obd-jn{font-size:13px}}
+@media (max-width:768px){.v61-obd .obd-jn{font-size:13px}.v61-obd .obd-l{font-size:14px}}
+@media (max-width:600px){.v61-obd .obd-t{font-size:14px}.v61-obd .obd-t th,.v61-obd .obd-t td{padding:8px 8px}.v61-obd .obd-t .obd-s{min-width:128px;max-width:46vw}.v61-obd .obd-l,.v61-obd .obd-leg-txt{font-size:14px}.v61-obd .obd-jn{font-size:13px}}
 .v61-obd .obd-bestbook{display:block;color:var(--ok);font:700 max(13px,.8125rem)/1.25 var(--fb);overflow-wrap:anywhere}
 .v61-obd .obd-calls{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px;margin:0 0 14px;align-items:stretch;min-width:0}
 .v61-obd .obd-lead{grid-column:1/-1;margin:4px 0 0;color:var(--mut);font:600 max(13px,.8125rem)/1.45 var(--fb);overflow-wrap:anywhere;min-width:0}
@@ -418,7 +421,7 @@
 .v61-obd .obd-int-check .obd-li-stat,.v61-obd .obd-int-check{color:var(--warn)}
 .v61-obd .obd-spark,.v61-obd .obd-k.obd-spark{color:var(--warn);font-weight:800}
 .v61-obd .obd-spark{display:inline-block;font:700 max(13px,.8125rem)/1.2 var(--fb)}
-.v61-obd :is(.obd-k,.obd-tightmark,.obd-spark,.obd-mark,.obd-bestbook,.obd-based,.obd-s small,.obd-leg,.obd-none,.obd-lead,.obd-li-meta,.obd-li-stat,.obd-call-meta,.obd-call-stat,.obd-t thead th,.obd-g th small){font-size:max(13px,.8125rem)}
+.v61-obd :is(.obd-k,.obd-tightmark,.obd-spark,.obd-mark,.obd-bestbook,.obd-based,.obd-s small,.obd-leg,.obd-none,.obd-lead,.obd-li-meta,.obd-li-stat,.obd-call-meta,.obd-call-stat,.obd-t thead th,.obd-g th small,.obd-jn){font-size:max(13px,.8125rem)}
 @media (max-width:1024px){.v61-obd .obd-calls{gap:10px}.v61-obd .obd-call-name{font-size:15px}}
 @media (max-width:767px){.v61-obd .obd-calls{grid-template-columns:1fr}.v61-obd .obd-int,.v61-obd .obd-out{grid-column:1}.v61-obd .obd-call,.v61-obd .obd-out,.v61-obd .obd-int{padding:12px}}
 

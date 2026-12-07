@@ -869,9 +869,11 @@ def normalize(quotes, games, day, now=None, market_filter=MARKET_FILTERS[0]):
         state = game_state(s['game'], now)
         team_code = hpg._team(q.get('team')) or ''
         player = elp.text(q.get('player'))
+        quote_jersey = None
         if not is_line:
             # Strip trailing '(COL)' / '#25' from the name; use the suffix as team only when none was given.
-            player, suffix_team = oddsc.apply_name_suffix(player)
+            clean, suffix_team, quote_jersey = oddsc.parse_name_suffix(player)
+            player = clean or player
             if not team_code:
                 team_code = suffix_team or ''
         if is_line:
@@ -898,12 +900,12 @@ def normalize(quotes, games, day, now=None, market_filter=MARKET_FILTERS[0]):
             line = ln
             # Key on normalized name + team so Stützle/Stutzle and J.T./JT merge; team keeps
             # two different players on opposite sides of the game from collapsing.
-            ident = (s['key'], market, nkey, team_code, line)
+            ident = (s['key'], market, nkey, team_code, line, quote_jersey)
         out.append({'game_key': s['key'], 'away': s['away'], 'home': s['home'], 'start': s['game'].get('start') or s['game'].get('Start (UTC)'),
                     'kind': 'line' if is_line else 'prop', 'market': market, 'label': label, 'order': order,
                     'ident': ident, 'book': book, 'price': price, 'player': player, 'team_code': team_code, 'line': line,
                     'updated': elp.text(q.get('updated_at')), 'source': elp.text(q.get('source')) or 'CSV',
-                    'state': state})
+                    'state': state, 'quote_jersey': quote_jersey})
     report['excluded'] = dict(report['excluded'])
     return out, report
 
@@ -918,9 +920,83 @@ def _put_price(g, book, price, when, source):
         g['prices'][book], g['when'][book], g['src'][book] = price, when, source
 
 
-def _merge_alias_groups(groups):
+def jersey_index(rankings, roster_maps=None):
+    """Name+team -> sweater number, from the same source the Numbers / Life Path tab uses.
+
+    `rankings` is the slate snapshot's ranked-player list (Jersey / Player / Team columns, already
+    filled from the public NHL roster feed). Optional `roster_maps` ({team: {pid: n}}, the
+    v55_rosters_cached shape) fills any still-missing numbers. No paid API calls.
+    """
+    import jersey_v61 as jy
+    recs = [dict(r) for r in (rankings or []) if isinstance(r, dict)]
+    if roster_maps:
+        recs = jy.fill_records(recs, jy.merge_maps(roster_maps))
+    out = []
+    for r in recs:
+        name = str(r.get('Player') or r.get('player') or '').strip()
+        num = jy.norm(r.get('Jersey') if 'Jersey' in r else r.get('jersey'))
+        if not name or num is None:
+            continue
+        team = (hpg._team(r.get('Team') or r.get('team')) or str(r.get('Team') or r.get('team') or '').strip().upper())
+        out.append({'name': name, 'nkey': oddsc.norm_name(name), 'team': team, 'jersey': num})
+    return out
+
+
+def lookup_jersey(player, team, index):
+    """Sweater number for this player+team, or None when unknown or ambiguous."""
+    if not index or not player:
+        return None
+    team = (hpg._team(team) or str(team or '').strip().upper())
+    nkey = oddsc.norm_name(player)
+    hits = []
+    for e in index:
+        if not e.get('nkey'):
+            continue
+        if e['nkey'] != nkey and not oddsc.names_alias(player, e.get('name') or ''):
+            continue
+        if team and e.get('team') and team != e['team']:
+            continue
+        hits.append(e)
+    if team:
+        scoped = [e for e in hits if e.get('team') == team]
+        hits = scoped or []
+    nums = {e['jersey'] for e in hits if e.get('jersey') is not None}
+    return nums.pop() if len(nums) == 1 else None
+
+
+def _quote_jersey(c):
+    try:
+        import jersey_v61 as jy
+        return jy.norm(c.get('quote_jersey') if isinstance(c, dict) else None)
+    except Exception:
+        j = (c or {}).get('quote_jersey') if isinstance(c, dict) else None
+        return int(j) if isinstance(j, int) or (isinstance(j, str) and j.isdigit()) else None
+
+
+def _jersey_conflict(a, b, index):
+    """True when two alias-compatible groups carry conflicting jersey numbers.
+
+    A matching number is a confirming signal only: it never merges groups on its own.
+    Quote suffixes and roster numbers are both consulted; a mismatch blocks the merge.
+    """
+    qa, qb = _quote_jersey(a), _quote_jersey(b)
+    if qa is not None and qb is not None and qa != qb:
+        return True
+    ra = lookup_jersey(a.get('player') or a.get('label'), a.get('team_code'), index)
+    rb = lookup_jersey(b.get('player') or b.get('label'), b.get('team_code'), index)
+    if ra is not None and rb is not None and ra != rb:
+        return True
+    if qa is not None and rb is not None and qa != rb:
+        return True
+    if qb is not None and ra is not None and qb != ra:
+        return True
+    return False
+
+
+def _merge_alias_groups(groups, jerseys=None):
     """Second pass: merge prop groups whose names are aliases (Mitch/Mitchell) on the same game + market + line.
-    Teams must be compatible (same code, or one missing). Line markets are left alone."""
+    Teams must be compatible (same code, or one missing). Conflicting jersey numbers block the merge.
+    Line markets are left alone."""
     items = list(groups.items())
     parent = list(range(len(items)))
 
@@ -944,6 +1020,8 @@ def _merge_alias_groups(groups):
             if ta and tb and ta != tb:
                 continue
             if oddsc.names_alias(ca.get('player') or ca['label'], cb.get('player') or cb['label']):
+                if _jersey_conflict(ca, cb, jerseys):
+                    continue
                 parent[find(j)] = find(i)
     merged = {}
     for i, (ident, g) in enumerate(items):
@@ -955,17 +1033,21 @@ def _merge_alias_groups(groups):
         root['names'] = list(root.get('names') or []) + list(g.get('names') or [])
         names = root['names'] or [root['c'].get('player') or root['c']['label'], g['c'].get('player') or g['c']['label']]
         shown = oddsc.display_name(*names)
+        qa, qb = _quote_jersey(root['c']), _quote_jersey(g['c'])
+        kept_j = qa if qa is not None else qb
         root['c'] = dict(root['c'], player=shown or root['c'].get('player'),
                          label=shown or root['c']['label'],
-                         team_code=root['c'].get('team_code') or g['c'].get('team_code') or '')
+                         team_code=root['c'].get('team_code') or g['c'].get('team_code') or '',
+                         quote_jersey=kept_j)
         for book, price in g['prices'].items():
             _put_price(root, book, price, g['when'].get(book), g['src'].get(book, ''))
     return merged
 
 
-def build_rows(canon, tight=TIGHT_DEFAULT, disc=DISC_DEFAULT):
+def build_rows(canon, tight=TIGHT_DEFAULT, disc=DISC_DEFAULT, jerseys=None):
     """Canonical rows -> board rows (one per identical line), newest price per book wins.
-    Player props are keyed on norm_name + team, then alias-merged (Mitch/Mitchell) within a game."""
+    Player props are keyed on norm_name + team, then alias-merged (Mitch/Mitchell) within a game.
+    jerseys: optional jersey_index(...) from snapshot rankings; attached as row['jersey'] (None if unknown)."""
     groups = {}
     for c in canon:
         g = groups.setdefault(c['ident'], {'c': c, 'prices': {}, 'when': {}, 'src': {}, 'names': []})
@@ -974,7 +1056,7 @@ def build_rows(canon, tight=TIGHT_DEFAULT, disc=DISC_DEFAULT):
         w = pd.to_datetime(c['updated'], utc=True, errors='coerce')
         w = None if pd.isna(w) else w
         _put_price(g, c['book'], c['price'], w, c['source'])
-    groups = _merge_alias_groups(groups)
+    groups = _merge_alias_groups(groups, jerseys)
     rows = []
     for g in groups.values():
         c, prices = g['c'], g['prices']
@@ -984,10 +1066,11 @@ def build_rows(canon, tight=TIGHT_DEFAULT, disc=DISC_DEFAULT):
                 c = dict(c, label=shown, player=shown)
         sp = spread_cents(prices.values())
         best, worst = best_books(prices), best_worst(prices)[1]
+        jersey = None if c.get('kind') == 'line' else lookup_jersey(c.get('player') or c.get('label'), c.get('team_code'), jerseys)
         rows.append({'game_key': c['game_key'], 'away': c['away'], 'home': c['home'], 'start': c['start'], 'kind': c['kind'],
                      'market': c['market'], 'label': c['label'], 'order': c['order'], 'prices': prices, 'sources': g['src'],
                      'n': len(prices), 'spread': sp, 'flag': flag(sp, len(prices), tight, disc), 'best': best, 'worst': worst,
-                     'state': c.get('state') or 'pre'})
+                     'state': c.get('state') or 'pre', 'team_code': c.get('team_code') or '', 'jersey': jersey})
     rows.sort(key=lambda r: (str(r['start'] or ''), r['game_key'], r['order'], r['label']))
     return rows
 
@@ -1448,7 +1531,9 @@ def table_html(rows, book_cols, tight=TIGHT_DEFAULT, disc=DISC_DEFAULT, empty=No
             spark_html = '<span class="obd-spark" title="Interesting discrepancy">⚡</span>' if is_spark else ''
             row_cls = ' '.join(c for c in (row_cls, 'notable' if is_spark else '') if c)
             flags = f'<span class="obd-flags">{spark_html}{tight_html}{best_html}</span>' if (spark_html or tight_html or best_html) else ''
-            trs.append(f'<tr class="obd-r {e(row_cls)}"><th class="obd-s" scope="row"><span class="obd-l">{e(r["label"])}</span>'
+            jn = r.get('jersey')
+            jn_html = f'<span class="obd-jn">#{e(jn)}</span>' if jn is not None else ''
+            trs.append(f'<tr class="obd-r {e(row_cls)}"><th class="obd-s" scope="row"><span class="obd-l"><span class="obd-name">{e(r["label"])}</span>{jn_html}</span>'
                        f'<small>{e(r["market"])} · {r["n"]} book{"s" if r["n"] != 1 else ""}</small>'
                        f'{flags}</th>{"".join(cells)}</tr>')
         body = (f'<div class="obd-w"><table class="obd-t"><thead><tr><th class="obd-s">Line</th>{th}</tr></thead>'

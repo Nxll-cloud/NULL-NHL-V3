@@ -2,6 +2,18 @@
 
 Newest first. Model details: [MODEL_CARD.md](MODEL_CARD.md). Older release notes: [docs/notes/](docs/notes/).
 
+## Odds board: jersey numbers next to player names (2026-12-07)
+
+* Each player row on the multi-book grid shows a small muted "#25" chip next to the name when the
+  number is known, and stays blank when it is not. The chip sits with the name, wraps cleanly, and
+  stays at least 13px on phone, tablet and desktop.
+* Numbers come from the same source as the Numbers / Life Path tab: the slate snapshot’s Jersey
+  column, filled from the public NHL roster feed (api-web.nhle.com, no key) and the existing
+  6-hour roster cache (`v55_rosters_cached`). Matched by player name plus team. No new paid API calls.
+* A trailing "#NN" on a book’s player name is still stripped before matching. A number that agrees
+  with the roster (or with another book’s suffix) confirms a merge; a conflicting number never
+  forces two rows together on its own. Same-name players on opposite teams stay on separate rows.
+
 ## Odds board: merge player names with a team or jersey suffix (2026-12-07)
 
 * Some books (notably Bovada) send player names with a trailing team in parentheses, e.g. "Adam Beckman (COL)",
