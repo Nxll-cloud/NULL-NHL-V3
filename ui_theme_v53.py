@@ -284,13 +284,14 @@ def gap_meter(pct, cap=100.0):
 
 
 def odds_card(player, team, pid, best_price, best_book, low_price, low_book, gap_pct, books,
-              rank_text, identity, season=NHL_SEASON_DEFAULT):
+              rank_text, identity, season=NHL_SEASON_DEFAULT, model_flag='', model_flag_title=None):
     ambiguous = 'Ambiguous' in str(identity)
     ident = badge('Name collision' if ambiguous else 'Unverified identity', 'warn' if ambiguous else 'muted', identity)
+    flag = badge(model_flag, 'ok', model_flag_title) if model_flag else ''   # V7.2: only flagged cards get this extra badge
     return (f'<div class="np-oc"><div class="np-oc-head">{avatar(mug_url(team, pid, season), "md")}'
             f'<div class="np-oc-player"><b>{esc(player)}</b><small>{logo(team, 14) if team_code(team) else ""} '
             f'{esc(team_code(team) or "Team unmatched")} · {esc(rank_text)}</small>'
-            f'<div class="np-oc-badges">{badge(f"{int(books)} books", "odds")}{ident}</div></div>'
+            f'<div class="np-oc-badges">{badge(f"{int(books)} books", "odds")}{flag}{ident}</div></div>'
             f'<div class="np-oc-best"><span>BEST</span><strong>{esc(best_price)}</strong><small>{esc(best_book)}</small></div></div>'
             f'<div class="np-oc-foot"><span>Low {esc(low_price)} · {esc(low_book)}</span>'
             f'<strong>+{fmt_num(gap_pct)}% payout gap</strong></div>{gap_meter(gap_pct)}</div>')

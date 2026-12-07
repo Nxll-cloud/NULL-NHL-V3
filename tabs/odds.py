@@ -1,5 +1,6 @@
 """Null's Playbook V5.6 · odds tab. Executed by tabs.run_tab() inside the app's namespace (split from app.py, unchanged logic)."""
 import html as _odds_html
+import odds_intelligence_v46 as oddsc_mb
 _odds_src_now=st.session_state.get('v46_source','Automatic API')
 st.markdown(v5.tab_head('NULL’S PLAYBOOK · ODDS INTELLIGENCE','Odds Intelligence','Find the strongest prices. Compare the market. Follow your model.',
     chips=[(f'Source · {_odds_src_now}','odds'),('API connected' if _np_key else 'No API key · CSV import available','ok' if _np_key else 'warn'),('Anytime goal scorer','muted')],tone='odds'),unsafe_allow_html=True)
@@ -49,23 +50,34 @@ if selected_frames:
             if not (isinstance(model_ranked,pd.DataFrame) and st.session_state.get('signals_day')==np_day):
                 model_ranked=None
             combined=attach_model(discrepancies,model_ranked)
+            # V7.2 model-backed flag: Model chance (not the V3.2 index) minus the best price's no-vig chance, see odds_intelligence_v46.
+            _mb_margin=oddsc_mb.clamp_margin(st.session_state.get('v72_mb_margin',oddsc_mb.MODEL_BACKED_MARGIN_PTS))
+            _mb_chances=oddsc_mb.load_model_chances(np_day,globals().get('_v56_results'),(np_snapshot or {}).get('rankings')) if model_ranked is not None else {}
+            combined=oddsc_mb.attach_model_edge(combined,_mb_chances,_mb_margin,quotes=price_rows)
             st.markdown(ui.section('Market scanner','Identical event, market and line compared across books','📈','odds'),unsafe_allow_html=True)
             st.caption('Identity verification is required before a price gap can be considered actionable. Name-only provider quotes are unverified.')
             f1,f2,f3,f4=st.columns(4)
             with f1:
-                view_mode=st.selectbox('Sort by',['Biggest discrepancy','Model-backed','Longshots'],key='v46_mode')
+                view_mode=st.selectbox('Sort by',['Biggest discrepancy','Model-backed','Model edge','Longshots'],key='v46_mode')
             with f2:
                 book_min=st.selectbox('Books compared',[2,3,4,5],key='v46_min_books')
             with f3:
                 rank_limit=st.selectbox('Statistical shortlist',['All players','Top 25','Top 50','Top 100'],key='v47_rank_filter')
             with f4:
                 identity_view=st.selectbox('Identity review',['All quotes (unverified)','Flagged name collisions only'],key='v47_identity_view')
+            g1,g2=st.columns(2)
+            with g1:
+                st.number_input('Model-backed margin (pts)',min_value=oddsc_mb.MARGIN_MIN_PTS,max_value=oddsc_mb.MARGIN_MAX_PTS,step=oddsc_mb.MARGIN_STEP_PTS,
+                    value=oddsc_mb.MODEL_BACKED_MARGIN_PTS,key='v72_mb_margin',
+                    help='Flag a prop when the model chance beats the best price’s no-vig chance (implied × 0.86) by at least this many percentage points.')
+            with g2:
+                mb_only=st.checkbox('Model-backed only',key='v72_mb_only',help='Show only props that clear the margin.')
             show=combined[combined['sportsbooks_compared']>=book_min]
             if rank_limit!='All players':
                 show=show[pd.to_numeric(show['model_rank'],errors='coerce')<=int(rank_limit.split()[-1])]
             if identity_view=='Flagged name collisions only':
                 show=show[show['identity_status'].str.startswith('Ambiguous',na=False)]
-            show=order_opportunities(show,view_mode)
+            show=order_opportunities(show,view_mode,model_backed_only=mb_only)
             st.caption('Price gaps compare identical events and markets. A large gap does not establish positive expected value.')
             if show.empty:
                 st.info('No props match these filters.')
@@ -86,8 +98,11 @@ if selected_frames:
                     rank_text=f"Model #{int(rank)}" if pd.notna(rank) else "Model rank unavailable"
                     _team=r.get('team','')
                     _team='' if pd.isna(_team) else _team
+                    _mbf=oddsc_mb.model_backed_label(r['model_edge_pts']) if bool(r.get('model_backed')) else ''
+                    _mbt=(f"Model chance {r['model_chance']*100:.1f}% vs best-price no-vig {r['book_nv_best']*100:.1f}%"
+                          +(f" · consensus no-vig {r['book_nv_consensus']*100:.1f}%" if pd.notna(r.get('book_nv_consensus')) else '')) if _mbf else None
                     st.markdown(ui.odds_card(r['player'],_team,r.get('player_id',''),price_label(r['best_odds']),r['best_sportsbook'],price_label(r['worst_odds']),r['worst_sportsbook'],
-                        r['decimal_price_improvement_pct'],r['sportsbooks_compared'],rank_text,r.get('identity_status','Unverified'),season=SEASON),unsafe_allow_html=True)
+                        r['decimal_price_improvement_pct'],r['sportsbooks_compared'],rank_text,r.get('identity_status','Unverified'),season=SEASON,model_flag=_mbf,model_flag_title=_mbt),unsafe_allow_html=True)
                     with st.expander(f'Compare all sportsbook prices · {r["player"]}',expanded=False):
                         options=quotes_for_market(price_rows,r)
                         options=options[['sportsbook','american_odds','updated_at']].copy()
@@ -98,6 +113,10 @@ if selected_frames:
                 if len(show)>30:
                     st.caption(f'Showing 30 of {len(show)} opportunities. Download the complete comparison below.')
                 st.download_button('Export all comparisons',show.to_csv(index=False),file_name='nulls_playbook_v46_odds.csv',mime='text/csv')
+            if model_ranked is not None and not _mb_chances:
+                st.caption('Model chances for the selected date are not available yet, so no prop can be flagged model-backed.')
+            elif _mb_chances:
+                st.caption(f'Model-backed = model chance minus the best price’s no-vig chance (implied × {oddsc_mb.FAIR_FACTOR}) is at least {_mb_margin:g} pts. Model chance is the app’s goal probability, not the V3.2 index.')
             if model_ranked is None:
                 st.caption('Model rankings for the selected date are not loaded yet; price discrepancies remain available.')
     except ValueError as exc:
