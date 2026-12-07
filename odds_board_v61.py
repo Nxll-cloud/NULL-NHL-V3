@@ -869,6 +869,11 @@ def normalize(quotes, games, day, now=None, market_filter=MARKET_FILTERS[0]):
         state = game_state(s['game'], now)
         team_code = hpg._team(q.get('team')) or ''
         player = elp.text(q.get('player'))
+        if not is_line:
+            # Strip trailing '(COL)' / '#25' from the name; use the suffix as team only when none was given.
+            player, suffix_team = oddsc.apply_name_suffix(player)
+            if not team_code:
+                team_code = suffix_team or ''
         if is_line:
             market = LINE_LABELS[mk]
             if mk == 'totals':

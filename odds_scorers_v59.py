@@ -96,8 +96,63 @@ def book_name(b):
             'caesars': 'Caesars', 'betrivers': 'BetRivers', 'espnbet': 'ESPN BET', 'fanatics': 'Fanatics'}.get(s, str(b or '').strip())
 
 
+# Trailing suffixes some books (notably Bovada) tack onto player names.
+# Only a trailing team in parentheses or a trailing "#25" / "# 25" is removed.
+_RE_JERSEY_SUFFIX = re.compile(r'\s*#\s*\d+\s*$')
+_RE_PAREN_SUFFIX = re.compile(r'\s*\(\s*([^)]+?)\s*\)\s*$')
+
+
+def suffix_team_code(value):
+    """Map a parenthetical suffix to an NHL team code, or '' if it is not a known team."""
+    raw = str(value or '').strip()
+    if not raw:
+        return ''
+    try:
+        from home_pricegap_v61 import _team
+        code = _team(raw)
+        if code:
+            return code
+    except Exception:
+        pass
+    key = re.sub(r'[^A-Za-z]', '', raw).upper()
+    return ESPN_ABBR.get(key, '')
+
+
+def split_name_suffix(name):
+    """Strip a trailing team code/name in parentheses and a trailing jersey number.
+
+    Returns (clean_name, team_code). team_code is set only when a real team suffix was
+    stripped, e.g. '(COL)', '( col )', or '(Colorado Avalanche)'. Parentheses that are
+    not a team ('(Nick)') stay in the name. Only trailing suffixes are removed.
+    """
+    s = str(name or '').strip()
+    team = ''
+    while s:
+        m = _RE_JERSEY_SUFFIX.search(s)
+        if m:
+            s = s[:m.start()].rstrip()
+            continue
+        m = _RE_PAREN_SUFFIX.search(s)
+        if m:
+            code = suffix_team_code(m.group(1))
+            if code:
+                team = team or code
+                s = s[:m.start()].rstrip()
+                continue
+        break
+    return s, team
+
+
+def apply_name_suffix(name, team=''):
+    """Clean a player name; use a stripped team suffix only when no team was provided."""
+    clean, suffix = split_name_suffix(name)
+    provided = str(team or '').strip()
+    return (clean or str(name or '').strip()), (provided or suffix)
+
+
 def norm_name(n):
-    s = unicodedata.normalize('NFKD', str(n or '')).encode('ascii', 'ignore').decode().lower()
+    s, _ = split_name_suffix(n)
+    s = unicodedata.normalize('NFKD', str(s or '')).encode('ascii', 'ignore').decode().lower()
     s = re.sub(r'[^a-z ]', '', s.replace('-', ' '))
     return ' '.join(w for w in s.split() if w not in ('jr', 'sr', 'ii', 'iii'))
 
@@ -121,8 +176,13 @@ def names_alias(a, b):
 
 
 def display_name(*names):
-    """Prefer a diacritic form (Stützle), then punctuation (J.T.), then the longer name (Mitchell)."""
-    opts = [str(n).strip() for n in names if str(n or '').strip()]
+    """Prefer a diacritic form (Stützle), then punctuation (J.T.), then the longer name (Mitchell).
+
+    Team/jersey suffixes are stripped first so 'Adam Beckman (COL)' and 'Elias Nils Pettersson #25'
+    display as the clean name.
+    """
+    opts = [split_name_suffix(n)[0] for n in names if str(n or '').strip()]
+    opts = [o for o in opts if o]
     if not opts:
         return ''
     def score(n):
@@ -138,17 +198,19 @@ def aggregate(quotes):
     groups = {}
     for q in quotes or []:
         a = parse_american(q.get('american'))
-        name = str(q.get('player') or '').strip()
+        name, suffix_team = apply_name_suffix(q.get('player'))
         if a is None or not name:
             continue
         key = (q.get('game') or '', q.get('pid') or norm_name(name))
-        g = groups.setdefault(key, {'player': name, 'team': q.get('team') or '', 'game': q.get('game') or '',
+        g = groups.setdefault(key, {'player': name, 'team': q.get('team') or suffix_team or '', 'game': q.get('game') or '',
                                     'pid': q.get('pid') or '', 'position': q.get('position') or '', 'books': {}, 'updated': ''})
         b = book_name(q.get('book'))
         if b not in g['books'] or decimal(a) > decimal(g['books'][b]):
             g['books'][b] = a
         g['updated'] = max(g['updated'], str(q.get('updated') or ''))
-        for k in ('team', 'pid', 'position'):
+        g['player'] = display_name(g['player'], name) or g['player']
+        g['team'] = g['team'] or q.get('team') or suffix_team or ''
+        for k in ('pid', 'position'):
             g[k] = g[k] or q.get(k) or ''
     rows = []
     for g in groups.values():
@@ -246,7 +308,8 @@ def quotes_from_odds_api(df, idx):
         game = f'{a} @ {h}' if a and h else ''
         if a and h and idx['game_of'] and game not in set(idx['game_of'].values()):
             continue   # an event that is not on this slate (another day)
-        out.append(_attach({'player': r.get('player'), 'team': '', 'game': game, 'book': r.get('sportsbook'),
+        name, suffix_team = apply_name_suffix(r.get('player'))
+        out.append(_attach({'player': name, 'team': suffix_team, 'game': game, 'book': r.get('sportsbook'),
                             'american': r.get('american_odds'), 'updated': r.get('updated_at')}, idx, (a, h) if a else ()))
     return out
 

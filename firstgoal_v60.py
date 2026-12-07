@@ -68,7 +68,8 @@ def quotes_from_records(records, idx=None):
         if str(r.get('market') or '') != MARKET:
             continue
         price = oddsc.parse_american(r.get('american_odds'))
-        name = str(r.get('player') or '').strip()
+        raw = str(r.get('player') or '').strip()
+        name, suffix_team = oddsc.apply_name_suffix(raw)
         if price is None or not name:
             continue
         a, h = str(r.get('away_team') or ''), str(r.get('home_team') or '')
@@ -79,7 +80,7 @@ def quotes_from_records(records, idx=None):
                 game, teams = f'{aa} @ {hh}', (aa, hh)
                 if idx['game_of'] and game not in set(idx['game_of'].values()):
                     continue   # not on this slate
-        q = {'player': name, 'team': '', 'game': game, 'book': oddsc.book_name(r.get('sportsbook')), 'price': int(price),
+        q = {'player': name, 'team': suffix_team, 'game': game, 'book': oddsc.book_name(r.get('sportsbook')), 'price': int(price),
              'updated': str(r.get('updated_at') or ''), 'pid': ''}
         if idx:
             oddsc._attach(q, idx, teams)
@@ -100,7 +101,8 @@ def aggregate(quotes):
         best = max(g, key=lambda q: (q['price'], q['book']))
         ref = statistics.median(american_to_prob(q['price']) for q in g)
         bp = american_to_prob(best['price'])
-        out.append({'game': game, 'player': g[0]['player'], 'pid': _pid(next((q['pid'] for q in g if q.get('pid')), None)),
+        shown = oddsc.display_name(*(q['player'] for q in g)) or g[0]['player']
+        out.append({'game': game, 'player': shown, 'pid': _pid(next((q['pid'] for q in g if q.get('pid')), None)),
                     'team': next((q['team'] for q in g if q.get('team')), ''), 'books': len({q['book'] for q in g}),
                     'best_book': best['book'], 'best_odds': int(best['price']), 'median_pct': round(ref * 100, 2),
                     'best_pct': round(bp * 100, 2), 'gap_pp': round((ref - bp) * 100, 2), 'fair': fair_american(ref),

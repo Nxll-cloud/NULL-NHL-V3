@@ -2,6 +2,19 @@
 
 Newest first. Model details: [MODEL_CARD.md](MODEL_CARD.md). Older release notes: [docs/notes/](docs/notes/).
 
+## Odds board: merge player names with a team or jersey suffix (2026-12-07)
+
+* Some books (notably Bovada) send player names with a trailing team in parentheses, e.g. "Adam Beckman (COL)",
+  or a trailing jersey number, e.g. "Elias Nils Pettersson #25". The board treated those as a second player.
+  The shared name cleanup now strips a trailing team code or full team name in parentheses, and a trailing
+  "#25" / "# 25", before matching. The clean name is what the board displays.
+* If the quote has no team, the stripped suffix fills it. A suffix that conflicts with a provided team is
+  ignored (the provided team wins) and the name is still cleaned. Two genuinely different players with the
+  same name on opposite teams in the same game stay on separate rows. Parentheses that are not a team
+  (for example "Nicholas (Nick) Suzuki") are left alone.
+* The same cleanup applies to Projected scorers, the first-goal board, and Market scanner name matching,
+  through one shared helper (`odds_scorers_v59.split_name_suffix`).
+
 ## Odds board: readable edge flags and a connected top-to-grid story (2026-12-07)
 
 * Edge flags on the multi-book board — ⚡, Tight, ✓ Best / Off / Way off, and the legend chips —

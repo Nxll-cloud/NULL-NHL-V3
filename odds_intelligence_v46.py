@@ -6,6 +6,7 @@ from playbook_odds import compare_odds
 import odds_scorers_v59 as _osc   # implied / no_vig / FAIR_FACTOR: the SAME vig strip as Projected scorers (odds); never duplicated
 
 def normalized_name(value):
+    value=_osc.split_name_suffix(value)[0]
     value=unicodedata.normalize("NFKD",str(value or ""))
     value="".join(c for c in value if not unicodedata.combining(c))
     return re.sub(r"[^a-z0-9]+","",value.casefold())

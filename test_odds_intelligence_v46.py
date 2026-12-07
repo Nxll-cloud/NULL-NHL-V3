@@ -6,6 +6,7 @@ def sample():
 
 def test_name_normalization():
     assert normalized_name("José O’Neill")==normalized_name("Jose O Neill")
+    assert normalized_name("Adam Beckman (COL)")==normalized_name("Adam Beckman")
 
 def test_model_join():
     ranked=pd.DataFrame([{"Player":"Kirill Kaprizov","Team":"MIN","Player ID":123,"Statistical rank":1,"V3.2 Adjusted Index":156.2}])
