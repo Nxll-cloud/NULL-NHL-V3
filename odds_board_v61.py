@@ -1240,6 +1240,32 @@ def shortest_favorite(rows):
             'best_book': book, 'best_price': price, 'n': r.get('n') or 0, 'based_on': 'odds', 'row': r}
 
 
+def _row_id(r):
+    return (r.get('game_key') or '', r.get('label') or '', r.get('market') or '')
+
+
+def per_game_marks(rows):
+    """Per-game 🎯 tightest consensus and ⭐ shortest-priced favorite, same rules as the top cards.
+
+    Grouped by (game_key, market) so Anytime and First goal stay separate. At most one of each
+    mark per group. Tightest needs 2+ books, so a game with too few books gets no 🎯. Ties use
+    the same deterministic order as tightest_consensus / shortest_favorite.
+    -> {row_id: set of 'cons' and/or 'fav'}
+    """
+    groups = {}
+    for r in rows or []:
+        groups.setdefault((r.get('game_key') or '', r.get('market') or ''), []).append(r)
+    out = {}
+    for group in groups.values():
+        tight = tightest_consensus(group)
+        fav = shortest_favorite(group)
+        if tight and tight.get('row') is not None:
+            out.setdefault(_row_id(tight['row']), set()).add('cons')
+        if fav and fav.get('row') is not None:
+            out.setdefault(_row_id(fav['row']), set()).add('fav')
+    return out
+
+
 def list_outliers(rows, disc=DISC_DEFAULT, red=RED_DEFAULT, limit=8):
     """Biggest off-consensus books (amber > 20¢, red > 40¢ from the median of the other books).
 
@@ -1328,9 +1354,17 @@ def _outliers_html(outs, e=None):
     return f'<article class="obd-call obd-out" aria-label="Outliers">{head}{body}</article>'
 
 
-def _lead(text, market=''):
+def _lead(text, market='', tag='p'):
     """One-line section lead-in; names the selected market when there is one ('Where books agree · First goal scorer.')."""
-    return f'<p class="obd-lead">{html.escape(text)}' + (f' · {html.escape(market)}' if market else '') + '.</p>'
+    body = html.escape(text) + (f' · {html.escape(market)}' if market else '') + '.'
+    return f'<{tag} class="obd-lead">{body}</{tag}>'
+
+
+def _section(kind, title, market, inner):
+    """One bordered section box with the narrative lead as its header."""
+    label = html.escape(title)
+    return (f'<section class="obd-sec obd-sec-{kind}" aria-label="{label}">'
+            f'{_lead(title, market, tag="h3")}{inner}</section>')
 
 
 def callouts_html(rows, disc=DISC_DEFAULT, red=RED_DEFAULT, interesting=None, market=''):
@@ -1381,13 +1415,13 @@ def callouts_html(rows, disc=DISC_DEFAULT, red=RED_DEFAULT, interesting=None, ma
                     '<p>No prices on this board to pick a favorite.</p></article>')
     int_html = _interesting_html(interesting, e)
     out_html = _outliers_html(outs, e)
-    agree = _lead('Where books agree', market)
-    disagree = _lead('Where they disagree in a way worth a look', market)
-    pack = _lead('Single books far off the pack', market)
+    agree = _section('agree', 'Where books agree', market,
+                     f'<div class="obd-calls">{tight_card}{fav_card}</div>')
+    disagree = _section('disc', 'Where they disagree in a way worth a look', market, int_html)
+    pack = _section('out', 'Single books far off the pack', market, out_html)
     # The wrapper carries the board's CSS scope (.v61-obd): the Odds tab renders these cards in their own html_block,
     # outside the table's <section class="v61-obd">, and without it none of the card styling applied in the live app.
-    return (f'<div class="v61-obd obd-callwrap"><div class="obd-calls">'
-            f'{agree}{tight_card}{fav_card}{disagree}{int_html}{pack}{out_html}</div></div>')
+    return f'<div class="v61-obd obd-callwrap">{agree}{disagree}{pack}</div>'
 
 
 # ------------------------------------------------------------------ html
@@ -1516,8 +1550,8 @@ def table_html(rows, book_cols, tight=TIGHT_DEFAULT, disc=DISC_DEFAULT, empty=No
     legend = (_lead('The full board', market).replace('class="obd-lead"', 'class="obd-lead obd-lead-board"') +
               '<p class="obd-leg-txt">Green = Best · Amber = Off · Red = Way off. '
               'A Tight badge means the books on that line agree closely. '
-              'Tightest consensus is the line whose books agree most closely. '
-              'Shortest-priced favorite is the shortest-priced player on the board, based on odds. '
+              '🎯 Tightest consensus is the line whose books agree most closely in that game, and the card above. '
+              '⭐ Shortest-priced favorite is the shortest-priced player in that game, based on odds, and the card above. '
               + spark_txt +
               'A best price stays green even when it is far from the others.</p>'
               '<div class="obd-leg"><span class="obd-k best">Best</span><span class="obd-k amber">Off</span>'
@@ -1541,6 +1575,7 @@ def table_html(rows, book_cols, tight=TIGHT_DEFAULT, disc=DISC_DEFAULT, empty=No
         ncol = len(book_cols) + 1
         th = ''.join(f'<th class="obd-b">{e(b)}</th>' for b in book_cols)
         trs, last = [], None
+        game_marks = per_game_marks(rows)
         for r in rows:
             if r['game_key'] != last:
                 last = r['game_key']
@@ -1569,11 +1604,16 @@ def table_html(rows, book_cols, tight=TIGHT_DEFAULT, disc=DISC_DEFAULT, empty=No
             tight_html = '<span class="obd-tightmark">Tight</span>' if is_tight else ''
             is_spark = (r.get('game_key') or '', r.get('label') or '', r.get('market') or '') in spark_keys
             spark_html = '<span class="obd-spark" title="Interesting discrepancy">⚡</span>' if is_spark else ''
+            marks = game_marks.get(_row_id(r), set())
+            cons_html = f'<span class="obd-row-cons" title="Tightest consensus in this game">{_sym("🎯")}</span>' if 'cons' in marks else ''
+            fav_html = f'<span class="obd-row-fav" title="Shortest-priced favorite in this game">{_sym("⭐")}</span>' if 'fav' in marks else ''
+            # Fixed order next to the name: jersey, then 🎯, ⭐, ⚡. Tight and Best stay in the flags row underneath.
+            rowmarks = f'<span class="obd-rowmarks">{cons_html}{fav_html}{spark_html}</span>' if (cons_html or fav_html or spark_html) else ''
             row_cls = ' '.join(c for c in (row_cls, 'notable' if is_spark else '') if c)
-            flags = f'<span class="obd-flags">{spark_html}{tight_html}{best_html}</span>' if (spark_html or tight_html or best_html) else ''
+            flags = f'<span class="obd-flags">{tight_html}{best_html}</span>' if (tight_html or best_html) else ''
             jn = r.get('jersey')
             jn_html = f'<span class="obd-jn">#{e(jn)}</span>' if jn is not None else ''
-            trs.append(f'<tr class="obd-r {e(row_cls)}"><th class="obd-s" scope="row"><span class="obd-l"><span class="obd-name">{e(r["label"])}</span>{jn_html}</span>'
+            trs.append(f'<tr class="obd-r {e(row_cls)}"><th class="obd-s" scope="row"><span class="obd-l"><span class="obd-name">{e(r["label"])}</span>{jn_html}{rowmarks}</span>'
                        f'<small>{e(r["market"])} · {r["n"]} book{"s" if r["n"] != 1 else ""}</small>'
                        f'{flags}</th>{"".join(cells)}</tr>')
         body = (f'<div class="obd-w"><table class="obd-t"><thead><tr><th class="obd-s">Line</th>{th}</tr></thead>'

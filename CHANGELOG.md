@@ -2,6 +2,19 @@
 
 Newest first. Model details: [MODEL_CARD.md](MODEL_CARD.md). Older release notes: [docs/notes/](docs/notes/).
 
+## Odds board: section boxes and per-game 🎯 / ⭐ row marks (2026-12-07)
+
+* The top of the multi-book board is three bordered sections with headers: "Where books agree"
+  (Tightest consensus 🎯 and Shortest-priced favorite ⭐, side by side; stacked on phone),
+  "Where they disagree in a way worth a look" (⚡ discrepancies), and "Single books far off the pack"
+  (Outliers). The cards keep their ⭐/🎯/⚡ symbols and the market-aware lead-ins. The grid cells are unchanged.
+* Grid rows now mark the Tightest consensus 🎯 and Shortest-priced favorite ⭐ for each game (same
+  rules as the cards; at most one of each per game and market). Symbols sit after the jersey chip in
+  a fixed order (🎯, ⭐, ⚡); a long name ellipsizes before them. The legend explains both the cards
+  and the per-game row marks. Works for Anytime goal and First goal scorer.
+* The callouts html_block still carries the `.v61-obd` CSS scope so the section boxes style correctly
+  on the live Odds tab.
+
 ## Odds board: First goal scorer next to Anytime goal (2026-12-07)
 
 * New Market choice "First goal scorer (Yes)" on the multi-book odds board, right after "Anytime goal (Yes)".

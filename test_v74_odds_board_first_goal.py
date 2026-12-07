@@ -77,7 +77,8 @@ def test_cards_and_lead_ins_name_the_selected_market():
     a = ob.callouts_html(rows, interesting=hits, market='Anytime goal')
     assert 'Where books agree · Anytime goal.' in a
     # No market given: exactly the previous wording.
-    assert '<p class="obd-lead">Where books agree.</p>' in ob.callouts_html(rows, interesting=hits)
+    assert '<h3 class="obd-lead">Where books agree.</h3>' in ob.callouts_html(rows, interesting=hits)
+    assert 'class="obd-sec obd-sec-agree"' in ob.callouts_html(rows, interesting=hits)
 
 
 def test_same_player_anytime_vs_first_goal_never_merge():
@@ -249,6 +250,6 @@ def test_apptest_empty_first_goal_market_is_a_neutral_message(monkeypatch, tmp_p
 def test_callout_block_carries_the_board_css_scope_when_rendered_alone():
     rows, _ = _rows()
     h = ob.callouts_html(rows, market='First goal scorer')
-    assert h.startswith('<div class="v61-obd obd-callwrap"><div class="obd-calls">')
+    assert h.startswith('<div class="v61-obd obd-callwrap">') and 'class="obd-calls"' in h and 'class="obd-sec' in h
     css = open('assets/v58.css', encoding='utf-8').read()
     assert '.v61-obd .obd-calls{display:grid' in css      # the rule the wrapper makes apply

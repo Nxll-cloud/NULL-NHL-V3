@@ -143,11 +143,8 @@ def test_card_symbols_and_legend_chips():
     assert 'obd-k obd-cons' in board and 'obd-k obd-fav' in board
     assert re.search(r'<span class="obd-sym" aria-hidden="true">🎯</span> Tightest consensus', board)
     assert re.search(r'<span class="obd-sym" aria-hidden="true">⭐</span> Shortest-priced favorite', board)
-    assert 'Tightest consensus is the line whose books agree most closely' in board
-    assert 'Shortest-priced favorite is the shortest-priced player on the board, based on odds' in board
-    # No new symbols on grid player rows (only the existing ⚡ when a line is notable)
-    body = board.split('<tbody>', 1)[-1]
-    assert '🎯' not in body and '⭐' not in body
+    assert 'Tightest consensus is the line whose books agree most closely in that game, and the card above' in board
+    assert 'Shortest-priced favorite is the shortest-priced player in that game, based on odds, and the card above' in board
     css = open('assets/v58.css', encoding='utf-8').read()
     assert '.v61-obd .obd-sym{flex:0 0 auto' in css
     assert '.obd-sym' in css and 'font-size:max(13px,.8125rem)' in css
