@@ -81,7 +81,8 @@ def test_default_view_is_price_gap_scope_and_rows():
 def test_started_games_and_off_slate_events_are_excluded():
     later = datetime(2026, 11, 22, 18, 0, tzinfo=timezone.utc)                     # CAR@NYR started
     rows = ob.build_rows(ob.normalize(_quotes(), GAMES, DAY, now=later)[0])
-    assert [r['label'] for r in rows] == ['Leon Draisaitl']
+    assert [r['label'] for r in rows] == ['Artemi Panarin', 'Leon Draisaitl']      # default: whole slate
+    assert [r['label'] for r in ob.filter_rows(rows, pregame_only=True)] == ['Leon Draisaitl']
     _, rep = ob.normalize(_quotes(), GAMES[1:], DAY, now=NOW)
     assert rep['excluded'].get('event not on this slate')
 
@@ -151,7 +152,8 @@ def test_empty_states_reuse_price_gap_reasons():
     assert E(has_key=True, live_error='Odds provider rate limit or quota reached (429).')[0] == 'Odds feed unavailable'
     assert E(has_key=True)[0] == 'No live quotes right now'
     assert E(games=[])[0] == 'No games on this slate'
-    assert E(now=datetime(2026, 11, 23, 9, 0, tzinfo=timezone.utc))[0] == 'Every game has started'
+    assert E(now=datetime(2026, 11, 23, 9, 0, tzinfo=timezone.utc), pregame_only=True)[0] == 'Every game has started'
+    assert E(now=datetime(2026, 11, 23, 9, 0, tzinfo=timezone.utc))[0] != 'Every game has started'  # default shows the whole slate
     assert E(has_key=True, market_filter='Total', lines_error='The Odds API: x')[0] == 'Game lines unavailable'
     assert E(has_key=True, n_rows_unfiltered=3)[0] == 'No lines match these filters'
     assert 'Odds key not found' in ob.table_html([], [], empty=E())
@@ -276,8 +278,11 @@ def test_key_discovery_locations_only_and_sidebar_stamp():
 def test_odds_tab_wiring_appends_section_only():
     src = open('tabs/odds.py', encoding='utf-8').read()
     assert src.index("st.info('No sportsbook quotes available for the selected source.')") < src.index('import odds_board_v61 as _obd')
-    for k in ("key='v61_obd_market'", "key='v61_obd_flag'", "key='v61_obd_search'"):
+    for k in ("key='v61_obd_market'", "key='v61_obd_flag'", "key='v61_obd_search'",
+              "key='v61_obd_game'", "key='v61_obd_state'"):
         assert k in src
+    assert "index=0,key='v61_obd_game'" in src
+    assert '_obd.game_choices(_obd_games)' in src and '_obd.GAME_ALL' in src
     assert "key='v61_obd_tight'" not in src and "key='v61_obd_disc'" not in src
     assert 'Tight under' not in src and 'Discrepancy over' not in src
     app = open('app.py', encoding='utf-8').read()

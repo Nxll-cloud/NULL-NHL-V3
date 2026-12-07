@@ -109,14 +109,22 @@ else:
 import odds_board_v61 as _obd
 with safe_section('Multi-book odds board'):
     st.markdown(ui.section('Multi-book odds board','Same line across every sportsbook · green is the best price','📊','odds'),unsafe_allow_html=True)
+    _obd_games=(np_snapshot or {}).get('games') or []
     _obd_c1,_obd_c2=st.columns([3,2])
     with _obd_c1:
         _obd_market=st.selectbox('Market',list(_obd.MARKET_FILTERS),index=0,key='v61_obd_market')
     with _obd_c2:
         _obd_flag=(st.segmented_control('Show',list(_obd.FLAG_FILTERS),default='All',key='v61_obd_flag') if hasattr(st,'segmented_control')
                    else st.radio('Show',list(_obd.FLAG_FILTERS),horizontal=True,key='v61_obd_flag')) or 'All'
+    _obd_c3,_obd_c4=st.columns([3,2])
+    with _obd_c3:
+        _obd_game=st.selectbox('Game',_obd.game_choices(_obd_games),index=0,key='v61_obd_game')
+    with _obd_c4:
+        _obd_state=(st.segmented_control('Games shown',list(_obd.STATE_FILTERS),default=_obd.GAME_ALL,key='v61_obd_state') if hasattr(st,'segmented_control')
+                    else st.radio('Games shown',list(_obd.STATE_FILTERS),horizontal=True,key='v61_obd_state')) or _obd.GAME_ALL
     _obd_q=st.text_input('Team or game search',value='',key='v61_obd_search',placeholder='e.g. NYR, Rangers, CAR @ NYR, a player')
-    _obd_games=(np_snapshot or {}).get('games') or []
+    _obd_pre=_obd_state=='Pre-game only'
+    _obd_gkey=_obd.game_key_for(_obd_games,_obd_game)
     _obd_quotes,_obd_lerr,_obd_notes=_np_shared_quotes,None,[]
     _obd_cache_get=lambda f,k,r,m:np_quote_cache().get(f,k,r,m)
     # V6.3: SportsGameOdds anytime props (bet365, Pinnacle ...) from the same cached SGO response as its game lines.
@@ -135,7 +143,7 @@ with safe_section('Multi-book odds board'):
     # labelled) and say why the multi-book feed is empty. Nothing changes when the keyed feeds have rows.
     _obd_primary_canon,_obd_primary_rep=_obd.normalize(_obd_quotes,_obd_games,np_day,market_filter=_obd_market)
     _obd_primary_reason=None if _obd_primary_canon else _obd.empty_reason(_obd_market,_np_source,bool(_np_key),_np_live_error,_np_shared_error,
-        _np_shared_quotes,_obd_primary_rep,_obd_games,lines_error=_obd_lerr,n_rows_unfiltered=0)
+        _np_shared_quotes,_obd_primary_rep,_obd_games,lines_error=_obd_lerr,n_rows_unfiltered=0,pregame_only=_obd_pre)
     _obd_used=[]
     if _obd_primary_reason and _obd_primary_reason[0] not in ('No games on this slate','Every game has started'):
         _obd_idx=oddsc.slate_index(_obd_games,(np_snapshot or {}).get('rankings') or [])
@@ -153,9 +161,10 @@ with safe_section('Multi-book odds board'):
         _obd_all=_obd.restrict_books(_obd_all,_obd_pick)
     elif _obd_books_all:
         st.caption(f'Sportsbooks available: {_obd_books_all[0]} only.')
-    _obd_rows=_obd.filter_rows(_obd_all,_obd_flag,_obd_q)
+    _obd_rows=_obd.filter_rows(_obd_all,_obd_flag,_obd_q,game_key=_obd_gkey,pregame_only=_obd_pre)
     _obd_empty=None if _obd_rows else _obd.empty_reason(_obd_market,_np_source,bool(_np_key),_np_live_error,_np_shared_error,_np_shared_quotes,
-                                                        _obd_rep,_obd_games,lines_error=_obd_lerr,n_rows_unfiltered=len(_obd_all) or _obd_n_built)
+                                                        _obd_rep,_obd_games,lines_error=_obd_lerr,n_rows_unfiltered=len(_obd_all) or _obd_n_built,
+                                                        pregame_only=_obd_pre)
     _obd_d=sum(1 for r in _obd_all if _obd._row_has_disc(r['prices']))
     _obd_note=(f'{len(_obd_rows)} of {len(_obd_all)} lines · {_obd_d} with a discrepanc{"y" if _obd_d==1 else "ies"}'+(' · '+'; '.join(_obd_notes) if _obd_notes else '')
                +(f' · {st.session_state["v61_odds_failover"]}' if st.session_state.get('v61_odds_failover') else '')) if _obd_all else ''

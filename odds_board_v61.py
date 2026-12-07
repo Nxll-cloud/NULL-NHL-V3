@@ -5,8 +5,9 @@ simpleodds.app lays out odds.
 
 Data (no new provider for props):
   * Player props: the app's existing shared quotes (The Odds API anytime-goal fetch, 30-min QuoteCache, and/or the
-    uploaded CSV, per the Odds source setting). Default view = the Home price-gap scope (9b53945): tonight's slate,
-    pre-game, Yes side of anytime goal, no line, mapped to a unique slate game (home_pricegap_v61).
+    uploaded CSV, per the Odds source setting). Default view = tonight's full slate (every game, including started
+    or finished ones), Yes side of anytime goal, no line, mapped to a unique slate game (home_pricegap_v61).
+    A Game selectbox (default "All games") and a "Pre-game only" filter can narrow it; those are off the default.
   * Game lines (moneyline, puck line, total): fetched ONLY when a game-line market is selected, through the same
     QuoteCache (30 min healthy). The Odds API: one bulk /sports/icehockey_nhl/odds call for all events
     (markets=h2h,spreads,totals, region us; documented cost 1 credit per market per region = ~3 credits per refresh,
@@ -96,6 +97,8 @@ MARKET_FILTERS = ('Anytime goal (Yes)', 'All player props', 'Moneyline', 'Puck l
 LINE_FILTERS = {'Moneyline': ('Moneyline',), 'Puck line': ('Puck line',), 'Total': ('Total',),
                 'All game lines': ('Moneyline', 'Puck line', 'Total'), 'Everything': ('Moneyline', 'Puck line', 'Total')}
 FLAG_FILTERS = ('All', 'Discrepancy')
+GAME_ALL = 'All games'
+STATE_FILTERS = (GAME_ALL, 'Pre-game only')
 LINE_LABELS = {'h2h': 'Moneyline', 'spreads': 'Puck line', 'totals': 'Total'}
 CAPTION = ('Green is the best payout for you (highest American odds). Ties all get green. Amber means that book '
            'differs from the middle of the other books; red means it is way off. A best price stays green even when it is '
@@ -506,8 +509,32 @@ def _fmt_line(v, signed):
     return ('+' + s if f > 0 else s) if signed else s
 
 
+def game_choices(games):
+    """Selectbox labels for the Game filter: All games first, then each slate matchup."""
+    out, seen = [GAME_ALL], {GAME_ALL}
+    for s in hpg._slate_games(games):
+        label = f"{s['away']} @ {s['home']}"
+        if label in seen:
+            label = f"{label} ({s['key']})"
+        seen.add(label)
+        out.append(label)
+    return out
+
+
+def game_key_for(games, choice):
+    """Slate game_key for a game_choices() label, or '' for All games / an unknown label."""
+    if not choice or choice == GAME_ALL:
+        return ''
+    for s in hpg._slate_games(games):
+        label = f"{s['away']} @ {s['home']}"
+        if choice in (label, f"{label} ({s['key']})"):
+            return s['key']
+    return ''
+
+
 def normalize(quotes, games, day, now=None, market_filter=MARKET_FILTERS[0]):
-    """Shared-schema quotes -> canonical rows for the board, scoped to the slate date, unstarted games.
+    """Shared-schema quotes -> canonical rows for the board, scoped to the slate date (every game).
+    Started and finished games stay in; the optional Pre-game only filter drops them later.
     -> (list of dicts, report)."""
     now = now or datetime.now(timezone.utc)
     report = {'received': len(quotes) if isinstance(quotes, pd.DataFrame) else 0, 'excluded': Counter()}
@@ -544,9 +571,7 @@ def normalize(quotes, games, day, now=None, market_filter=MARKET_FILTERS[0]):
         if reason:
             report['excluded'][reason] += 1
             continue
-        if game_state(s['game'], now) != 'pre':
-            report['excluded']['game started or final'] += 1
-            continue
+        state = game_state(s['game'], now)
         team_code = hpg._team(q.get('team')) or ''
         player = elp.text(q.get('player'))
         if is_line:
@@ -577,7 +602,8 @@ def normalize(quotes, games, day, now=None, market_filter=MARKET_FILTERS[0]):
         out.append({'game_key': s['key'], 'away': s['away'], 'home': s['home'], 'start': s['game'].get('start') or s['game'].get('Start (UTC)'),
                     'kind': 'line' if is_line else 'prop', 'market': market, 'label': label, 'order': order,
                     'ident': ident, 'book': book, 'price': price, 'player': player, 'team_code': team_code, 'line': line,
-                    'updated': elp.text(q.get('updated_at')), 'source': elp.text(q.get('source')) or 'CSV'})
+                    'updated': elp.text(q.get('updated_at')), 'source': elp.text(q.get('source')) or 'CSV',
+                    'state': state})
     report['excluded'] = dict(report['excluded'])
     return out, report
 
@@ -660,7 +686,8 @@ def build_rows(canon, tight=TIGHT_DEFAULT, disc=DISC_DEFAULT):
         best, worst = best_books(prices), best_worst(prices)[1]
         rows.append({'game_key': c['game_key'], 'away': c['away'], 'home': c['home'], 'start': c['start'], 'kind': c['kind'],
                      'market': c['market'], 'label': c['label'], 'order': c['order'], 'prices': prices, 'sources': g['src'],
-                     'n': len(prices), 'spread': sp, 'flag': flag(sp, len(prices), tight, disc), 'best': best, 'worst': worst})
+                     'n': len(prices), 'spread': sp, 'flag': flag(sp, len(prices), tight, disc), 'best': best, 'worst': worst,
+                     'state': c.get('state') or 'pre'})
     rows.sort(key=lambda r: (str(r['start'] or ''), r['game_key'], r['order'], r['label']))
     return rows
 
@@ -676,12 +703,17 @@ def _row_has_disc(prices, disc=DISC_DEFAULT, red=RED_DEFAULT):
     return any(m in ('amber', 'red') for m in classify_books(prices, disc=disc, red=red).values())
 
 
-def filter_rows(rows, flag_filter='All', search=''):
+def filter_rows(rows, flag_filter='All', search='', game_key='', pregame_only=False):
     want_disc = flag_filter == 'Discrepancy'
     want_tight = flag_filter == 'Tight'   # kept so older callers still work; the UI no longer offers it
     q = str(search or '').strip().casefold()
+    want_game = str(game_key or '')
     out = []
     for r in rows:
+        if pregame_only and r.get('state') != 'pre':
+            continue
+        if want_game and r.get('game_key') != want_game:
+            continue
         if want_disc and not _row_has_disc(r['prices']):
             continue
         if want_tight and r['flag'] != 'tight':
@@ -698,14 +730,16 @@ def filter_rows(rows, flag_filter='All', search=''):
 # ------------------------------------------------------------------ empty states
 
 def empty_reason(market_filter, source, has_key, live_error, shared_error, quotes, report, games, now=None, lines_error=None,
-                 n_rows_unfiltered=0):
+                 n_rows_unfiltered=0, pregame_only=False):
     """(title, body) when the board has no rows; reuses the Home price-gap reasons for the prop feed."""
     now = now or datetime.now(timezone.utc)
     slate = [g for g in (games or []) if isinstance(g, dict)]
     if not slate:
         return 'No games on this slate', 'There are no NHL games on the selected date, so there is nothing to compare.'
-    if all(game_state(g, now) != 'pre' for g in slate):
-        return 'Every game has started', 'All of tonight’s games have started or finished; the board compares pre-game prices only.'
+    if pregame_only and all(game_state(g, now) != 'pre' for g in slate):
+        return ('Every game has started',
+                'All of tonight’s games have started or finished. Switch Games shown to All games to see prices '
+                'on started games, or come back for the next slate.')
     if n_rows_unfiltered:
         return 'No lines match these filters', 'Try All, turn off the Discrepancy filter, or clear the search.'
     lines = market_filter in LINE_FILTERS
@@ -856,7 +890,7 @@ def table_html(rows, book_cols, tight=TIGHT_DEFAULT, disc=DISC_DEFAULT, empty=No
               '<div class="obd-leg"><span class="obd-k best">Best price</span><span class="obd-k amber">Differs</span>'
               '<span class="obd-k red">Way off</span><span class="obd-k na">— no price</span></div>')
     head = ('<div class="sh"><h3>Multi-book odds board</h3><p>Same line, every book, side by side · '
-            'pre-game, tonight’s slate · display only</p></div>')
+            'tonight’s slate · all games · display only</p></div>')
     if diag:
         head += f'<p class="obd-diag">{e(diag)}</p>'
     if empty:
