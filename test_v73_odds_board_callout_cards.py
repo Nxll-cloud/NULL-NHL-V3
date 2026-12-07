@@ -119,3 +119,36 @@ def test_edge_flag_css_is_width_aware_and_13px_minimum():
     assert '.v61-obd .obd-int,.v61-obd .obd-out{grid-column:1/-1}' in css
     # Tightest + favorite stay side by side at 768px+; lists stack in reading order.
     assert re.search(r'\.v61-obd \.obd-calls\{[^}]*grid-template-columns:1fr 1fr', css)
+
+
+def test_card_symbols_and_legend_chips():
+    """🎯 on Tightest consensus, ⭐ on Shortest-priced favorite; both in the legend; emoji is decorative."""
+    rows = _rows()
+    h = ob.callouts_html(rows)
+    assert 'Tightest consensus' in h and 'Shortest-priced favorite' in h
+    assert 'Based on odds' in h
+    # Decorative emoji are aria-hidden; heading text and aria-labels stay text-only.
+    assert 'aria-label="Tightest consensus"' in h
+    assert 'aria-label="Shortest-priced favorite"' in h
+    assert 'aria-label="🎯' not in h and 'aria-label="⭐' not in h
+    assert re.search(r'<span class="obd-sym" aria-hidden="true">🎯</span>Tightest consensus', h)
+    assert re.search(r'<span class="obd-sym" aria-hidden="true">⭐</span>Shortest-priced favorite', h)
+    # Empty cards keep the same heading symbols.
+    one = [{**rows[0], 'prices': {'FanDuel': 150}, 'n': 1, 'best': {'FanDuel'}, 'spread': 0}]
+    empty = ob.callouts_html(one)
+    assert empty.count('aria-hidden="true">🎯</span>Tightest consensus') == 1
+    assert empty.count('aria-hidden="true">⭐</span>Shortest-priced favorite') == 1
+    assert 'Based on odds' in empty
+    board = ob.table_html(rows, ob.books(rows), include_callouts=False)
+    assert 'obd-k obd-cons' in board and 'obd-k obd-fav' in board
+    assert re.search(r'<span class="obd-sym" aria-hidden="true">🎯</span> Tightest consensus', board)
+    assert re.search(r'<span class="obd-sym" aria-hidden="true">⭐</span> Shortest-priced favorite', board)
+    assert 'Tightest consensus is the line whose books agree most closely' in board
+    assert 'Shortest-priced favorite is the shortest-priced player on the board, based on odds' in board
+    # No new symbols on grid player rows (only the existing ⚡ when a line is notable)
+    body = board.split('<tbody>', 1)[-1]
+    assert '🎯' not in body and '⭐' not in body
+    css = open('assets/v58.css', encoding='utf-8').read()
+    assert '.v61-obd .obd-sym{flex:0 0 auto' in css
+    assert '.obd-sym' in css and 'font-size:max(13px,.8125rem)' in css
+    assert '.obd-leg{display:flex;flex-wrap:wrap' in css

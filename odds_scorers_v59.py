@@ -118,8 +118,43 @@ def suffix_team_code(value):
     return ESPN_ABBR.get(key, '')
 
 
+def flip_last_first(name):
+    """Flip 'Last, First' to 'First Last' when it is a clear last-name-first form.
+
+    Only exactly one comma, with both sides looking like name parts. Extra whitespace
+    is collapsed. Generational suffixes after the comma are left alone ('Smith, Jr.'
+    does not become 'Jr. Smith'). Does not strip team or jersey suffixes; parse_name_suffix
+    applies those first, then this (so 'Horvat, Bo (NYI)' becomes 'Bo Horvat').
+    """
+    s = str(name or '').strip()
+    if s.count(',') != 1:
+        return s
+    last, first = (p.strip() for p in s.split(',', 1))
+    if not last or not first:
+        return s
+
+    def _token_key(part):
+        return re.sub(r'[^a-z]', '', unicodedata.normalize('NFKD', part).encode('ascii', 'ignore').decode().lower())
+
+    # A lone Jr./Sr./II after the comma is a suffix, not a given name.
+    if _token_key(first) in ('jr', 'sr', 'ii', 'iii', 'iv', 'v'):
+        return s
+
+    def _looks_like_name(part):
+        if not re.search(r'[A-Za-z]', part):
+            return False
+        # Letters, marks, spaces, hyphen, apostrophe, period (J.T., St. Louis).
+        return not re.search(r"[^A-Za-z0-9 .\-'’`]", part)
+
+    if not _looks_like_name(last) or not _looks_like_name(first):
+        return s
+    first, last = ' '.join(first.split()), ' '.join(last.split())
+    return f'{first} {last}'
+
+
 def parse_name_suffix(name):
-    """Strip a trailing team in parentheses and a trailing jersey number.
+    """Strip a trailing team in parentheses and a trailing jersey number, then flip
+    a 'Last, First' book name to 'First Last'.
 
     Returns (clean_name, team_code, jersey_or_None). team_code is set only when a real
     team suffix was stripped, e.g. '(COL)', '( col )', or '(Colorado Avalanche)'.
@@ -145,7 +180,9 @@ def parse_name_suffix(name):
                 s = s[:m.start()].rstrip()
                 continue
         break
+    s = flip_last_first(s)
     return s, team, jersey
+
 
 
 def split_name_suffix(name):

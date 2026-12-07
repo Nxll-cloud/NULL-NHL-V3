@@ -2,6 +2,25 @@
 
 Newest first. Model details: [MODEL_CARD.md](MODEL_CARD.md). Older release notes: [docs/notes/](docs/notes/).
 
+## Odds board: merge “Last, First” book names (2026-12-07)
+
+* BetRivers and Unibet send some players as "Horvat, Bo". The board treated that as a second
+  player, with no team, next to the main "Bo Horvat" row. The shared name cleanup now flips a
+  clear "Last, First" form to "First Last" (extra whitespace collapsed) after the existing
+  team/jersey suffix strip, so "Horvat, Bo (NYI)" becomes "Bo Horvat". The clean "First Last"
+  name is what the board displays. "Smith, Jr." is left alone. The same helper is used by
+  Projected scorers, the first-goal board, Market scanner matching, and jersey lookup.
+* A comma row with no team still folds into the main row through the existing alias/team-compatible
+  merge. Same-name players on opposite teams stay on separate rows.
+
+## Odds board: star and target on the consensus and favorite cards (2026-12-07)
+
+* The Shortest-priced favorite card heading gets a ⭐ and keeps its "Based on odds" label. The
+  Tightest consensus card heading gets a 🎯. Both appear as legend chips next to the existing ⚡
+  discrepancy chip, with a short plain-English note in the legend. The emoji is decorative
+  (`aria-hidden`); the heading text and aria-labels are unchanged. 13px minimum and wrapping
+  are unchanged. No new marks on grid rows, and no change to how the cards are computed.
+
 ## Odds board: jersey numbers next to player names (2026-12-07)
 
 * Each player row on the multi-book grid shows a small muted "#25" chip next to the name when the

@@ -1249,6 +1249,11 @@ def _ico():
     return '<span class="obd-call-ico" aria-hidden="true"></span>'
 
 
+def _sym(emoji):
+    """Decorative card/legend emoji; hidden from the accessibility tree. Heading text stays visible."""
+    return f'<span class="obd-sym" aria-hidden="true">{emoji}</span>'
+
+
 def _none():
     return '<p class="obd-none">None tonight</p>'
 
@@ -1321,7 +1326,7 @@ def callouts_html(rows, disc=DISC_DEFAULT, red=RED_DEFAULT, interesting=None):
         spread = tight['spread']
         spread_txt = f'{int(round(spread))}¢' if spread is not None else '—'
         tight_card = (
-            f'<article class="obd-call" aria-label="Tightest consensus"><h4>{_ico()}Tightest consensus</h4>'
+            f'<article class="obd-call" aria-label="Tightest consensus"><h4>{_sym("🎯")}Tightest consensus</h4>'
             f'<p class="obd-call-name">{e(tight["label"])}</p>'
             f'<p class="obd-call-meta">{e(tight["away"])} @ {e(tight["home"])} · {e(tight["market"])}</p>'
             f'<p class="obd-call-stat">Books are {e(spread_txt)} apart'
@@ -1331,11 +1336,11 @@ def callouts_html(rows, disc=DISC_DEFAULT, red=RED_DEFAULT, interesting=None):
         )
     else:
         tight_card = (f'<article class="obd-call obd-call-empty" aria-label="Tightest consensus">'
-                      f'<h4>{_ico()}Tightest consensus</h4>'
+                      f'<h4>{_sym("🎯")}Tightest consensus</h4>'
                       '<p>Need prices from at least two books on the same line to measure agreement.</p></article>')
     if fav:
         fav_card = (
-            f'<article class="obd-call" aria-label="Shortest-priced favorite"><h4>{_ico()}Shortest-priced favorite</h4>'
+            f'<article class="obd-call" aria-label="Shortest-priced favorite"><h4>{_sym("⭐")}Shortest-priced favorite</h4>'
             f'<p class="obd-based">Based on odds</p>'
             f'<p class="obd-call-name">{e(fav["label"])}</p>'
             f'<p class="obd-call-meta">{e(fav["away"])} @ {e(fav["home"])} · {e(fav["market"])}</p>'
@@ -1344,7 +1349,7 @@ def callouts_html(rows, disc=DISC_DEFAULT, red=RED_DEFAULT, interesting=None):
         )
     else:
         fav_card = (f'<article class="obd-call obd-call-empty" aria-label="Shortest-priced favorite">'
-                    f'<h4>{_ico()}Shortest-priced favorite</h4><p class="obd-based">Based on odds</p>'
+                    f'<h4>{_sym("⭐")}Shortest-priced favorite</h4><p class="obd-based">Based on odds</p>'
                     '<p>No prices on this board to pick a favorite.</p></article>')
     int_html = _interesting_html(interesting, e)
     out_html = _outliers_html(outs, e)
@@ -1474,15 +1479,19 @@ def table_html(rows, book_cols, tight=TIGHT_DEFAULT, disc=DISC_DEFAULT, empty=No
     spark_keys = interesting_row_keys(interesting)
     spark_txt = ('⚡ marks a notable gap between the shortest and longest implied chances (listed above). '
                  if interesting else '')
-    spark_chip = '<span class="obd-k obd-spark">⚡ Notable</span>' if interesting else ''
+    spark_chip = f'<span class="obd-k obd-spark">{_sym("⚡")} Notable</span>' if interesting else ''
+    cons_chip = f'<span class="obd-k obd-cons">{_sym("🎯")} Tightest consensus</span>'
+    fav_chip = f'<span class="obd-k obd-fav">{_sym("⭐")} Shortest-priced favorite</span>'
     legend = ('<p class="obd-lead obd-lead-board">The full board.</p>'
               '<p class="obd-leg-txt">Green = Best · Amber = Off · Red = Way off. '
               'A Tight badge means the books on that line agree closely. '
+              'Tightest consensus is the line whose books agree most closely. '
+              'Shortest-priced favorite is the shortest-priced player on the board, based on odds. '
               + spark_txt +
               'A best price stays green even when it is far from the others.</p>'
               '<div class="obd-leg"><span class="obd-k best">Best</span><span class="obd-k amber">Off</span>'
               '<span class="obd-k red">Way off</span><span class="obd-k tight">Tight</span>'
-              + spark_chip +
+              + cons_chip + fav_chip + spark_chip +
               '<span class="obd-k na">— no price</span></div>')
     keys = {r.get('game_key') for r in (rows or []) if r.get('game_key')}
     if len(keys) == 1:

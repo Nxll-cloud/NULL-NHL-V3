@@ -159,3 +159,57 @@ def test_market_scanner_normalized_name_strips_suffixes():
     }])
     out = oi.attach_model(disc, ranked)
     assert out.iloc[0]['model_rank'] == 7 and out.iloc[0]['team'] == 'COL'
+
+
+def test_last_first_comma_merges_with_first_last():
+    """BetRivers/Unibet 'Horvat, Bo' (no team) folds into the main 'Bo Horvat' row."""
+    assert oddsc.flip_last_first('Horvat, Bo') == 'Bo Horvat'
+    assert oddsc.flip_last_first('Horvat,  Bo') == 'Bo Horvat'
+    assert oddsc.norm_name('Horvat, Bo') == oddsc.norm_name('Bo Horvat') == 'bo horvat'
+    assert oddsc.display_name('Horvat, Bo', 'Bo Horvat') == 'Bo Horvat'
+    rows = _rows([
+        _q('Bo Horvat', 'FanDuel', 200, team='NYI'),
+        _q('Horvat, Bo', 'BetRivers', 210),
+        _q('Horvat, Bo', 'Unibet', 205),
+    ])
+    assert len(rows) == 1
+    assert rows[0]['label'] == 'Bo Horvat' and rows[0]['n'] == 3
+    assert rows[0]['prices'] == {'FanDuel': 200, 'BetRivers': 210, 'Unibet': 205}
+
+
+def test_comma_combined_with_team_or_jersey_suffix():
+    assert oddsc.parse_name_suffix('Horvat, Bo (NYI)') == ('Bo Horvat', 'NYI', None)
+    assert oddsc.parse_name_suffix('Horvat, Bo #14') == ('Bo Horvat', '', 14)
+    assert oddsc.parse_name_suffix('Horvat, Bo (NYI) #14') == ('Bo Horvat', 'NYI', 14)
+    rows = _rows([
+        _q('Bo Horvat', 'FanDuel', 200),
+        _q('Horvat, Bo (NYI)', 'BetRivers', 210),
+    ])
+    assert len(rows) == 1 and rows[0]['label'] == 'Bo Horvat' and rows[0]['n'] == 2
+    canon = _canon([_q('Horvat, Bo (NYI)', 'BetRivers', 210)])
+    assert canon[0]['team_code'] == 'NYI' and canon[0]['player'] == 'Bo Horvat'
+
+
+def test_comma_jr_suffix_is_not_flipped():
+    assert oddsc.flip_last_first('Smith, Jr.') == 'Smith, Jr.'
+    assert oddsc.flip_last_first('Smith, Jr') == 'Smith, Jr'
+    assert oddsc.flip_last_first('Smith, SR.') == 'Smith, SR.'
+    assert oddsc.display_name('Smith, Jr.') == 'Smith, Jr.'
+    assert 'jr. smith' not in oddsc.display_name('Smith, Jr.').lower()
+
+
+def test_non_comma_names_are_not_mangled():
+    assert oddsc.flip_last_first('Bo Horvat') == 'Bo Horvat'
+    assert oddsc.flip_last_first('Adam Beckman (COL)') == 'Adam Beckman (COL)'
+    assert oddsc.split_name_suffix('Nicholas (Nick) Suzuki') == ('Nicholas (Nick) Suzuki', '')
+    assert oddsc.norm_name('J.T. Miller') == 'jt miller'
+
+
+def test_comma_names_on_opposite_teams_stay_separate():
+    rows = _rows([
+        _q('Chen, Alex (COL)', 'FanDuel', 500),
+        _q('Chen, Alex (NYI)', 'DraftKings', 510),
+    ])
+    assert len(rows) == 2
+    assert all(r['label'] == 'Alex Chen' for r in rows)
+    assert all(r['n'] == 1 for r in rows)
