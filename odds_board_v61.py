@@ -25,7 +25,12 @@ Cents: American odds mapped to a continuous scale where +100 and -100 are the sa
   on both sides of even money, so best = max(s), worst = min(s). Cents are linear in American points, so long-shot
   props (+300 and up) naturally show bigger cent spreads than lines near even money.
   TIGHT = 2+ books and spread < tight threshold (default 5). DISCREPANCY = 2+ books and spread > discrepancy
-  threshold (default 20).
+  threshold (default 20). Those row flags still feed the paper log and the Discrepancy filter; the board itself no
+  longer shows cent numbers.
+  Display: each book cell is classified against the other books on that row (see classify_books). Green / "Best" =
+  the highest American payout for the bettor; ties all get it. Amber = a non-best book more than 20 cents off the
+  median of the other books; red = more than 40 cents off. A best price stays green even when it is far from the
+  others (possible value, not a warning).
 """
 from collections import Counter
 from datetime import datetime, timezone
@@ -44,7 +49,7 @@ from odds_api_v45 import (BASE, OddsFeedError, _items, _valid_price, _usage, que
 import odds_scorers_v59 as oddsc
 from v55_ui import game_state
 
-TIGHT_DEFAULT, DISC_DEFAULT = 5, 20
+TIGHT_DEFAULT, DISC_DEFAULT, RED_DEFAULT = 5, 20, 40
 GAME_MARKETS = 'h2h,spreads,totals'
 SGO_BASE = 'https://api.sportsgameodds.com/v2'
 SGO_ODD_IDS = ('points-home-game-ml-home', 'points-away-game-ml-away', 'points-home-game-sp-home',
@@ -90,12 +95,12 @@ BOOK_NAMES = {'fanduel': 'FanDuel', 'draftkings': 'DraftKings', 'betmgm': 'BetMG
 MARKET_FILTERS = ('Anytime goal (Yes)', 'All player props', 'Moneyline', 'Puck line', 'Total', 'All game lines', 'Everything')
 LINE_FILTERS = {'Moneyline': ('Moneyline',), 'Puck line': ('Puck line',), 'Total': ('Total',),
                 'All game lines': ('Moneyline', 'Puck line', 'Total'), 'Everything': ('Moneyline', 'Puck line', 'Total')}
-FLAG_FILTERS = ('All', 'Tight', 'Discrepancy')
+FLAG_FILTERS = ('All', 'Discrepancy')
 LINE_LABELS = {'h2h': 'Moneyline', 'spreads': 'Puck line', 'totals': 'Total'}
-CAPTION = ('Cents: American odds on one continuous scale where +100 = -100 (even money); -110 vs -115 = 5¢, -110 vs +110 = 20¢. '
-           'Spread = best minus worst price in cents across the books on that row. TIGHT = 2+ books under the tight threshold; '
-           'DISCREPANCY = 2+ books above the discrepancy threshold. Best = highest payout for the bettor. Display only: not a '
-           'model signal, not expected value; prices can be stale between 30-minute refreshes.')
+CAPTION = ('Green is the best payout for you (highest American odds). Ties all get green. Amber means that book '
+           'differs from the middle of the other books; red means it is way off. A best price stays green even when it is '
+           'far from the others — that can be value, not a warning. Display only: not a model signal, not expected value; '
+           'prices can be stale between 30-minute refreshes.')
 
 
 # ------------------------------------------------------------------ cents math
@@ -150,6 +155,62 @@ def best_worst(prices):
         return set(), set()
     hi, lo = max(sc.values()), min(sc.values())
     return {b for b, s in sc.items() if s == hi}, {b for b, s in sc.items() if s == lo}
+
+
+def _median(vals):
+    """Median of a non-empty list of numbers; average of the two middle values when the count is even."""
+    s = sorted(vals)
+    n = len(s)
+    if n == 0:
+        return None
+    mid = n // 2
+    return s[mid] if n % 2 else (s[mid - 1] + s[mid]) / 2
+
+
+def best_books(prices):
+    """Books with the highest American payout for the bettor. Ties all included. Empty if fewer than 2 valid prices."""
+    sc = {b: s for b, p in prices.items() if (s := cents_scale(p)) is not None}
+    if len(sc) < 2:
+        return set()
+    hi = max(sc.values())
+    return {b for b, s in sc.items() if s == hi}
+
+
+def classify_books(prices, disc=DISC_DEFAULT, red=RED_DEFAULT):
+    """Map each book with a valid price to 'best', 'amber', 'red', or ''.
+
+    Best = highest American payout (cents_scale). Ties all get 'best'. A single valid price, or no valid
+    prices, yields no colour ('' or an empty dict).
+
+    A non-best book is compared to the median cents_scale of the *other* valid books, using the board's
+    existing discrepancy threshold: distance > `disc` (default 20 cents) is 'amber'; distance > `red`
+    (default 40 cents) is 'red'. Best always wins: a favorable outlier (possible value) stays 'best',
+    never amber or red. Missing or invalid prices are omitted from the result.
+    """
+    sc = {b: s for b, p in prices.items() if (s := cents_scale(p)) is not None}
+    if not sc:
+        return {}
+    marks = {b: '' for b in sc}
+    if len(sc) < 2:
+        return marks
+    hi = max(sc.values())
+    best = {b for b, s in sc.items() if s == hi}
+    for b in best:
+        marks[b] = 'best'
+    amber_cut = DISC_DEFAULT if disc is None else disc
+    red_cut = RED_DEFAULT if red is None else red
+    for b, s in sc.items():
+        if b in best:
+            continue
+        mid = _median([v for k, v in sc.items() if k != b])
+        if mid is None:
+            continue
+        gap = abs(s - mid)
+        if gap > red_cut:
+            marks[b] = 'red'
+        elif gap > amber_cut:
+            marks[b] = 'amber'
+    return marks
 
 
 def book_name(value):
@@ -596,7 +657,7 @@ def build_rows(canon, tight=TIGHT_DEFAULT, disc=DISC_DEFAULT):
             if shown:
                 c = dict(c, label=shown, player=shown)
         sp = spread_cents(prices.values())
-        best, worst = best_worst(prices)
+        best, worst = best_books(prices), best_worst(prices)[1]
         rows.append({'game_key': c['game_key'], 'away': c['away'], 'home': c['home'], 'start': c['start'], 'kind': c['kind'],
                      'market': c['market'], 'label': c['label'], 'order': c['order'], 'prices': prices, 'sources': g['src'],
                      'n': len(prices), 'spread': sp, 'flag': flag(sp, len(prices), tight, disc), 'best': best, 'worst': worst})
@@ -610,12 +671,20 @@ def books(rows):
     return [b for b in PREFERRED if b in cnt] + sorted((b for b in cnt if b not in PREFERRED), key=lambda b: (-cnt[b], b))
 
 
+def _row_has_disc(prices, disc=DISC_DEFAULT, red=RED_DEFAULT):
+    """True when any book on the row is amber or red (off the other books)."""
+    return any(m in ('amber', 'red') for m in classify_books(prices, disc=disc, red=red).values())
+
+
 def filter_rows(rows, flag_filter='All', search=''):
-    want = {'Tight': 'tight', 'Discrepancy': 'disc'}.get(flag_filter)
+    want_disc = flag_filter == 'Discrepancy'
+    want_tight = flag_filter == 'Tight'   # kept so older callers still work; the UI no longer offers it
     q = str(search or '').strip().casefold()
     out = []
     for r in rows:
-        if want and r['flag'] != want:
+        if want_disc and not _row_has_disc(r['prices']):
+            continue
+        if want_tight and r['flag'] != 'tight':
             continue
         if q:
             names = ' '.join([r['away'], r['home'], f"{r['away']}@{r['home']}", f"{r['away']} @ {r['home']}", r['label'],
@@ -638,7 +707,7 @@ def empty_reason(market_filter, source, has_key, live_error, shared_error, quote
     if all(game_state(g, now) != 'pre' for g in slate):
         return 'Every game has started', 'All of tonight’s games have started or finished; the board compares pre-game prices only.'
     if n_rows_unfiltered:
-        return 'No lines match these filters', 'Try All, a lower tight threshold or a higher discrepancy threshold, or clear the search.'
+        return 'No lines match these filters', 'Try All, turn off the Discrepancy filter, or clear the search.'
     lines = market_filter in LINE_FILTERS
     if lines and lines_error:
         return 'Game lines unavailable', f'{lines_error} No prices are shown; nothing is invented.'
@@ -759,11 +828,33 @@ def diag_caption(status, *, used=None, books=None, key_where=None):
     return text
 
 
-def table_html(rows, book_cols, tight=TIGHT_DEFAULT, disc=DISC_DEFAULT, empty=None, note='', banner='', diag=''):
+_MARK_LABEL = {'best': '✓ Best', 'amber': 'Off', 'red': 'Way off'}
+
+
+def _cell_title(book, source, mark, price, prices):
+    """Hover text: book, source, and optional cents gap from the other books."""
+    bits = [str(book or '')]
+    if source:
+        bits.append(str(source))
+    if mark == 'best':
+        bits.append('best price')
+    elif mark in ('amber', 'red'):
+        sc, others = cents_scale(price), [cents_scale(p) for k, p in prices.items() if k != book]
+        others = [s for s in others if s is not None]
+        mid = _median(others)
+        if sc is not None and mid is not None:
+            gap = int(round(abs(sc - mid)))
+            side = 'above' if sc > mid else 'below'
+            bits.append(f'{gap}¢ {side} the other books')
+    return ' · '.join(b for b in bits if b)
+
+
+def table_html(rows, book_cols, tight=TIGHT_DEFAULT, disc=DISC_DEFAULT, empty=None, note='', banner='', diag='', red=RED_DEFAULT):
     e = lambda x: html.escape(str(x))
-    legend = ('<div class="obd-leg"><span class="obd-k best">Best price</span><span class="obd-k worst">Worst price</span>'
-              f'<span class="obd-f tight">TIGHT &lt; {e(tight)}¢</span><span class="obd-f disc">DISCREPANCY &gt; {e(disc)}¢</span>'
-              '<span class="obd-k na">— no price</span></div>')
+    legend = ('<p class="obd-leg-txt">Green = best price · Amber = differs from other books · Red = way off. '
+              'A best price stays green even when it is far from the others.</p>'
+              '<div class="obd-leg"><span class="obd-k best">Best price</span><span class="obd-k amber">Differs</span>'
+              '<span class="obd-k red">Way off</span><span class="obd-k na">— no price</span></div>')
     head = ('<div class="sh"><h3>Multi-book odds board</h3><p>Same line, every book, side by side · '
             'pre-game, tonight’s slate · display only</p></div>')
     if diag:
@@ -771,7 +862,7 @@ def table_html(rows, book_cols, tight=TIGHT_DEFAULT, disc=DISC_DEFAULT, empty=No
     if empty:
         body = f'<div class="obd-empty"><b>{e(empty[0])}</b><p>{e(empty[1])}</p></div>'
     else:
-        ncol = len(book_cols) + 2
+        ncol = len(book_cols) + 1
         th = ''.join(f'<th class="obd-b">{e(b)}</th>' for b in book_cols)
         trs, last = [], None
         for r in rows:
@@ -779,19 +870,22 @@ def table_html(rows, book_cols, tight=TIGHT_DEFAULT, disc=DISC_DEFAULT, empty=No
                 last = r['game_key']
                 trs.append(f'<tr class="obd-g"><th class="obd-s" scope="rowgroup">{e(r["away"])} @ {e(r["home"])}'
                            f'<small>{e(_time(r["start"]))}</small></th><td colspan="{ncol - 1}"></td></tr>')
+            marks = classify_books(r['prices'], disc=disc, red=red)
             cells = []
             for b in book_cols:
                 if b not in r['prices']:
                     cells.append('<td class="obd-na">—</td>')
                     continue
-                cls = 'best' if b in r['best'] else 'worst' if b in r['worst'] else ''
-                cells.append(f'<td class="{cls}" title="{e(b)} · {e(r["sources"].get(b, ""))}">{e(_p(r["prices"][b]))}</td>')
-            fl = {'tight': '<span class="obd-f tight">TIGHT</span>', 'disc': '<span class="obd-f disc">DISCREPANCY</span>'}.get(r['flag'], '')
-            sp = '—' if r['spread'] is None else f'{r["spread"]}¢'
-            trs.append(f'<tr class="obd-r {e(r["flag"])}"><th class="obd-s" scope="row"><span class="obd-l">{e(r["label"])}</span>'
-                       f'<small>{e(r["market"])} · {r["n"]} book{"s" if r["n"] != 1 else ""}</small></th>{"".join(cells)}'
-                       f'<td class="obd-sp">{e(sp)}{fl}</td></tr>')
-        body = (f'<div class="obd-w"><table class="obd-t"><thead><tr><th class="obd-s">Line</th>{th}<th class="obd-sp">Spread</th></tr></thead>'
+                mark = marks.get(b, '')
+                title = e(_cell_title(b, r['sources'].get(b, ''), mark, r['prices'][b], r['prices']))
+                label = _MARK_LABEL.get(mark, '')
+                badge = f'<span class="obd-mark">{e(label)}</span>' if label else ''
+                cls = mark or 'obd-px'
+                cells.append(f'<td class="{cls}" title="{title}">{e(_p(r["prices"][b]))}{badge}</td>')
+            row_cls = 'disc' if any(m in ('amber', 'red') for m in marks.values()) else ''
+            trs.append(f'<tr class="obd-r {e(row_cls)}"><th class="obd-s" scope="row"><span class="obd-l">{e(r["label"])}</span>'
+                       f'<small>{e(r["market"])} · {r["n"]} book{"s" if r["n"] != 1 else ""}</small></th>{"".join(cells)}</tr>')
+        body = (f'<div class="obd-w"><table class="obd-t"><thead><tr><th class="obd-s">Line</th>{th}</tr></thead>'
                 f'<tbody>{"".join(trs)}</tbody></table></div>')
     banner = f'<p class="obd-note obd-fb"><b>{e(banner)}</b></p>' if banner else ''   # V6.2: fallback reason, above the table
     return (f'<section class="sec v61-obd" aria-label="Multi-book odds board">{head}{banner}{legend}{body}'
@@ -837,7 +931,7 @@ def restrict_books(rows, selected, tight=TIGHT_DEFAULT, disc=DISC_DEFAULT):
             out.append(r)
             continue
         sp = spread_cents(prices.values())
-        best, worst = best_worst(prices)
+        best, worst = best_books(prices), best_worst(prices)[1]
         out.append(dict(r, prices=prices, sources={b: v for b, v in r['sources'].items() if b in keep}, n=len(prices),
                         spread=sp, flag=flag(sp, len(prices), tight, disc), best=best, worst=worst))
     return out

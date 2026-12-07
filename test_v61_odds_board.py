@@ -117,7 +117,7 @@ def test_game_lines_rows_labels_and_flags():
 
 def test_filter_rows_flag_and_search():
     rows = ob.build_rows(ob.normalize(_quotes(), GAMES, DAY, now=NOW)[0])
-    assert [r['label'] for r in ob.filter_rows(rows, 'Tight')] == ['Leon Draisaitl']
+    assert [r['label'] for r in ob.filter_rows(rows, 'Tight')] == ['Leon Draisaitl']  # legacy filter still works
     assert [r['label'] for r in ob.filter_rows(rows, 'Discrepancy')] == ['Artemi Panarin']
     assert [r['label'] for r in ob.filter_rows(rows, 'All', 'rangers')] == ['Artemi Panarin']
     assert [r['label'] for r in ob.filter_rows(rows, 'All', 'EDM @ STL')] == ['Leon Draisaitl']
@@ -128,14 +128,18 @@ def test_filter_rows_flag_and_search():
 def test_table_html_colours_legend_sticky_and_escaping():
     rows = ob.build_rows(ob.normalize(_quotes(), GAMES, DAY, now=NOW)[0])
     h = ob.table_html(rows, ob.books(rows))
-    assert 'Best price' in h and 'Worst price' in h and 'TIGHT &lt; 5¢' in h and 'DISCREPANCY &gt; 20¢' in h
-    assert '<td class="best" title="DraftKings · The Odds API">+340</td>' in h and '<td class="worst" title="FanDuel · The Odds API">+300</td>' in h
-    assert '<td class="obd-na">—</td>' in h and '40¢<span class="obd-f disc">DISCREPANCY</span>' in h and 'CAR @ NYR' in h
+    assert 'Green = best price' in h and 'Amber = differs from other books' in h and 'Red = way off' in h
+    assert 'Worst price' not in h and 'TIGHT' not in h and '>Spread<' not in h and '40¢<' not in h
+    assert 'class="obd-sp"' not in h
+    assert '<td class="best" title="DraftKings · The Odds API · best price">+340<span class="obd-mark">✓ Best</span></td>' in h
+    assert '<td class="amber" title="FanDuel · The Odds API · 25¢ below the other books">+300<span class="obd-mark">Off</span></td>' in h
+    assert '<td class="obd-na">—</td>' in h and 'CAR @ NYR' in h
     assert 'class="obd-s"' in h and 'obd-w' in h
     bad = [dict(rows[0], label='<script>x</script>')]
     assert '<script>' not in ob.table_html(bad, ob.books(bad))
     css = open('assets/v58.css', encoding='utf-8').read()
-    assert '.v61-obd .obd-t .obd-s{position:sticky;left:0' in css and 'overflow-x:auto' in css and '@media (max-width:600px){.v61-obd' in css
+    assert '.v61-obd .obd-t .obd-s{position:sticky;left:0' in css and 'overflow-x:auto' in css
+    assert '@media (max-width:600px){.v61-obd' in css and 'font-size:14px' in css
 
 
 # ---------------------------------------------------------------- empty states
@@ -272,8 +276,10 @@ def test_key_discovery_locations_only_and_sidebar_stamp():
 def test_odds_tab_wiring_appends_section_only():
     src = open('tabs/odds.py', encoding='utf-8').read()
     assert src.index("st.info('No sportsbook quotes available for the selected source.')") < src.index('import odds_board_v61 as _obd')
-    for k in ("key='v61_obd_market'", "key='v61_obd_flag'", "key='v61_obd_search'", "key='v61_obd_tight'", "key='v61_obd_disc'"):
+    for k in ("key='v61_obd_market'", "key='v61_obd_flag'", "key='v61_obd_search'"):
         assert k in src
+    assert "key='v61_obd_tight'" not in src and "key='v61_obd_disc'" not in src
+    assert 'Tight under' not in src and 'Discrepancy over' not in src
     app = open('app.py', encoding='utf-8').read()
     assert "np_live_odds_cached(_np_key,_np_regions,'player_goal_scorer_anytime',key_pool=_np_key_pool)" in app
     assert 'odds_key_entries' in app and 'np_odds_key_pool' in app

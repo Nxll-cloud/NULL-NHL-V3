@@ -108,20 +108,14 @@ else:
 # fetched only when a game-line market is selected (same 30-min QuoteCache). Display only.
 import odds_board_v61 as _obd
 with safe_section('Multi-book odds board'):
-    st.markdown(ui.section('Multi-book odds board','Same line across every sportsbook · best / worst · tight & discrepancy flags','📊','odds'),unsafe_allow_html=True)
+    st.markdown(ui.section('Multi-book odds board','Same line across every sportsbook · green is the best price','📊','odds'),unsafe_allow_html=True)
     _obd_c1,_obd_c2=st.columns([3,2])
     with _obd_c1:
         _obd_market=st.selectbox('Market',list(_obd.MARKET_FILTERS),index=0,key='v61_obd_market')
     with _obd_c2:
         _obd_flag=(st.segmented_control('Show',list(_obd.FLAG_FILTERS),default='All',key='v61_obd_flag') if hasattr(st,'segmented_control')
                    else st.radio('Show',list(_obd.FLAG_FILTERS),horizontal=True,key='v61_obd_flag')) or 'All'
-    _obd_c3,_obd_c4,_obd_c5=st.columns([2,1,1])
-    with _obd_c3:
-        _obd_q=st.text_input('Team or game search',value='',key='v61_obd_search',placeholder='e.g. NYR, Rangers, CAR @ NYR, a player')
-    with _obd_c4:
-        _obd_tight=st.number_input('Tight under (¢)',min_value=0,max_value=200,value=_obd.TIGHT_DEFAULT,step=1,key='v61_obd_tight')
-    with _obd_c5:
-        _obd_disc=st.number_input('Discrepancy over (¢)',min_value=0,max_value=1000,value=_obd.DISC_DEFAULT,step=1,key='v61_obd_disc')
+    _obd_q=st.text_input('Team or game search',value='',key='v61_obd_search',placeholder='e.g. NYR, Rangers, CAR @ NYR, a player')
     _obd_games=(np_snapshot or {}).get('games') or []
     _obd_quotes,_obd_lerr,_obd_notes=_np_shared_quotes,None,[]
     _obd_cache_get=lambda f,k,r,m:np_quote_cache().get(f,k,r,m)
@@ -149,21 +143,21 @@ with safe_section('Multi-book odds board'):
             espn_props=lambda:(np_espn_scorer_quotes(np_day,_obd_idx) or ([],[]))[0],espn_lines=lambda:np_espn_lines(np_day))
         _obd_notes=list(_obd_notes)+list(_obd_fb_notes)
     _obd_canon,_obd_rep=_obd.normalize(_obd_quotes,_obd_games,np_day,market_filter=_obd_market)
-    _obd_all=_obd.build_rows(_obd_canon,tight=_obd_tight,disc=_obd_disc)
+    _obd_all=_obd.build_rows(_obd_canon)
     # V6.3: every book the feeds returned is a column; this picker (default = all) only narrows the view.
     _obd_books_all=_obd.books(_obd_all)
     _obd_n_built=len(_obd_all)
     if len(_obd_books_all)>1:
         _obd_pick=st.multiselect(f'Sportsbooks ({len(_obd_books_all)} available)',_obd_books_all,default=_obd_books_all,
                                  key='v63_obd_books_'+_obd.key_id('|'.join(_obd_books_all)),help='Every book returned by the odds feeds. Remove books to narrow the board.')
-        _obd_all=_obd.restrict_books(_obd_all,_obd_pick,tight=_obd_tight,disc=_obd_disc)
+        _obd_all=_obd.restrict_books(_obd_all,_obd_pick)
     elif _obd_books_all:
         st.caption(f'Sportsbooks available: {_obd_books_all[0]} only.')
     _obd_rows=_obd.filter_rows(_obd_all,_obd_flag,_obd_q)
     _obd_empty=None if _obd_rows else _obd.empty_reason(_obd_market,_np_source,bool(_np_key),_np_live_error,_np_shared_error,_np_shared_quotes,
                                                         _obd_rep,_obd_games,lines_error=_obd_lerr,n_rows_unfiltered=len(_obd_all) or _obd_n_built)
-    _obd_t=sum(r['flag']=='tight' for r in _obd_all); _obd_d=sum(r['flag']=='disc' for r in _obd_all)
-    _obd_note=(f'{len(_obd_rows)} of {len(_obd_all)} lines · {_obd_t} tight · {_obd_d} discrepanc{"y" if _obd_d==1 else "ies"}'+(' · '+'; '.join(_obd_notes) if _obd_notes else '')
+    _obd_d=sum(1 for r in _obd_all if _obd._row_has_disc(r['prices']))
+    _obd_note=(f'{len(_obd_rows)} of {len(_obd_all)} lines · {_obd_d} with a discrepanc{"y" if _obd_d==1 else "ies"}'+(' · '+'; '.join(_obd_notes) if _obd_notes else '')
                +(f' · {st.session_state["v61_odds_failover"]}' if st.session_state.get('v61_odds_failover') else '')) if _obd_all else ''
     _obd_banner=_obd.fallback_note(_obd_used,_obd_primary_reason) if _obd_used and _obd_all else ''
     _obd_status=dict(_np_feed_status or {})
@@ -178,6 +172,4 @@ with safe_section('Multi-book odds board'):
         elif _rg: _obd_status['regions']=_rg
     _obd_diag=_obd.diag_caption(_obd_status,used=_obd_used,books=_obd_books_all,
                                 key_where=st.session_state.get('v61_odds_key_where'))
-    if _obd_disc<_obd_tight:
-        st.caption('Discrepancy threshold is below the tight threshold; a line can only carry one flag (tight is checked first).')
-    v5.html_block(st,_obd.table_html(_obd_rows,_obd.books(_obd_rows),tight=_obd_tight,disc=_obd_disc,empty=_obd_empty,note=_obd_note,banner=_obd_banner,diag=_obd_diag),extra_class='v61-obdw')
+    v5.html_block(st,_obd.table_html(_obd_rows,_obd.books(_obd_rows),empty=_obd_empty,note=_obd_note,banner=_obd_banner,diag=_obd_diag),extra_class='v61-obdw')
