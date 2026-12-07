@@ -233,16 +233,16 @@ def test_load_lines_merges_sources_and_reports_errors():
     def cache_get(fetch, key, regions, markets):
         if fetch is ob.fetch_game_lines:
             seen.append(key)
-            if key == 'b':   # paid / backup-named key is tried first
+            if key == 'p':   # paid ODDS_API_KEY is tried first
                 raise OddsFeedError('rate limit (429).', code='quota')
-            if key == 'p':
+            if key == 'b':
                 return _lines(), []
             raise AssertionError(f'unexpected key {key!r}')
         return pd.DataFrame([q('Fanatics', 140, market='h2h', sel=TEAMS['CAR'], team=TEAMS['CAR'], source='SportsGameOdds')]), []
     extra = {'backup': ('b', 'secrets: top-level ODDS_API_KEY_2'), 'sgo': ('s', 'secrets: top-level SGO_API_KEY'), 'other': []}
     f, notes, err = ob.load_lines(cache_get, 'p', extra)
-    assert seen == ['b', 'p']
-    assert err is None and 'Fanatics' in set(f['sportsbook']) and any('free ODDS_API_KEY' in n for n in notes)
+    assert seen == ['p', 'b']
+    assert err is None and 'Fanatics' in set(f['sportsbook']) and any('backup Odds API key' in n for n in notes)
     assert not any(v in ' '.join(notes) for v in ('"b"', "'s'", "'p'"))
     f2, _n, err2 = ob.load_lines(lambda *a: (_ for _ in ()).throw(OddsFeedError('down', code='network')), 'p', {'sgo': None, 'backup': None})
     assert f2.empty and 'The Odds API: down' in err2
@@ -256,8 +256,8 @@ def test_key_discovery_locations_only_and_sidebar_stamp():
     cap = di.sidebar_caption({'commit': 'abc'}, 'secrets: top-level ODDS_API_KEY', x)
     for v in ('aaa', 'bbb', 'ccc', 'ddd'):
         assert v not in cap
-    assert 'Paid Odds API key (primary): found (secrets: top-level ODDS_API_KEY_2' in cap and 'SportsGameOdds key: found' in cap
-    assert 'tried first' in cap and 'free ODDS_API_KEY is the fallback' in cap
+    assert 'Backup Odds API key (fallback): found (secrets: top-level ODDS_API_KEY_2' in cap and 'SportsGameOdds key: found' in cap
+    assert 'tried after paid ODDS_API_KEY' in cap
     assert di.sidebar_caption({'commit': 'abc'}, None) == di.sidebar_caption({'commit': 'abc'}, None, None)   # old stamp unchanged
     same = di.find_extra_keys({'ODDS_API_KEY': 'aaa', 'THE_ODDS_API_KEY': 'aaa'}, environ={}, primary='aaa')
     assert same['backup'] is None                                                   # same value is not a second key

@@ -95,15 +95,15 @@ EXHAUST_RETRY_SEC = 300
 def _role_label(role):
     if role == 'paid':
         return 'Paid key (primary)'
-    if role == 'free':
-        return 'Free key (fallback)'
+    if role == 'backup':
+        return 'Backup key (fallback)'
     return 'Odds key'
 
 
 class KeyPool:
     """Process-local rotation across The Odds API keys. Never stores status text that includes a key value.
 
-    Try order is the order of entries (paid / backup-named key first, free ODDS_API_KEY last).
+    Try order is the order of entries (paid ODDS_API_KEY first, backup-named key last).
     On 401/403 a key is rejected; on 429, quota, or remaining <= 0 (or below the next call's cost)
     it is exhausted. The next usable key is tried for that same request. A later response whose
     headers show remaining credits clears the exhausted/rejected flag.
@@ -363,7 +363,7 @@ def fetch_odds(api_key, *, regions="us", markets=DEFAULT_MARKETS, bookmakers=Non
     keep_event(event) -> bool (V6.0, optional): skip events before their odds call (saves credits).
     Cost = markets x regions, or markets x ceil(bookmakers/10) when a bookmakers list is used (token or argument).
     The API key is sent as a query param and is never stored on feed_status, warnings, or error messages.
-    key_pool (optional KeyPool): try the paid / backup-named key first, then the free ODDS_API_KEY, and
+    key_pool (optional KeyPool): try the paid ODDS_API_KEY first, then the backup-named key, and
     retry the same request on 401/429/quota before raising.
     """
     pool = key_pool if (key_pool is not None and key_pool.has_keys()) else None

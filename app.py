@@ -440,7 +440,7 @@ def np_api_key():
     return value
 
 def np_odds_key_entries():
-    # Paid (backup-named) key first, free ODDS_API_KEY second. Locations only go into session state.
+    # Paid ODDS_API_KEY first, backup-named key second. Locations only go into session state.
     from deploy_info_v61 import odds_key_entries
     try:
         return odds_key_entries(st.secrets)

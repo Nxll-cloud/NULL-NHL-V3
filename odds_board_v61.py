@@ -13,10 +13,10 @@ Data (no new provider for props):
     cheaper than adding the markets to every per-event call). SportsGameOdds (only with SGO_API_KEY): documented
     /v2/events filtered to the six full-game oddIDs, header x-api-key, cached 30 min. Books from both are merged; when
     the same book appears in both, the most recently updated price wins.
-  * Two The Odds API keys: the backup-named key (ODDS_API_KEY_2 / _BACKUP / ...) is the paid key and is tried
-    first. The top-level ODDS_API_KEY is the free fallback, used only when the paid key is out of credits,
-    rate-limited (429/quota), or rejected (401/403). A single key is used as before. Key values are never shown,
-    logged or cached by value.
+  * Two The Odds API keys: the top-level ODDS_API_KEY is the paid key and is tried first. A backup-named key
+    (PAID_ODDS_API_KEY / ODDS_API_KEY_2 / _BACKUP / ...) is the fallback, used only when the paid key is out of
+    credits, rate-limited (429/quota), or rejected (401/403). A single key is used as before. Key values are never
+    shown, logged or cached by value.
 
 Cents: American odds mapped to a continuous scale where +100 and -100 are the same point (even money):
   s(a) = a - 100 for a >= +100,  s(a) = a + 100 for a <= -100.
@@ -420,7 +420,7 @@ def key_id(value):
 
 def with_failover(get, keys, *args):
     """get(key, *args) with [(key, where), ...] in the given order; the next key is tried only on auth/quota errors.
-    Callers that have both keys should pass the paid / backup-named key first. -> (result, where_used).
+    Callers that have both keys should pass the paid ODDS_API_KEY first. -> (result, where_used).
     Re-raises the last error when every key fails."""
     last = None
     for i, (key, where) in enumerate([k for k in keys if k and k[0]]):
@@ -844,12 +844,12 @@ def restrict_books(rows, selected, tight=TIGHT_DEFAULT, disc=DISC_DEFAULT):
 
 
 def _odds_api_key_list(primary, extra):
-    """Paid / backup-named key first, free ODDS_API_KEY second. Skips blanks and duplicate values."""
+    """Paid ODDS_API_KEY first, backup-named key second. Skips blanks and duplicate values."""
+    paid = (primary, 'paid ODDS_API_KEY') if primary else None
     backup = (extra or {}).get('backup')
-    paid = (backup[0], 'paid Odds API key') if backup and backup[0] else None
-    free = (primary, 'free ODDS_API_KEY') if primary else None
+    fallback = (backup[0], 'backup Odds API key') if backup and backup[0] else None
     keys = []
-    for item in (paid, free):
+    for item in (paid, fallback):
         if item and item[0] and item[0] not in {k for k, _ in keys}:
             keys.append(item)
     return keys
@@ -857,7 +857,7 @@ def _odds_api_key_list(primary, extra):
 
 def load_lines(cache_get, primary, extra, regions='us', *, key_pool=None):
     """Game-line quotes from every configured source. cache_get(fetch, key, regions, markets) -> (frame, warnings).
-    -> (frame, notes, error). The Odds API: paid key first, free ODDS_API_KEY on auth/quota. SportsGameOdds: merged when keyed."""
+    -> (frame, notes, error). The Odds API: paid ODDS_API_KEY first, backup-named key on auth/quota. SportsGameOdds: merged when keyed."""
     frames, notes, errors = [], [], []
     if key_pool is not None and key_pool.has_keys():
         try:

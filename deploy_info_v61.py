@@ -58,7 +58,7 @@ def find_odds_key(secrets=None, environ=None):
 BACKUP_NAMES = ('ODDS_API_KEY_2', 'ODDS_API_KEY2', 'ODDS_API_KEY_BACKUP', 'ODDS_API_KEY_SECONDARY', 'ODDS_API_KEY_ALT',
                 'ODDS_API_KEY_FALLBACK', 'BACKUP_ODDS_API_KEY', 'SECONDARY_ODDS_API_KEY', 'THE_ODDS_API_KEY_2',
                 'ODDS_API_BACKUP_KEY', 'ODDS_KEY_2', 'ODDS_API_KEY_TWO', 'THE_ODDS_API_KEY2', 'PAID_ODDS_API_KEY',
-                'ODDS_PAID_API_KEY', 'ODDS_API_PAID_KEY')
+                'ODDS_PAID_API_KEY', 'ODDS_API_PAID_KEY', 'FREE_ODDS_API_KEY')
 LIST_NAMES = ('ODDS_API_KEYS', 'THE_ODDS_API_KEYS')
 BACKUP_SECTION_KEYS = ('API_KEY_2', 'KEY_2', 'BACKUP', 'BACKUP_KEY', 'BACKUP_API_KEY', 'SECONDARY', 'SECONDARY_KEY',
                        'SECONDARY_API_KEY', 'FALLBACK_KEY', 'ALT_KEY') + BACKUP_NAMES
@@ -127,7 +127,7 @@ def _list_values(value):
 
 
 def _paid_from_list(secrets, environ, primary=''):
-    """A list secret (ODDS_API_KEYS) can supply the paid key: the first value that is not the free key."""
+    """A list secret (ODDS_API_KEYS) can supply the fallback key: the first value that is not the paid primary."""
     top = _items(secrets) if secrets is not None else []
     environ = environ if environ is not None else {}
     for k, v in top:
@@ -159,25 +159,25 @@ def secret_name(where):
 
 
 def odds_key_entries(secrets=None, environ=None):
-    """The Odds API keys in request order: paid (backup-named) first, then free (ODDS_API_KEY / aliases).
+    """The Odds API keys in request order: paid (ODDS_API_KEY / aliases) first, then backup (PAID_ODDS_API_KEY / ...).
 
-    Each entry is {'value', 'where', 'name', 'role'} with role 'paid', 'free', or 'only' (a single key).
+    Each entry is {'value', 'where', 'name', 'role'} with role 'paid', 'backup', or 'only' (a single key).
     Duplicate values are dropped. A non-string top-level ODDS_API_KEY is skipped here; find_odds_key still
-    reports that configuration error for the free slot.
+    reports that configuration error for the paid slot.
     """
-    free_val, free_where = find_odds_key(secrets, environ)
-    if not isinstance(free_val, str) or not free_val.strip():
-        free_val, free_where = '', None
+    paid_val, paid_where = find_odds_key(secrets, environ)
+    if not isinstance(paid_val, str) or not paid_val.strip():
+        paid_val, paid_where = '', None
     else:
-        free_val = free_val.strip()
-    extra = find_extra_keys(secrets, environ, primary=free_val)
-    paid = extra.get('backup')
+        paid_val = paid_val.strip()
+    extra = find_extra_keys(secrets, environ, primary=paid_val)
+    backup = extra.get('backup')
     entries = []
-    if paid and isinstance(paid[0], str) and paid[0].strip() and paid[0].strip() != free_val:
-        entries.append({'value': paid[0].strip(), 'where': paid[1], 'name': secret_name(paid[1]), 'role': 'paid'})
-    if free_val:
-        entries.append({'value': free_val, 'where': free_where,
-                        'name': secret_name(free_where) or 'ODDS_API_KEY', 'role': 'free'})
+    if paid_val:
+        entries.append({'value': paid_val, 'where': paid_where,
+                        'name': secret_name(paid_where) or 'ODDS_API_KEY', 'role': 'paid'})
+    if backup and isinstance(backup[0], str) and backup[0].strip() and backup[0].strip() != paid_val:
+        entries.append({'value': backup[0].strip(), 'where': backup[1], 'name': secret_name(backup[1]), 'role': 'backup'})
     if len(entries) == 1:
         entries[0]['role'] = 'only'
     return entries
@@ -188,9 +188,9 @@ def extra_caption(extra):
     x = extra or {}
     parts = []
     if x.get('backup'):
-        parts.append(f"Paid Odds API key (primary): found ({x['backup'][1]}); tried first, free ODDS_API_KEY is the fallback")
+        parts.append(f"Backup Odds API key (fallback): found ({x['backup'][1]}); tried after paid ODDS_API_KEY")
     else:
-        parts.append('Paid Odds API key (primary): not found')
+        parts.append('Backup Odds API key (fallback): not found')
     parts.append(f"SportsGameOdds key: found ({x['sgo'][1]}; game-line books)" if x.get('sgo') else 'SportsGameOdds key: not found')
     if x.get('other'):
         parts.append('Other odds-named secrets (no adapter, not used): ' + ', '.join(x['other']))

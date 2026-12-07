@@ -1,4 +1,4 @@
-"""Paid Odds API key is tried first; free ODDS_API_KEY is the fallback. Values never appear in status text."""
+"""Paid ODDS_API_KEY is tried first; PAID_ODDS_API_KEY (and other backup names) is the fallback. Values never appear in status text."""
 import pandas as pd
 import pytest
 
@@ -46,12 +46,12 @@ class _ByKey:
         return _R(body, code, hdrs)
 
 
-def _pool(paid=PAID, free=FREE, paid_name='ODDS_API_KEY_2', free_name='ODDS_API_KEY'):
+def _pool(paid=PAID, backup=FREE, paid_name='ODDS_API_KEY', backup_name='PAID_ODDS_API_KEY'):
     entries = []
     if paid:
         entries.append({'value': paid, 'where': f'secrets: top-level {paid_name}', 'name': paid_name, 'role': 'paid'})
-    if free:
-        entries.append({'value': free, 'where': f'secrets: top-level {free_name}', 'name': free_name, 'role': 'free'})
+    if backup:
+        entries.append({'value': backup, 'where': f'secrets: top-level {backup_name}', 'name': backup_name, 'role': 'backup'})
     if len(entries) == 1:
         entries[0]['role'] = 'only'
     return oa.KeyPool(entries)
@@ -61,25 +61,35 @@ def _hdr(remaining, used='10'):
     return {'x-requests-remaining': str(remaining), 'x-requests-used': str(used), 'x-requests-last': '3'}
 
 
-def test_odds_key_entries_paid_first_then_free():
-    sec = {'ODDS_API_KEY': FREE, 'ODDS_API_KEY_2': PAID}
+def test_odds_key_entries_paid_first_then_backup():
+    sec = {'ODDS_API_KEY': PAID, 'PAID_ODDS_API_KEY': FREE}
     entries = di.odds_key_entries(sec, environ={})
-    assert [e['role'] for e in entries] == ['paid', 'free']
-    assert [e['name'] for e in entries] == ['ODDS_API_KEY_2', 'ODDS_API_KEY']
+    assert [e['role'] for e in entries] == ['paid', 'backup']
+    assert [e['name'] for e in entries] == ['ODDS_API_KEY', 'PAID_ODDS_API_KEY']
     assert [e['value'] for e in entries] == [PAID, FREE]
-    # only the free key
-    only = di.odds_key_entries({'ODDS_API_KEY': FREE}, environ={})
-    assert len(only) == 1 and only[0]['role'] == 'only' and only[0]['value'] == FREE
-    # only the paid / backup-named key still works
-    paid_only = di.odds_key_entries({'ODDS_API_KEY_2': PAID}, environ={})
-    assert len(paid_only) == 1 and paid_only[0]['role'] == 'only' and paid_only[0]['value'] == PAID
-    assert paid_only[0]['name'] == 'ODDS_API_KEY_2'
-    # list secret can supply the paid key
-    listed = di.odds_key_entries({'ODDS_API_KEY': FREE, 'ODDS_API_KEYS': [PAID]}, environ={})
-    assert [e['role'] for e in listed] == ['paid', 'free'] and listed[0]['value'] == PAID
-    # section backup_key
-    sect = di.odds_key_entries({'odds': {'api_key': FREE, 'backup_key': PAID}}, environ={})
-    assert sect[0]['role'] == 'paid' and sect[0]['name'] == '[odds] backup_key' and sect[0]['value'] == PAID
+    # case-insensitive: odds_api_key is the same paid primary
+    lower = di.odds_key_entries({'odds_api_key': PAID, 'PAID_ODDS_API_KEY': FREE}, environ={})
+    assert lower[0]['role'] == 'paid' and lower[0]['name'] == 'odds_api_key' and lower[0]['value'] == PAID
+    assert lower[1]['role'] == 'backup' and lower[1]['name'] == 'PAID_ODDS_API_KEY'
+    # only ODDS_API_KEY still works as a single key
+    only = di.odds_key_entries({'ODDS_API_KEY': PAID}, environ={})
+    assert len(only) == 1 and only[0]['role'] == 'only' and only[0]['value'] == PAID
+    # only a backup-named key still works
+    backup_only = di.odds_key_entries({'PAID_ODDS_API_KEY': FREE}, environ={})
+    assert len(backup_only) == 1 and backup_only[0]['role'] == 'only' and backup_only[0]['value'] == FREE
+    assert backup_only[0]['name'] == 'PAID_ODDS_API_KEY'
+    # list secret can supply the fallback key
+    listed = di.odds_key_entries({'ODDS_API_KEY': PAID, 'ODDS_API_KEYS': [FREE]}, environ={})
+    assert [e['role'] for e in listed] == ['paid', 'backup'] and listed[1]['value'] == FREE
+    # section backup_key is the fallback
+    sect = di.odds_key_entries({'odds': {'api_key': PAID, 'backup_key': FREE}}, environ={})
+    assert sect[0]['role'] == 'paid' and sect[0]['name'] == '[odds] api_key' and sect[0]['value'] == PAID
+    assert sect[1]['role'] == 'backup' and sect[1]['name'] == '[odds] backup_key' and sect[1]['value'] == FREE
+    # existing aliases and FREE_ODDS_API_KEY still work as fallback
+    alias = di.odds_key_entries({'ODDS_API_KEY': PAID, 'ODDS_API_KEY_2': FREE}, environ={})
+    assert alias[1]['name'] == 'ODDS_API_KEY_2' and alias[1]['role'] == 'backup'
+    free_name = di.odds_key_entries({'ODDS_API_KEY': PAID, 'FREE_ODDS_API_KEY': FREE}, environ={})
+    assert free_name[1]['name'] == 'FREE_ODDS_API_KEY' and free_name[1]['role'] == 'backup'
 
 
 def test_paid_key_429_then_free_key_succeeds():
@@ -93,12 +103,12 @@ def test_paid_key_429_then_free_key_succeeds():
     keys_used = [c[1] for c in s.calls]
     assert keys_used[0] == PAID and FREE in keys_used and keys_used.count(PAID) == 1
     text = oa.key_status_text(pool.public_status())
-    assert 'Paid key (primary): ODDS_API_KEY_2' in text
-    assert 'Free key (fallback): ODDS_API_KEY' in text
+    assert 'Paid key (primary): ODDS_API_KEY' in text
+    assert 'Backup key (fallback): PAID_ODDS_API_KEY' in text
     assert 'exhausted' in text and 'remaining 897' in text
     assert PAID not in text and FREE not in text
     cap = ob.diag_caption(frame.attrs['feed_status'])
-    assert 'Paid key (primary): ODDS_API_KEY_2' in cap and 'Free key (fallback): ODDS_API_KEY' in cap
+    assert 'Paid key (primary): ODDS_API_KEY' in cap and 'Backup key (fallback): PAID_ODDS_API_KEY' in cap
     assert PAID not in cap and FREE not in cap
 
 
@@ -112,8 +122,8 @@ def test_paid_key_401_then_free_key_succeeds():
     assert not frame.empty
     assert s.calls[0][1] == PAID and any(c[1] == FREE for c in s.calls)
     text = oa.key_status_text(pool.public_status())
-    assert 'rejected' in text and 'Paid key (primary): ODDS_API_KEY_2' in text
-    assert 'Free key (fallback): ODDS_API_KEY' in text
+    assert 'rejected' in text and 'Paid key (primary): ODDS_API_KEY' in text
+    assert 'Backup key (fallback): PAID_ODDS_API_KEY' in text
     assert 'HTTP 401' in text
     assert PAID not in text and FREE not in text
 
@@ -140,22 +150,22 @@ def test_single_key_used_as_before():
     assert not frame.empty
     cap = ob.diag_caption(frame.attrs['feed_status'], key_where='secrets: top-level ODDS_API_KEY')
     assert 'key from secrets: top-level ODDS_API_KEY' in cap
-    assert 'Paid key (primary)' not in cap and 'Free key (fallback)' not in cap
+    assert 'Paid key (primary)' not in cap and 'Backup key (fallback)' not in cap
     assert SOLO not in cap
     # pool with only one key also works (only the backup-named key)
     s2 = _ByKey({SOLO: [(200, [EVENT], _hdr(50, '5')), (200, ODDS_OK, _hdr(47, '8'))]})
-    pool = _pool(paid=SOLO, free=None, paid_name='ODDS_API_KEY_2')
+    pool = _pool(paid=None, backup=SOLO, backup_name='PAID_ODDS_API_KEY')
     frame2, _w = oa.fetch_odds(SOLO, session=s2, key_pool=pool)
     assert not frame2.empty
     text = oa.key_status_text(pool.public_status())
-    assert 'Odds key: ODDS_API_KEY_2' in text
-    assert 'Paid key (primary)' not in text and 'Free key (fallback)' not in text
+    assert 'Odds key: PAID_ODDS_API_KEY' in text
+    assert 'Paid key (primary)' not in text and 'Backup key (fallback)' not in text
     assert SOLO not in text
     assert [c[1] for c in s2.calls] == [SOLO, SOLO]
 
 
 def test_remaining_near_zero_switches_to_free_key():
-    # Paid key answers the free events list with remaining 0, so event odds must use the free key.
+    # Paid key answers the events list with remaining 0, so event odds must use the backup key.
     s = _ByKey({
         PAID: [(200, [EVENT], _hdr(0, '20000'))],
         FREE: [(200, ODDS_OK, _hdr(100, '3'))],
@@ -165,7 +175,7 @@ def test_remaining_near_zero_switches_to_free_key():
     assert not frame.empty
     assert s.calls[0][1] == PAID and all(c[1] == FREE for c in s.calls[1:])
     text = oa.key_status_text(pool.public_status())
-    assert 'exhausted' in text and 'Free key (fallback): ODDS_API_KEY' in text
+    assert 'exhausted' in text and 'Backup key (fallback): PAID_ODDS_API_KEY' in text
     assert PAID not in text and FREE not in text
 
 
@@ -173,8 +183,8 @@ def test_credits_reset_when_headers_show_remaining():
     clock = {'t': 0}
     pool = oa.KeyPool(clock=lambda: clock['t'])
     pool.set_entries([
-        {'value': PAID, 'where': 'secrets: top-level ODDS_API_KEY_2', 'name': 'ODDS_API_KEY_2', 'role': 'paid'},
-        {'value': FREE, 'where': 'secrets: top-level ODDS_API_KEY', 'name': 'ODDS_API_KEY', 'role': 'free'},
+        {'value': PAID, 'where': 'secrets: top-level ODDS_API_KEY', 'name': 'ODDS_API_KEY', 'role': 'paid'},
+        {'value': FREE, 'where': 'secrets: top-level PAID_ODDS_API_KEY', 'name': 'PAID_ODDS_API_KEY', 'role': 'backup'},
     ])
     paid_fp = pool._entries[0]['fp']
     pool.record(paid_fp, {'http_status': 429, 'credits_remaining': '0', 'credits_used': '20000'}, error_code='quota')
@@ -201,7 +211,7 @@ def test_game_lines_use_paid_key_first():
     frame, _w = ob.fetch_game_lines(PAID, session=s, key_pool=pool, regions='us')
     assert not frame.empty and s.calls[0][1] == PAID and s.calls[1][1] == FREE
     text = oa.key_status_text(frame.attrs['feed_status']['keys'])
-    assert 'Paid key (primary): ODDS_API_KEY_2' in text and 'exhausted' in text
+    assert 'Paid key (primary): ODDS_API_KEY' in text and 'exhausted' in text
     assert PAID not in text and FREE not in text
 
 
