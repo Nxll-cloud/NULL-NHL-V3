@@ -472,6 +472,15 @@ div.stButton>button[kind="primary"]{background:linear-gradient(135deg,#0ea5e9,#2
  .np-nrow{flex-direction:column;align-items:flex-start}.np-num-versus{grid-template-columns:minmax(0,1fr) 70px minmax(0,1fr)}.np-num-versus img{height:42px;width:42px}
 }
 @media(max-width:420px){.np-leads{grid-template-columns:1fr}.np-oc-head{flex-wrap:wrap}.np-oc-best{width:100%;text-align:left}}
+@media(max-width:1279.98px){
+ .np-trow-info b{font-size:clamp(14px,.95rem,16px);line-height:1.35}
+ .np-trow-info small{font-size:clamp(14px,.8rem,15px);line-height:1.4}
+ .np-trow{min-height:44px;padding:10px 0}
+ .np-num-versus b{font-size:clamp(14px,1rem,1.15rem);line-height:1.3;overflow-wrap:break-word}
+ .np-num-versus small{font-size:clamp(14px,.8rem,15px);line-height:1.4}
+ .np-num-center strong{font-size:clamp(14px,1.5rem,1.8rem)}
+ .np-num-center small{font-size:clamp(11px,.7rem,12px)!important}
+}
 """
 
 

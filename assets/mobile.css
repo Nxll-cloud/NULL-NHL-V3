@@ -1,4 +1,4 @@
-/* V5.8 mobile layer. Media queries only (desktop at 1024px and wider is untouched). No angle brackets: st.html/DOMPurify safe. */
+/* V5.8 mobile layer. Media queries only (desktop at 1280px and wider is untouched). No angle brackets: st.html/DOMPurify safe. */
 @media (max-width:1023.98px){
   .v55 .tbl,.v55 .tw,.v55 .table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
   [data-testid="stTabs"] [data-baseweb="tab-list"]{overflow-x:auto;overflow-y:hidden;flex-wrap:nowrap;scrollbar-width:thin;-webkit-overflow-scrolling:touch;scroll-snap-type:x proximity}
@@ -29,7 +29,7 @@
   [data-testid="stHorizontalBlock"]{flex-wrap:wrap!important;gap:.6rem!important}
   [data-testid="stHorizontalBlock"] > [data-testid="stColumn"],[data-testid="stHorizontalBlock"] > [data-testid="column"]{flex:1 1 100%!important;width:100%!important;min-width:0!important}
   [data-testid="stMarkdownContainer"] p,[data-testid="stMarkdownContainer"] li,[data-testid="stCaptionContainer"],[data-testid="stCaptionContainer"] p,.v55 p,.v55 small,.v55 li{font-size:max(13px,1em)}
-  .v55 small,.v55 .lbl,.v55 .chip,.v55 .npk,.v55 .npsc,.v55 .npg,.v58-sl .sl-tag,.v58-num .mc{font-size:13px}
+  .v55 small,.v55 .lbl,.v55 .chip,.v55 .npk,.v55 .npsc,.v55 .npg,.v58-sl .sl-tag{font-size:13px}
   .stButton button,.stDownloadButton button,[data-testid="stBaseButton-secondary"],[data-testid="stBaseButton-primary"],[data-baseweb="select"] > div,[data-baseweb="input"],.stDateInput input,.stTextInput input,.stNumberInput input,[data-testid="stExpander"] summary{min-height:44px}
   [data-testid="stCheckbox"] label,[data-testid="stRadio"] label,[data-testid="stToggle"] label{min-height:44px;display:flex;align-items:center}
   [data-testid="stExpander"] summary{padding-top:.6rem;padding-bottom:.6rem}
@@ -98,15 +98,15 @@
 @media (max-width:420px){
   .v55 .v58-gm.v59-pg .gm td,.v55 .v58-gm.v59-pg .gm th{padding:6px 5px}
   .v55 .v58-gm.v59-pg .gm th:nth-child(n+2),.v55 .v58-gm.v59-pg .gm td:nth-child(n+2){width:21%}
-  .v55 .v58-gm.v59-pg .gm-p b{font-size:12.5px}
-  .v55 .v58-gm.v59-pg .gm td.gm-n{font-size:12px}
+  .v55 .v58-gm.v59-pg .gm-p b{font-size:14px}
+  .v55 .v58-gm.v59-pg .gm td.gm-n{font-size:14px}
   .v55 .v58-gm.v59-pg .gm th{font-size:10px;letter-spacing:.04em}
   .v55 .v58-gm.v59-pl .gm td,.v55 .v58-gm.v59-pl .gm th{padding:6px 2px}
   .v55 .v58-gm.v59-pl .gm td.gm-p{padding-left:6px}
   .v55 .v58-gm.v59-pl .gm th:nth-child(n+2),.v55 .v58-gm.v59-pl .gm td:nth-child(n+2){width:20px}
   .v55 .v58-gm.v59-pl .gm th:nth-child(2),.v55 .v58-gm.v59-pl .gm td:nth-child(2){width:28px}
   .v55 .v58-gm.v59-pl .gm th:nth-child(8),.v55 .v58-gm.v59-pl .gm td:nth-child(8){width:34px}
-  .v55 .v58-gm.v59-pl .gm-p b{font-size:12.5px}
+  .v55 .v58-gm.v59-pl .gm-p b{font-size:14px}
   .v55 .v58-gm.v59-pl .gm th{font-size:10px;letter-spacing:.02em}
   .v55 .v58-gm.v59-pl .pl-s{padding:1px 3px;font-size:10px}
   .v55 .v58-gm.v59-pl tr.pl-ch td{padding:0 6px 8px}
@@ -123,3 +123,52 @@
   .v55 .duel-g .gpos b,.v55 .gcb .gpos b,.v55 .gpos b{font-size:12px}
 }
 /* ===== end V5.9 goalie position chip ===== */
+
+/* ===== Numbers tab: readable names and numbers on tablets and phones. Desktop 1280px and up is unchanged. ===== */
+@media (max-width:1279.98px){
+  .v58-num .npr-name,.np-trow-info b,.np-num-versus b,.v55 .v58-gm .gm-p b,.num-lp td b{
+    font-size:clamp(14px,.95rem,16px);line-height:1.35;overflow-wrap:break-word
+  }
+  .v58-num .npr-name{white-space:normal;overflow:visible;text-overflow:clip}
+  .v58-num .npr-nl .npr-name{flex:1 1 auto;min-width:12ch}
+  .v58-num .npr{grid-template-columns:38px minmax(0,1fr) 52px;gap:10px}
+  .v58-num .npr-m{grid-column:2 / -1;grid-row:2;justify-content:flex-start}
+  .v58-num .npr-s strong,.v55 .v58-gm .gm-n,.np-num-center strong,.num-daily .ndp-nums,.num-pattern-ref .nprf-primary p,.num-lp .lp-c{
+    font-size:clamp(14px,1.25rem,1.6rem);line-height:1.15;font-variant-numeric:tabular-nums
+  }
+  .v58-num .npr-id small,.v58-num .npr-id small .tn,.np-num-versus small,.np-trow-info small,.v58-num .mc,.v58-num .ngb-m,.num-lp .lp-m,.num-lp .lp-g,.npr-jn,.npr-lp,.v58-num .npr-lp{
+    font-size:clamp(14px,.85rem,15px);line-height:1.4
+  }
+  .v58-num .npr-s small,.v58-num .npr-ring span,.v55 .v58-gm .gm-t,.v55 .v58-gm .gm-note,.num-lp .lp-note,.num-lp .lp-sub,.num-lp th,.v55 .v58-gm .gm th{
+    font-size:clamp(12px,.78rem,13px);line-height:1.35
+  }
+  .np-num-center small{font-size:clamp(11px,.7rem,12px)!important;letter-spacing:.1em}
+  .v58-num .npr{min-height:44px;padding:10px;gap:10px;align-items:center}
+  .np-trow{min-height:44px;padding:10px 0;gap:10px}
+  .v58-num .ngrid{grid-template-columns:repeat(auto-fill,minmax(min(100%,420px),1fr));gap:16px}
+  .v55 .v58-gm .gm-w,.num-lp .lp-w,.v58-num .tbl,.v58-num .tw,.v58-num .table-wrap{
+    overflow-x:auto;overflow-y:auto;-webkit-overflow-scrolling:touch
+  }
+  .v55 .v58-gm .gm,.num-lp table{min-width:640px;table-layout:auto}
+  .v55 .v58-gm .gm th:first-child,.v55 .v58-gm .gm td:first-child,.v55 .v58-gm .gm td.gm-p,.num-lp th:first-child,.num-lp td:first-child{
+    position:sticky;left:0;z-index:2;background:var(--bg,#070a16)
+  }
+  .num-lp th:first-child,.num-lp td:first-child{background:#141b2e}
+  .v55 .v58-gm .gm tr.gm-c td{font-size:clamp(13px,.8rem,14px)}
+  .num-pattern-ref .nprf-primary p,.num-daily .ndp-nums{overflow-wrap:break-word}
+  .v55.v58-num .sh,.v55 .v58-num .sh{flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:6px}
+  .v55.v58-num .sh p,.v55 .v58-num .sh p{text-align:left;max-width:100%;flex:none;flex-basis:auto}
+}
+@media (max-width:900px){
+  .v58-num .ngrid,.v58-num .ntg,.num-pattern-ref .nprf-grid{grid-template-columns:1fr}
+  .v58-num .ngb{padding:12px 10px}
+  .v58-num .npr{grid-template-columns:36px minmax(0,1fr) 52px;gap:8px}
+  .v58-num .npr-m{grid-column:2 / -1;grid-row:2;justify-content:flex-start}
+  .v58-num .ngb-l{max-height:none}
+  .v58-num .ntn .big{font-size:clamp(2.4rem,12vw,3.4rem)}
+  .np-num-versus{grid-template-columns:minmax(0,1fr) 70px minmax(0,1fr)}
+  .v55.v58-num .sh,.v55 .v58-num .sh{flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:6px}
+  .v55.v58-num .sh p,.v55 .v58-num .sh p{text-align:left;max-width:100%;flex:none;flex-basis:auto}
+}
+
+/* ===== end Numbers tab tablet/phone layer ===== */

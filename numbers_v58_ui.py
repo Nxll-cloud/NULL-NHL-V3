@@ -64,7 +64,7 @@ def reference_patterns_html():
 .num-pattern-ref .nprf-additional{grid-column:1/-1}.num-pattern-ref .nprf-primary{border-color:rgba(0,229,255,.3)}.num-pattern-ref .nprf-primary p{font-size:1.12rem;font-weight:700;color:#d9caff}
 .num-pattern-ref u{text-decoration-line:underline;text-decoration-thickness:2px;text-underline-offset:.22em}
 .num-pattern-ref .nprf-note{font-size:.78rem;margin-top:10px;opacity:.8}
-@media(max-width:600px){.num-pattern-ref .nprf-grid{grid-template-columns:1fr;gap:8px}.num-pattern-ref .nprf-group{padding:8px 10px}}
+@media(max-width:1279.98px){.num-pattern-ref .nprf-primary p{font-size:clamp(14px,1.12rem,1.2rem)}.num-pattern-ref h4{font-size:clamp(13px,.78rem,14px)}}@media(max-width:900px){.num-pattern-ref .nprf-grid{grid-template-columns:1fr;gap:10px}}@media(max-width:600px){.num-pattern-ref .nprf-grid{grid-template-columns:1fr;gap:8px}.num-pattern-ref .nprf-group{padding:8px 10px}}
 </style>"""
     return (style + '<section class="sec num-pattern-ref" aria-label="Number patterns reference">'
             '<div class="sh"><h3>Number patterns</h3><p>Reference only · underlined numbers mark the key sequence</p></div>'
@@ -390,7 +390,9 @@ DAILY_STYLE = ('<style>.num-daily{min-width:0;max-width:100%;box-sizing:border-b
                '.num-daily .ndp-nums{font-size:1.05rem;font-weight:700;color:#d9caff;margin:0}'
                '.num-daily dl{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;margin:8px 0 0;font-size:.82rem}'
                '.num-daily dt{opacity:.8}.num-daily dd{margin:0;font-weight:600}'
-               '.num-daily .ndp-note{font-size:.78rem;margin:8px 0 0;opacity:.8}</style>')
+               '.num-daily .ndp-note{font-size:.78rem;margin:8px 0 0;opacity:.8}'
+               '@media(max-width:1279.98px){.num-daily .ndp-nums{font-size:clamp(14px,1.05rem,1.2rem)}.num-daily dl{font-size:clamp(14px,.85rem,15px)}}'
+               '@media(max-width:900px){.num-daily .ndp-grid{grid-template-columns:1fr}}</style>')
 
 
 def daily_patterns_html(entries, warnings=()):

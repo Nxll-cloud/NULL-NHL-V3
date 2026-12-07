@@ -301,8 +301,9 @@ TABLE_STYLE = ('<style>.num-lp{min-width:0;max-width:100%;box-sizing:border-box;
                '.num-lp .lp-note{font-size:.78rem;margin:8px 0 0;opacity:.8}.num-lp .lp-empty{padding:10px 0;opacity:.9}'
                '.num-lp th.lp-wp{width:30%}.num-lp th.lp-wt{width:12%}.num-lp th.lp-wl{width:16%}.num-lp th.lp-hg{width:16%}'
                '.num-lp .lp-sub{display:none;opacity:.8;font-size:.74rem}'
-               '@media(max-width:600px){.num-lp th{letter-spacing:.02em;font-size:.66rem}.num-lp th.lp-wp{width:36%}.num-lp th.lp-wt{width:15%}.num-lp th.lp-wl{width:20%}.num-lp th.lp-hg,.num-lp td.lp-hg{display:none}.num-lp .lp-sub{display:block}'
-               '.num-lp table{font-size:.8rem}}</style>')
+               '@media(max-width:1279.98px){.num-lp .lp-w{overflow-x:auto;-webkit-overflow-scrolling:touch}.num-lp table{min-width:640px;table-layout:auto;font-size:14px}.num-lp td b,.num-lp .lp-c,.num-lp .lp-m,.num-lp .lp-g{font-size:clamp(14px,.9rem,16px)}.num-lp th:first-child,.num-lp td:first-child{position:sticky;left:0;z-index:2;background:#141b2e}}'
+               '@media(max-width:600px){.num-lp th{letter-spacing:.02em;font-size:.72rem}.num-lp th.lp-wp{width:36%}.num-lp th.lp-wt{width:15%}.num-lp th.lp-wl{width:20%}.num-lp th.lp-hg,.num-lp td.lp-hg{display:none}.num-lp .lp-sub{display:block}'
+               '.num-lp table{font-size:14px}}</style>')
 
 
 def table_html(rows, entry, n_players, n_missing, loaded=True, which='All', total=None, group=False):
