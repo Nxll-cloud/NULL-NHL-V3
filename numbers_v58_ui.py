@@ -319,13 +319,16 @@ def _lp_tag(p):
 
 
 def player_row(p, rank=None, pos_tag='', overlay_reason=None, life_path=False):
+    import lifepath_v61 as _lp
     v = p.get('values') or {}
     roots = ' · '.join(f'{short} {v.get(field, "—")}' for _, field, short in METHOD_FIELD)
     pk = f' {PICK_LABEL[rank][2]}' if rank in PICK_LABEL else ''
+    # life_path is kept for call-site compatibility; the Life Path column is always shown (no duplicate inline tag).
     return (f'<li class="npr t-{p["tier"]}{pk}" style="--c:{p["colour"]}"><span class="npr-ring" style="--to:{p["threat"] * 3.6:.0f}deg" title="Threat {p["threat"]}/100">'
             f'<span>{TIER_ICON.get(p["tier"], "")}</span></span>'
-            f'<div class="npr-id"><span class="npr-nl"><b class="npr-name">{esc(p["player"])}</b>{_jersey_tag(p)}{_lp_tag(p) if life_path else ""}{pos_tag}{pick_badge(rank)}</span><small>{esc(p["team"])} · <span class="tn">{esc(roots)}</span></small>'
+            f'<div class="npr-id"><span class="npr-nl"><b class="npr-name">{esc(p["player"])}</b>{_jersey_tag(p)}{pos_tag}{pick_badge(rank)}</span><small>{esc(p["team"])} · <span class="tn">{esc(roots)}</span></small>'
             + (f'<small class="npr-overlay">Overlay match · {esc(overlay_reason)}</small>' if overlay_reason else '') + '</div>'
+            + _lp.column_html(p) +
             f'<div class="npr-m">{match_chips(p)}</div>'
             f'<div class="npr-s"><strong class="tn">{p["threat"]}</strong><small>{TIER_ICON.get(p["tier"], "")} {p["tier"]}'
             + (f' · Eng {int(p["eng_total"])}' if p.get('eng_total') is not None else '') + '</small></div></li>')
@@ -368,18 +371,27 @@ def game_board(board, day_num, ranks=None, pin=True, pmap=None, overlay=False, l
 
 def boards_html(boards, day_num, model_p=None, pin=True, pmap=None, overlay=False, lifepath=None):
     """Legend + every game board. Each team's TOP PICK / RUNNER-UP comes from all lists on the page (every board).
-    overlay: False/[] = baseline; True = original 4,10,0,9,3,6 root rule; list of daily registry entries = union filter."""
+    overlay: False/[] = baseline; True = original 4,10,0,9,3,6 root rule; list of daily registry entries = union filter.
+    Every player row includes a compact Life Path column (display only; ranking and badges are unchanged)."""
     if isinstance(overlay, tuple):
         overlay = list(overlay)
     ranks = _board_ranks(boards, model_p)
-    if lifepath:   # t210: Life Path overlay on; with it off this function's output is unchanged
-        return (OVERLAY_STYLE + LP_STYLE + legend(_has_jersey(boards)) + '<div class="nbgrid ngrid">'
+    head = LP_STYLE + (OVERLAY_STYLE if (overlay or lifepath) else '') + legend(_has_jersey(boards))
+    if lifepath:   # t210: Life Path overlay on: filter + attribution; the Life Path column is always present
+        return (head + '<div class="nbgrid ngrid">'
                 + ''.join(game_board(b, day_num, ranks, pin, pmap, overlay, lifepath) for b in boards) + '</div>')
-    return (OVERLAY_STYLE if overlay else '') + legend(_has_jersey(boards)) + '<div class="nbgrid ngrid">' + ''.join(game_board(b, day_num, ranks, pin, pmap, overlay) for b in boards) + '</div>'
+    return head + '<div class="nbgrid ngrid">' + ''.join(game_board(b, day_num, ranks, pin, pmap, overlay) for b in boards) + '</div>'
 
 
 LP_STYLE = ('<style>.npr-lp{color:#d9caff;font-weight:700;font-size:.74em;margin-left:6px;white-space:nowrap;'
-            'font-variant-numeric:tabular-nums}.npr-lp.none{color:#94a3b8;font-weight:600}</style>')
+            'font-variant-numeric:tabular-nums}.npr-lp.none{color:#94a3b8;font-weight:600}'
+            '.v58-num .npr-lpcol{display:flex;flex-direction:column;align-items:flex-end;justify-content:center;'
+            'gap:1px;min-width:2.6em;color:#d9caff;white-space:nowrap;font-variant-numeric:tabular-nums;line-height:1.15}'
+            '.v58-num .npr-lpcol-lbl{font-size:.62rem;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);font-weight:700}'
+            '.v58-num .npr-lpcol-n{font-weight:800;font-size:.9rem}'
+            '.v58-num .npr-lpcol.none,.v58-num .npr-lpcol.none .npr-lpcol-n{color:#94a3b8;font-weight:600}'
+            '@media(max-width:1279.98px){.v58-num .npr-lpcol,.v58-num .npr-lpcol-n{font-size:max(14px,.9rem);white-space:nowrap}}'
+            '</style>')
 
 
 DAILY_STYLE = ('<style>.num-daily{min-width:0;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere;'

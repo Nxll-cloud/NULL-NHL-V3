@@ -104,7 +104,7 @@
 
 /* Numbers: desktop rows give the stat column its natural width so "LAST 5 PTS" never collides with chips. */
 @media (min-width:761px){
- .v58-num .npr{grid-template-columns:38px minmax(0,1fr) auto minmax(52px,max-content)}
+ .v58-num .npr{grid-template-columns:38px minmax(0,1fr) auto auto minmax(52px,max-content)}
  .v58-num .npr-m{max-width:220px}
 }
 @media (max-width:760px){.v58-num .npr-name{overflow-wrap:break-word}}

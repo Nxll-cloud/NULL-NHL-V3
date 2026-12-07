@@ -148,25 +148,25 @@ def _old(module):
     return m
 
 
-def test_overlay_off_is_byte_identical_to_previous_release():
+def test_overlay_off_does_not_filter_or_change_counts():
+    """Life Path column is always visible; overlay-off still does not filter rows or add attribution."""
     old = _old('numbers_v58_ui')
     b = _boards(); before = deepcopy(b)
     e = dp.entry_for(DAY)
-    for kw in ({}, {'overlay': False}, {'overlay': []}, {'overlay': [e]}, {'overlay': True}):
-        assert nv.boards_html(b, 4, **kw) == old.boards_html(b, 4, **kw)
-        assert nv.boards_html(b, 4, lifepath=None, **kw) == old.boards_html(b, 4, **kw)
-        assert nv.boards_html(b, 4, lifepath=[], **kw) == old.boards_html(b, 4, **kw)
+    for kw in ({}, {'overlay': False}, {'overlay': []}, {'lifepath': None}, {'lifepath': []}):
+        html = nv.boards_html(b, 4, **kw)
+        assert 'Alpha One' in html and 'Beta Two' in html and 'Gamma Three' in html
+        assert 'Overlay match' not in html and 'Overlay ON' not in html
+        assert 'npr-lpcol' in html and '47/11' in html and '41/5' in html
+        assert 'class="npr-lpcol none"' in html   # Gamma Three: no birthdate
     assert nv.overlay_counts(b, patterns=[e]) == old.overlay_counts(b, patterns=[e])
-    assert 'LP ' not in nv.boards_html(b, 4) and b == before
-    og = _old('gem_match_v58')
-    rows, miss = gmx.match_table([{'game': {'away': 'TOR', 'home': 'BOS', 'arena': 'TD Garden'}, 'away_targets': b[0]['all_players'], 'home_targets': []}], 4)
-    assert gmx.table_html(rows, miss, 4) == og.table_html(rows, miss, 4)
+    assert b == before
 
 
 def test_lifepath_overlay_filters_rows_with_attribution_and_union():
     b = _boards(); e = dp.entry_for(DAY)
     on = nv.boards_html(b, 4, lifepath=[e])
-    assert 'Overlay match · Life Path 11 · Nov 22 pattern (2026-11-22)' in on and 'LP 47/11' in on
+    assert 'Overlay match · Life Path 11 · Nov 22 pattern (2026-11-22)' in on and '47/11' in on
     assert 'Beta Two' not in on and 'Gamma Three' not in on and 'Overlay ON · 1 of 3' in on
     assert nv.overlay_counts(b, lifepath=[e]) == (3, 1)
     other = {'date': '2026-11-20', 'label': 'X', 'numbers': (21, 5), 'breakdown': ()}   # Beta: LP 41/5; Alpha jersey 21
@@ -183,7 +183,8 @@ def test_match_table_overlay_tags_rows_display_only():
     off, on = gmx.table_html(rows, miss, 4), gmx.table_html(rows, miss, 4, lifepath=[e])
     assert off.count('<tr class="gm-r">') == on.count('<tr class="gm-r">')               # same rows: overlay never adds/removes
     if rows:
-        assert 'LP ' in on and 'Life Path overlay ON' in on and 'LP ' not in off
+        assert 'Life Path' in off and 'gm-lp' in off and 'Life Path overlay ON' not in off
+        assert 'Life Path overlay ON' in on
 
 
 def _slate(rows):

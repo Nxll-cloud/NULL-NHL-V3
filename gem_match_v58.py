@@ -13,7 +13,7 @@ import venue_v58 as vn
 import jersey_v61 as _jy
 
 MATCH_TYPES = ('date', 'arena')   # the ONLY match types the table may show
-COLUMNS = ('Player', 'Match type', 'Number')
+COLUMNS = ('Player', 'Life Path', 'Match type', 'Number')
 
 
 def arena_number(arena):
@@ -116,43 +116,43 @@ def match_table(slate_targets, day_num):
     return rows, missing
 
 
-def _lp_cell(r, lifepath):
-    """t210: Life Path tag + attribution for one row when the Life Path overlay is on ('' otherwise)."""
-    if not lifepath:
-        return ''
+def _lp_cell(r, lifepath=None):
+    """Always-visible Life Path column; overlay attribution is a caption under the number when it matches."""
     import lifepath_v61 as _lp
-    why = _lp.reason(r, lifepath)
-    return _lp.tag(r) + (f'<small class="gm-lp">{html.escape(why)}</small>' if why else '')
+    why = _lp.reason(r, lifepath) if lifepath else None
+    extra = f'<small class="gm-lp-why">{html.escape(why)}</small>' if why else ''
+    return _lp.column_html(r, tag='td', cls='gm-lp', label=False).replace('</td>', extra + '</td>')
 
 
 def table_html(rows, missing, day_num, loaded=True, pmap=None, lifepath=None):
-    """Compact three-column table (Player | Match type | Number) for st.html; scrolls vertically, never horizontally."""
+    """Compact four-column table (Player | Life Path | Match type | Number) for st.html."""
     e = html.escape
     head = (f'<div class="sh"><h3>Date &amp; arena matches</h3><p>Players whose name number equals tonight’s universal day '
             f'(<b>{e(str(day_num))}</b>) or their game’s arena number · same three ciphers as the boards · the line under each row shows each cipher’s digit vs the target (✓ = match; the date counts the Eng digit only, like the boards; Rev never ticks for the date) · entertainment only</p></div>')
+    style = ('<style>.v58-gm.v61-gml .gm-lp{white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:800;color:#d9caff;text-align:right}'
+             '.v58-gm.v61-gml .gm-lp .gm-lp-n{font-weight:800}'
+             '.v58-gm.v61-gml .gm-lp.none,.v58-gm.v61-gml .gm-lp.none .gm-lp-n{color:#94a3b8;font-weight:600}'
+             '.v58-gm.v61-gml .gm-lp-why{display:block;color:#c9b6ff;font-size:.74rem;font-weight:600;white-space:normal;overflow-wrap:anywhere;text-align:left}'
+             '@media(max-width:1279.98px){.v58-gm.v61-gml .gm-lp,.v58-gm.v61-gml .gm-lp-n{font-size:max(14px,.9rem);white-space:nowrap}}</style>')
     if not loaded:
         body = '<div class="gm-empty">Player matches appear once this slate’s rankings are loaded.</div>'
     elif not rows:
         body = '<div class="gm-empty">No player matches tonight’s date or arena numbers.</div>'
     else:
         ptag = (lambda r: _pos.tag_for(pmap, r.get('player_id'), r.get('team'), r.get('Player'))) if pmap is not None else (lambda r: '')
-        trs = ''.join(f'<tr class="gm-r"><td class="gm-p"><b>{e(str(r["Player"]))}</b>{_jy.tag(r)}{_lp_cell(r, lifepath)}{ptag(r)}'
-                      + f'</td><td><span class="gm-t {r["Match type"]}">{r["Match type"]}</span></td>'
+        trs = ''.join(f'<tr class="gm-r"><td class="gm-p"><b>{e(str(r["Player"]))}</b>{_jy.tag(r)}{ptag(r)}'
+                      + f'</td>{_lp_cell(r, lifepath)}<td><span class="gm-t {r["Match type"]}">{r["Match type"]}</span></td>'
                       f'<td class="gm-n">{int(r["Number"])}</td></tr>'
-                      + (f'<tr class="gm-c"><td colspan="3" title="{e(calc_title(r))}">{e(calc_line(r))}</td></tr>' if r.get('calc') else '')
+                      + (f'<tr class="gm-c"><td colspan="4" title="{e(calc_title(r))}">{e(calc_line(r))}</td></tr>' if r.get('calc') else '')
                       for r in rows)
-        body = (f'<div class="gm-w"><table class="gm"><thead><tr><th>Player</th><th>Match type</th><th>Number</th></tr></thead>'
+        body = (f'<div class="gm-w"><table class="gm"><thead><tr><th>Player</th><th class="gm-lp">Life Path</th><th>Match type</th><th>Number</th></tr></thead>'
                 f'<tbody>{trs}</tbody></table></div>')
     nd, na = sum(r['Match type'] == 'date' for r in rows), sum(r['Match type'] == 'arena' for r in rows)
     note = f'{nd} date · {na} arena'
     if missing:
         note += f' · no arena number for {e(", ".join(missing))} (no venue in the NHL schedule)'
-    if lifepath:   # t210: overlay summary; with the Life Path overlay off the section is unchanged
+    if lifepath:   # t210: overlay summary (filter/attribution only; the Life Path column is always present)
         import lifepath_v61 as _lp
         nl = len({r.get('player_id') or r['Player'] for r in rows if _lp.reason(r, lifepath)})
         note += f' · Life Path overlay ON: {nl} of these players also match by Life Path'
-        style = ('<style>.v58-gm .gm-lp{display:block;color:#c9b6ff;font-size:.74rem;overflow-wrap:anywhere}'
-                 '.v58-gm .npr-lp{color:#d9caff;font-weight:700;font-size:.74em;margin-left:6px;white-space:nowrap}'
-                 '.v58-gm .npr-lp.none{color:#94a3b8;font-weight:600}</style>')
-        return f'{style}<section class="sec v58-gm">{head}{body}<p class="gm-note">{note}</p></section>'
-    return f'<section class="sec v58-gm">{head}{body}<p class="gm-note">{note}</p></section>'
+    return f'{style}<section class="sec v58-gm v61-gml">{head}{body}<p class="gm-note">{note}</p></section>'

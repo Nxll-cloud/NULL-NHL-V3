@@ -198,6 +198,26 @@ def tag(p):
     return f'<span class="npr-lp" title="Life Path (birthdate {html.escape(str(p.get("birth_date") or ""))})">LP {text(c)}</span>'
 
 
+def display(p):
+    """'41/5', '11', or '—' for a player dict (life_path and/or birth_date)."""
+    if not isinstance(p, dict):
+        return '—'
+    if 'life_path' in p:
+        return text(p.get('life_path'))
+    return text(chain(p.get('birth_date') or p.get(COLUMN)))
+
+
+def column_html(p, tag='div', cls='npr-lpcol', label=True):
+    """Compact Life Path cell always shown next to a player name. Missing birthdate = '—'."""
+    val = display(p)
+    none = ' none' if val == '—' else ''
+    birth = html.escape(str(p.get('birth_date') or '')) if isinstance(p, dict) else ''
+    title = 'Life Path unavailable (no birthdate)' if val == '—' else f'Life Path (birthdate {birth})'
+    lbl = f'<span class="{cls}-lbl">LP</span>' if label else ''
+    return (f'<{tag} class="{cls}{none}" title="{title}">{lbl}'
+            f'<span class="{cls}-n">{html.escape(val)}</span></{tag}>')
+
+
 def day_values(entry):
     """[(label, chain_text, set_of_numbers)] from an entry's breakdown, e.g. ('Universal Day', '30/3', {30, 3})."""
     out = []

@@ -52,9 +52,9 @@ def test_only_date_and_arena_ever_appear():
     for day in range(1, 10):
         rows, _ = gmx.match_table(_slate('Scotiabank Arena', names) + _slate(None, names[:50], 'BOS', 'TOR'), day)
         assert rows and {r['Match type'] for r in rows} <= {'date', 'arena'}
-        assert set(gmx.COLUMNS) == {'Player', 'Match type', 'Number'}
+        assert set(gmx.COLUMNS) == {'Player', 'Life Path', 'Match type', 'Number'}
     h = gmx.table_html(rows, [], 5)
-    assert '<th>Player</th><th>Match type</th><th>Number</th></tr>' in h and h.count('<th>') == 3
+    assert '<th>Player</th><th class="gm-lp">Life Path</th><th>Match type</th><th>Number</th></tr>' in h
     assert 'Team' not in h and 'English' not in h
 
 
@@ -129,8 +129,8 @@ def test_calc_line_rendered_as_subtitle_not_column():
     rows = _calc_rows(['jJ pEtErKa', 'Léon Draisaitl', 'Tim Stützle', 'Nikolaj Ehlers', 'Alexis Lafrenière'] +
                       [''.join(t) for t in __import__('itertools').product('ABCDE', repeat=3)], 'Rogers Place', day)
     h = gmx.table_html(rows, [], day)
-    assert h.count('<th>') == 3 and '<th>Player</th><th>Match type</th><th>Number</th></tr>' in h
-    assert h.count('class="gm-c"') == len(rows) and h.count('colspan="3"') == len(rows)
+    assert '<th>Player</th><th class="gm-lp">Life Path</th><th>Match type</th><th>Number</th></tr>' in h
+    assert h.count('class="gm-c"') == len(rows) and h.count('colspan="4"') == len(rows)
     for r in rows:
         assert html_escape(gmx.calc_line(r)) in h
         raw = gmx.calc_title(r)

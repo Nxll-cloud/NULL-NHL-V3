@@ -106,11 +106,15 @@
 .v58-num .nga em{font-style:normal;color:var(--dim)}
 .v58-num .nga.hit em{color:var(--overlap);font-weight:700}
 .v58-num .ngb-l{display:grid;gap:6px;margin:0;padding:0;list-style:none;max-height:560px;overflow:auto}
-.v58-num .npr{display:grid;grid-template-columns:38px minmax(0,1fr) auto 52px;gap:10px;align-items:center;padding:8px 10px;border-radius:12px;background:rgba(148,170,255,.04);border-left:3px solid var(--c)}
+.v58-num .npr{display:grid;grid-template-columns:38px minmax(0,1fr) auto auto 52px;gap:10px;align-items:center;padding:8px 10px;border-radius:12px;background:rgba(148,170,255,.04);border-left:3px solid var(--c)}
 .v58-num .npr.t-cool{border-left-color:var(--line);opacity:.72}
 .v58-num .npr-ring{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--c) var(--to),rgba(148,170,255,.12) 0)}
 .v58-num .npr-ring span{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--bg2);color:var(--c);font-size:.8rem}
 .v58-num .npr-id{min-width:0}
+.v58-num .npr-lpcol{display:flex;flex-direction:column;align-items:flex-end;justify-content:center;gap:1px;min-width:2.6em;color:#d9caff;white-space:nowrap;font-variant-numeric:tabular-nums;line-height:1.15}
+.v58-num .npr-lpcol-lbl{font-size:.62rem;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);font-weight:700}
+.v58-num .npr-lpcol-n{font-weight:800;font-size:.9rem}
+.v58-num .npr-lpcol.none,.v58-num .npr-lpcol.none .npr-lpcol-n{color:#94a3b8;font-weight:600}
 .v58-num .npr-name{display:block;color:var(--ink);font:700 .95rem/1.3 var(--fb);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .v58-num .npr-id small{color:var(--mut);font-size:.76rem}
 .v58-num .npr-m{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px}
@@ -155,7 +159,7 @@
 .v55 .tile small.vn{margin-top:6px}
 .v55 .ngt small.vn{margin:2px 0 4px}
 .v55 h3 small.vn{margin-top:3px}
-/* V5.8 Numbers: date & arena match table (Player | Match type | Number), vertical scroll only */
+/* V5.8 Numbers: date & arena match table (Player | Life Path | Match type | Number), vertical scroll only */
 .v55 .v58-gm .gm-w{max-height:420px;overflow-y:auto;overflow-x:hidden;border:1px solid var(--line);border-radius:14px}
 .v55 .v58-gm .gm{width:100%;table-layout:fixed;border-collapse:collapse;font:600 .85rem/1.3 var(--fb)}
 .v55 .v58-gm .gm th{position:sticky;top:0;z-index:1;padding:8px 10px;text-align:left;color:var(--mut);font:800 .72rem var(--fd);letter-spacing:.1em;text-transform:uppercase;background:var(--bg,#070a16)}
@@ -171,6 +175,12 @@
 .v55 .v58-gm .gm-note{margin:6px 2px 0;color:var(--dim);font-size:.75rem}
 .v55 .v58-gm .gm tr.gm-c td{border-top:0;padding:0 10px 8px;color:var(--mut);font:600 .8rem/1.35 var(--fb);letter-spacing:.01em;white-space:normal;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .v55 .v58-gm .gm tr.gm-r td{padding-bottom:3px}
+
+.v55 .v58-gm.v61-gml .gm th:nth-child(2),.v55 .v58-gm.v61-gml .gm td:nth-child(2){width:72px;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.v55 .v58-gm.v61-gml .gm th:nth-child(3),.v55 .v58-gm.v61-gml .gm td:nth-child(3){width:96px;text-align:left}
+.v55 .v58-gm.v61-gml .gm th:nth-child(4),.v55 .v58-gm.v61-gml .gm td:nth-child(4){width:70px;text-align:right}
+.v55 .v58-gm.v61-gml .gm-lp{color:#d9caff}
+@media(max-width:1279.98px){.v58-num .npr-lpcol,.v58-num .npr-lpcol-n,.v55 .v58-gm.v61-gml .gm-lp,.v55 .v58-gm.v61-gml .gm-lp-n{font-size:max(14px,.9rem);white-space:nowrap}}
 .v55 .v58-gm .gm-rev{display:inline-block;margin-left:5px;padding:0 6px;border:1px solid color-mix(in srgb,var(--gem) 45%,transparent);border-radius:999px;color:color-mix(in srgb,var(--gem) 75%,var(--mut));font:800 .66rem/1.5 var(--fb);letter-spacing:.08em;vertical-align:1px;white-space:nowrap;cursor:help}
 /* V5.9 Home goalie pill: outlined, muted, never wraps; .is-g = faint row tint for a goalie in a mixed list */
 .v55 .npg{display:inline-flex;align-items:center;justify-content:center;margin-left:6px;padding:0 6px;min-width:1.5em;border:1px solid var(--mut);border-radius:999px;font:700 12px/1.45 var(--fb);letter-spacing:.06em;color:var(--mut);background:transparent;white-space:nowrap;vertical-align:2px;flex:0 0 auto}

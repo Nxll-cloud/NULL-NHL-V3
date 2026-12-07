@@ -112,4 +112,4 @@ st.markdown(nv.boards_html(boards,9,overlay=on),unsafe_allow_html=True)
 
 
 # Byte-for-byte baseline generated from the original committed renderer (14876ae), same fixture.
-BASELINE_HASH = 'b3f6bf681c8ce395d35d8c53a4b7fc12c63a3d056c9a83ff8abe72af9ec3b591'
+BASELINE_HASH = 'd5bef9a6a7419bea50b4ac7e55e0b78d77aaca3fc573d500ad2f7b018f3a3f7a'
