@@ -12,7 +12,7 @@ if _num_watch:
 st.markdown(v5.tab_head('NULL’S PLAYBOOK · NUMBERS','Numerology & Gematria','Daily numbers · team names · game arenas · player name roots',
     chips=[('D = day','day'),('T = team','team'),('A = arena','arena'),('Entertainment only','warn')],tone='gem'),unsafe_allow_html=True)
 st.markdown(ui.day_banner(np_day,_day_num,note=_num_day_note),unsafe_allow_html=True)
-st.caption('Symbolic patterns for entertainment only, not a scoring probability.')
+st.caption('Symbolic patterns for entertainment only. Not a scoring probability.')
 _num_primary=st.container()  # Draw the slate here after the lower-page overlay controls have supplied their values.
 import number_pattern_backtest_v60 as _num_audit
 # t198: day picker (Mon–Sun of a week, default today ET) -> that day's pattern: saved registry entry if one exists, else auto-computed.
