@@ -30,7 +30,8 @@ def attach_model(discrepancies, ranked):
     out=discrepancies.copy()
     out['model_rank']=pd.NA
     out['model_index']=pd.NA
-    out['team']=''
+    if 'team' not in out:
+        out['team']=''
     out['player_id']=''
     out['identity_status']='Unverified: no unique provider player ID'
     if ranked is None or ranked.empty or 'Player' not in ranked:
@@ -45,6 +46,11 @@ def attach_model(discrepancies, ranked):
         key=normalized_name(row['player'])
         if key not in groups.groups: continue
         matches=groups.get_group(key)
+        team = str(row.get('team') or '').strip().upper()
+        if team and 'Team' in matches:
+            matches = matches[matches['Team'].astype(str).str.upper().eq(team)]
+        if matches.empty:
+            continue
         if len(matches)!=1:
             out.at[i,'identity_status']='Ambiguous: multiple NHL players share this name'
             continue
@@ -69,7 +75,7 @@ def attach_model(discrepancies, ranked):
 # Price compared: the BEST price (best_odds, highest payout = lowest no-vig chance = the number a bettor can actually take).
 # The cross-book median (consensus) edge is also computed for context (model_edge_consensus_pts), but never decides the flag.
 MODEL_BACKED_MARGIN_PTS=3.0
-CONS_KEYS=('event_id','player','market','selection','line')
+CONS_KEYS=('event_id','player','market','selection','line','_player_group')
 MARGIN_MIN_PTS,MARGIN_MAX_PTS,MARGIN_STEP_PTS=0.0,15.0,0.5
 ANYTIME_MARKET=_osc.MARKET
 FAIR_FACTOR=_osc.FAIR_FACTOR
@@ -180,8 +186,9 @@ def order_opportunities(frame, mode="Biggest discrepancy", minimum_odds=None, ma
 
 def quotes_for_market(cleaned, row):
     mask=pd.Series(True,index=cleaned.index)
-    for field in ["event_id","player","market","selection","line"]:
-        mask &= cleaned[field].astype(str).eq(str(row[field]))
+    for field in CONS_KEYS:
+        if field in cleaned and field in row:
+            mask &= cleaned[field].astype(str).eq(str(row[field]))
     return cleaned.loc[mask].sort_values("decimal_odds",ascending=False)
 
 

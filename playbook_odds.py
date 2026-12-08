@@ -16,10 +16,46 @@ def decimal_odds(american):
     if a==0: raise ValueError('Zero American odds invalid')
     return 1+a/100 if a>0 else 1+100/(-a)
 
-def compare_odds(frame):
+def _join_player_names(df):
+    """Canonicalize names for the Odds page, within an exact event and prop contract."""
+    import odds_scorers_v59 as names
+    from home_pricegap_v61 import _team
+
+    identities = {}
+    for i, (event, market, selection, line, raw, team) in enumerate(
+            df[['event_id', 'market', 'selection', 'line', 'player', 'team']].itertuples(index=False, name=None)):
+        name, suffix_team, jersey = names.parse_name_suffix(raw)
+        team = _team(team) or team.upper() or suffix_team
+        scope = identities.setdefault((event, market, selection, line), {})
+        # Collapse identically labeled source quotes before considering variants.
+        scope.setdefault((names.norm_name(name) or name.casefold(), team, jersey), []).append((i, name or raw))
+
+    def compatible(a, b):
+        (an, at, aj), _ = a
+        (bn, bt, bj), _ = b
+        return ((not at or not bt or at == bt) and (aj is None or bj is None or aj == bj)
+                and (an == bn or names.names_alias(an, bn)))
+
+    labels, teams, groups = [''] * len(df), [''] * len(df), [-1] * len(df)
+    group_id = 0
+    for scope in identities.values():
+        for cluster in names.name_groups(list(scope.items()), compatible):
+            rows = [r for _, group in cluster for r in group]
+            label = names.display_name(*(name for _, name in rows))
+            team = next((key[1] for key, _ in cluster if key[1]), '')
+            for i, _ in rows:
+                labels[i], teams[i], groups[i] = label, team, group_id
+            group_id += 1
+    return df.assign(player=labels, team=teams, _player_group=groups,
+                     sportsbook=df['sportsbook'].map(names.book_name))
+
+
+def compare_odds(frame, *, join_player_names=False):
     missing=REQUIRED-set(frame.columns)
     if missing: raise ValueError('Missing required columns: '+', '.join(sorted(missing)))
     df=frame.copy()
+    if join_player_names:
+        df['team'] = df['team'].fillna('')
     df=df.dropna(subset=list(REQUIRED))
     df['american_odds']=pd.to_numeric(df['american_odds'],errors='coerce')
     df['updated_at']=pd.to_datetime(df['updated_at'],utc=True,errors='coerce')
@@ -33,11 +69,15 @@ def compare_odds(frame):
     # No cross-event comparisons when an event ID is missing: group unknown events separately by team.
     df.loc[df['event_id']=='','event_id']='unknown-team:'+df.loc[df['event_id']=='','team'].str.casefold()
     df=df[(df['player']!='') & (df['market']!='') & (df['sportsbook']!='') & (df['selection']!='')]
+    if join_player_names:
+        df = _join_player_names(df)
     df['decimal_odds']=df['american_odds'].apply(decimal_odds)
     df['implied_probability']=df['american_odds'].apply(implied_probability)
     # A single market/selection/line/event may be compared; distinct lines never mix.
     keys=['event_id','player','market','selection','line']
-    df=df.sort_values('updated_at').drop_duplicates(keys+['sportsbook'],keep='last')
+    if join_player_names:
+        keys += ['_player_group', 'team']
+    df=df.sort_values('updated_at',kind='stable').drop_duplicates(keys+['sportsbook'],keep='last')
     summaries=[]
     for key,group in df.groupby(keys,dropna=False):
         if group['sportsbook'].nunique()<2: continue

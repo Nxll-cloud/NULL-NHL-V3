@@ -141,10 +141,10 @@ def flip_last_first(name):
         return s
 
     def _looks_like_name(part):
-        if not re.search(r'[A-Za-z]', part):
-            return False
-        # Letters, marks, spaces, hyphen, apostrophe, period (J.T., St. Louis).
-        return not re.search(r"[^A-Za-z0-9 .\-'’`]", part)
+        return any(c.isalpha() for c in part) and all(
+            c.isalpha() or unicodedata.category(c).startswith('M') or c.isspace()
+            or c in ".-'’`‐‑" for c in part
+        )
 
     if not _looks_like_name(last) or not _looks_like_name(first):
         return s
@@ -180,7 +180,8 @@ def parse_name_suffix(name):
                 s = s[:m.start()].rstrip()
                 continue
         break
-    s = flip_last_first(s)
+    s = ' '.join(flip_last_first(s).split())
+    s = re.sub(r'^([A-Za-z]\.)\s+([A-Za-z]\.)(?=\s+\S)', r'\1\2', s)
     return s, team, jersey
 
 
@@ -205,9 +206,12 @@ def apply_name_suffix(name, team=''):
 
 def norm_name(n):
     s, _ = split_name_suffix(n)
-    s = unicodedata.normalize('NFKD', str(s or '')).encode('ascii', 'ignore').decode().lower()
+    s = s.translate(str.maketrans({'’': "'", '‘': "'", '‐': '-', '‑': '-', 'Ł': 'L', 'ł': 'l', 'Ø': 'O', 'ø': 'o'}))
+    s = unicodedata.normalize('NFKD', s).encode('ascii', 'ignore').decode().lower()
+    # Collapse spaced initials (J. T. Miller / J T Miller) without consuming the surname.
+    s = re.sub(r'^([a-z])\.?\s+([a-z])\.?(?=\s+\S)', r'\1\2', s)
     s = re.sub(r'[^a-z ]', '', s.replace('-', ' '))
-    return ' '.join(w for w in s.split() if w not in ('jr', 'sr', 'ii', 'iii'))
+    return ' '.join(s.split())
 
 
 def names_alias(a, b):
@@ -221,11 +225,37 @@ def names_alias(a, b):
     if na == nb:
         return True
     pa, pb = na.split(), nb.split()
-    if len(pa) < 2 or len(pb) < 2 or pa[-1] != pb[-1]:
+    if len(pa) < 2 or len(pb) < 2 or pa[1:] != pb[1:]:
         return False
     fa, fb = pa[0], pb[0]
     short, long = (fa, fb) if len(fa) <= len(fb) else (fb, fa)
     return len(short) >= 4 and long.startswith(short) and short != long
+
+
+def name_groups(items, compatible):
+    """Join mutually compatible identities, leaving an ambiguous bridge on its own.
+
+    Pass pregrouped items in one game/market/side/line. A missing team or jersey
+    may attach to one identity, but cannot join two conflicting named players.
+    """
+    n = len(items)
+    links = [set() for _ in items]
+    for i, a in enumerate(items):
+        for j in range(i + 1, n):
+            if compatible(a, items[j]):
+                links[i].add(j)
+                links[j].add(i)
+    ambiguous = []
+    for near in links:
+        peers = sorted(near)
+        ambiguous.append(any(b not in links[a] for k, a in enumerate(peers) for b in peers[k + 1:]))
+    remaining = set(range(n))
+    for i in range(n):
+        if i not in remaining:
+            continue
+        group = [i] if ambiguous[i] else [i, *sorted(j for j in links[i] & remaining if not ambiguous[j])]
+        remaining.difference_update(group)
+        yield [items[j] for j in group]
 
 
 def display_name(*names):

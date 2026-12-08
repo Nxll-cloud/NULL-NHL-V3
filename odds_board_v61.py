@@ -914,12 +914,12 @@ def normalize(quotes, games, day, now=None, market_filter=MARKET_FILTERS[0]):
             line = ln
             # Key on normalized name + team so Stützle/Stutzle and J.T./JT merge; team keeps
             # two different players on opposite sides of the game from collapsing.
-            ident = (s['key'], market, nkey, team_code, line, quote_jersey)
+            ident = (s['key'], market, nkey, team_code, sel.casefold(), line, quote_jersey)
         out.append({'game_key': s['key'], 'away': s['away'], 'home': s['home'], 'start': s['game'].get('start') or s['game'].get('Start (UTC)'),
                     'kind': 'line' if is_line else 'prop', 'market': market, 'label': label, 'order': order,
                     'ident': ident, 'book': book, 'price': price, 'player': player, 'team_code': team_code, 'line': line,
                     'updated': elp.text(q.get('updated_at')), 'source': elp.text(q.get('source')) or 'CSV',
-                    'state': state, 'quote_jersey': quote_jersey})
+                    'state': state, 'quote_jersey': quote_jersey, 'selection': sel})
     report['excluded'] = dict(report['excluded'])
     return out, report
 
@@ -1011,50 +1011,33 @@ def _merge_alias_groups(groups, jerseys=None):
     """Second pass: merge prop groups whose names are aliases (Mitch/Mitchell) on the same game + market + line.
     Teams must be compatible (same code, or one missing). Conflicting jersey numbers block the merge.
     Line markets are left alone."""
-    items = list(groups.items())
-    parent = list(range(len(items)))
-
-    def find(i):
-        while parent[i] != i:
-            parent[i] = parent[parent[i]]
-            i = parent[i]
-        return i
-
-    for i, (_, a) in enumerate(items):
-        ca = a['c']
-        if ca['kind'] == 'line' or not (ca.get('player') or ca.get('label')):
-            continue
-        for j in range(i + 1, len(items)):
-            cb = items[j][1]['c']
-            if cb['kind'] == 'line':
-                continue
-            if ca['game_key'] != cb['game_key'] or ca['market'] != cb['market'] or (ca.get('line') or '') != (cb.get('line') or ''):
-                continue
-            ta, tb = ca.get('team_code') or '', cb.get('team_code') or ''
-            if ta and tb and ta != tb:
-                continue
-            if oddsc.names_alias(ca.get('player') or ca['label'], cb.get('player') or cb['label']):
-                if _jersey_conflict(ca, cb, jerseys):
-                    continue
-                parent[find(j)] = find(i)
-    merged = {}
-    for i, (ident, g) in enumerate(items):
-        r = find(i)
-        if r == i:
+    by_market, merged = {}, {}
+    for ident, g in groups.items():
+        c = g['c']
+        if c['kind'] == 'line':
             merged[ident] = g
             continue
-        root = merged[items[r][0]]
-        root['names'] = list(root.get('names') or []) + list(g.get('names') or [])
-        names = root['names'] or [root['c'].get('player') or root['c']['label'], g['c'].get('player') or g['c']['label']]
-        shown = oddsc.display_name(*names)
-        qa, qb = _quote_jersey(root['c']), _quote_jersey(g['c'])
-        kept_j = qa if qa is not None else qb
-        root['c'] = dict(root['c'], player=shown or root['c'].get('player'),
-                         label=shown or root['c']['label'],
-                         team_code=root['c'].get('team_code') or g['c'].get('team_code') or '',
-                         quote_jersey=kept_j)
-        for book, price in g['prices'].items():
-            _put_price(root, book, price, g['when'].get(book), g['src'].get(book, ''))
+        scope = (c['game_key'], c['market'], (c.get('selection') or '').casefold(), c.get('line') or '')
+        by_market.setdefault(scope, []).append((ident, g))
+
+    def compatible(a, b):
+        ca, cb = a[1]['c'], b[1]['c']
+        ta, tb = ca.get('team_code'), cb.get('team_code')
+        return ((not ta or not tb or ta == tb)
+                and oddsc.names_alias(ca.get('player') or ca['label'], cb.get('player') or cb['label'])
+                and not _jersey_conflict(ca, cb, jerseys))
+
+    for candidates in by_market.values():
+        for cluster in oddsc.name_groups(candidates, compatible):
+            ident, root = cluster[0]
+            merged[ident] = root
+            for _, g in cluster[1:]:
+                root['names'].extend(g['names'])
+                qa, qb = _quote_jersey(root['c']), _quote_jersey(g['c'])
+                root['c'] = dict(root['c'], team_code=root['c'].get('team_code') or g['c'].get('team_code') or '',
+                                 quote_jersey=qa if qa is not None else qb)
+                for book, price in g['prices'].items():
+                    _put_price(root, book, price, g['when'].get(book), g['src'].get(book, ''))
     return merged
 
 
@@ -1075,9 +1058,9 @@ def build_rows(canon, tight=TIGHT_DEFAULT, disc=DISC_DEFAULT, jerseys=None):
     for g in groups.values():
         c, prices = g['c'], g['prices']
         if c['kind'] != 'line' and g.get('names'):
-            shown = oddsc.display_name(*g['names'], c.get('player'), c.get('label'))
+            shown = oddsc.display_name(*g['names'], c.get('player') or c.get('label'))
             if shown:
-                c = dict(c, label=shown, player=shown)
+                c = dict(c, label=shown + c['label'][len(c['player']):], player=shown)
         sp = spread_cents(prices.values())
         best, worst = best_books(prices), best_worst(prices)[1]
         jersey = None if c.get('kind') == 'line' else lookup_jersey(c.get('player') or c.get('label'), c.get('team_code'), jerseys)
