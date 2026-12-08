@@ -115,7 +115,7 @@
 .v58-num .npr-lpcol-lbl{font-size:.62rem;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);font-weight:700}
 .v58-num .npr-lpcol-n{font-weight:800;font-size:.9rem}
 .v58-num .npr-lpcol.none,.v58-num .npr-lpcol.none .npr-lpcol-n{color:#94a3b8;font-weight:600}
-.v58-num .npr-name{display:block;color:var(--ink);font:700 .95rem/1.3 var(--fb);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.v58-num .npr-name{display:block;color:var(--ink);font:700 .95rem/1.35 var(--fb);overflow:visible;text-overflow:clip;white-space:normal;overflow-wrap:anywhere}
 .v58-num .npr-id small{color:var(--mut);font-size:.76rem}
 .v58-num .npr-m{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px}
 .v58-num .npr-s{text-align:right;display:flex;flex-direction:column;align-items:flex-end}
@@ -127,6 +127,36 @@
 .v58-num .npr-nl{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;min-width:0}
 .v58-num .npr-nl .npr-name{flex:0 1 auto;min-width:0;max-width:100%}
 .v58-num .npr-name:has(.npsc){white-space:normal;overflow:visible;text-overflow:clip}   /* V6.1: scored badge never clipped */
+/* Numbers cards need space for the name at every width, including a narrow column on a wide PC. */
+.v55.v58-num .ngrid{grid-template-columns:repeat(auto-fit,minmax(min(100%,28rem),1fr))}
+.v55.v58-num .ngb{container:numbers-card / inline-size}
+.v55.v58-num .ngb-h{flex-wrap:wrap}
+.v55.v58-num .ngb-l{grid-template-columns:minmax(0,1fr)}
+.v55.v58-num .ngb .npr{
+  grid-template-columns:36px minmax(0,1fr) minmax(3rem,max-content) minmax(3rem,max-content);
+  grid-template-areas:"badge identity lifepath score" ". matches matches matches";
+  align-items:start;column-gap:10px;row-gap:4px;min-width:0
+}
+.v55.v58-num .ngb .npr-ring{grid-area:badge}
+.v55.v58-num .ngb .npr-id{grid-area:identity;min-width:0}
+.v55.v58-num .ngb .npr-m{grid-area:matches;justify-content:flex-start;min-width:0;max-width:none}
+.v55.v58-num .ngb .npr-m:empty{display:none}
+.v55.v58-num .ngb .npr-lpcol{grid-area:lifepath}
+.v55.v58-num .ngb .npr-s{grid-area:score;min-width:0}
+.v55.v58-num .ngb .npr-s small{max-width:10ch;white-space:normal;overflow-wrap:anywhere}
+.v55.v58-num .ngb .npr-nl .npr-name{flex:0 0 100%;min-width:0;max-width:100%;overflow-wrap:anywhere}
+.v55.v58-num .ngb .npr-id small{display:block;white-space:normal;overflow-wrap:anywhere}
+.v55.v58-num .ngb .npr-m .mc{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.v55.v58-num .nbn b,.v55.v58-num .np-num-versus b{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
+@container numbers-card (max-width:365px){
+  .v55.v58-num .ngb .npr{
+    grid-template-columns:36px minmax(0,1fr) minmax(0,1fr);
+    grid-template-areas:"badge identity identity" ". lifepath score" ". matches matches";
+    column-gap:8px
+  }
+  .v55.v58-num .ngb .npr-lpcol{align-items:flex-start}
+}
+
 .v55 .npk{display:inline-flex;align-items:center;gap:4px;flex:none;border-radius:999px;white-space:nowrap;font-family:var(--fb);letter-spacing:.06em}
 .v55 .npk.pk1{padding:3px 9px;font-size:.7rem;font-weight:800;color:#1a1204;background:linear-gradient(90deg,var(--stat),#ffb648);box-shadow:0 0 12px rgba(255,210,74,.45)}
 .v55 .npk.pk2{padding:1px 7px;font-size:.64rem;font-weight:700;color:var(--mut);background:transparent;border:1px solid color-mix(in srgb,var(--mut) 70%,transparent)}
