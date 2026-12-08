@@ -93,10 +93,18 @@ def fonts_css():
     return ''.join(out)
 
 
-@functools.lru_cache(maxsize=16)   # V5.8: more stylesheets (v58.css, mobile.css)
+@functools.lru_cache(maxsize=64)
+def _read_asset(path, mtime_ns, size):
+    return path.read_text(encoding='utf-8')
+
+
 def _asset_text(name):
+    # Streamlit can update working-tree assets without restarting a warm process.
+    # Use a per-file version so the next rerun reads changed assets, not stale CSS.
     try:
-        return (ASSETS / name).read_text(encoding='utf-8')
+        path = ASSETS / name
+        current = path.stat()
+        return _read_asset(path, current.st_mtime_ns, current.st_size)
     except OSError:
         return ''
 
