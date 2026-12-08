@@ -74,7 +74,8 @@ def test_integration_default_off_scope_and_slate_key():
     assert "value=_num_entry['date'] in _num_applied,key=_num_tk" in src and '_num_tk=_num_dp.toggle_key(np_day,_num_entry[\'date\'])' in src
     assert 'overlay=_num_sel,lifepath=_num_lp_sel' in src and 'numv58.overlay_counts(_nb_boards,_nb_mp,patterns=_num_sel)' in src
     assert src.index('_num_sel=[')<src.index('_nb_mp=numv58.model_p_from_results')<src.index('overlay=_num_sel,lifepath=_num_lp_sel')
-    assert 'after the existing per-game limit and top-pick pinning' in src
+    assert "st.toggle('Daily pattern filter'," in src
+    assert 'after the existing per-game limit and top-pick pinning' not in src
     assert nv.overlay_key('2026-11-07')!=nv.overlay_key('2026-11-08')
     reference=nv.reference_patterns_html()
     assert 'Possible date mapping: October 9th, 36.' in reference

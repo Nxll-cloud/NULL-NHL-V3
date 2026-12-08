@@ -249,28 +249,31 @@ def _odds_scorers_block(at):
     return next(v for _, v in _flat(_tab(at, '⚡ Odds')) if 'v59-os' in v)
 
 
-def test_odds_tab_renders_banner_then_projected_scorers_and_rest_unchanged(monkeypatch, tmp_path, fake_espn):
+def test_odds_tab_renders_compact_preview_then_board_then_full_projections(monkeypatch, tmp_path, fake_espn):
     routes, rows = fake_espn
     at = run_app(monkeypatch, tmp_path, routes=routes)
-    on = _flat(_tab(at, '⚡ Odds'))
-    assert 'ODDS INTELLIGENCE' in on[0][1] and 'Odds Intelligence' in on[0][1]          # the banner is first
-    assert 'Projected scorers (odds)' in on[1][1] and 'ESPN (DraftKings)' in on[1][1]   # projected scorers directly under it
-    assert rows[0]['player'] in on[1][1] and f"DK +{rows[0]['american']}" in on[1][1]
-    assert sum('Projected scorers (odds)' in v for _, v in on) == 1
+    on = [v for _, v in _flat(_tab(at, '⚡ Odds'))]
+    assert 'ODDS INTELLIGENCE' in on[0]
+    assert 'Projected scorers (odds)' in on[1] and 'ESPN (DraftKings) · DraftKings only' in on[1]
+    assert rows[0]['player'] in on[1] and re.search(r'<b>\d+%</b>', on[1])
+    assert on[1].count('<li>') == 3 and 'class="os-b' not in on[1]
+    board = next(i for i, v in enumerate(on) if 'Multi-book odds board' in v)
+    detail = next(i for i, v in enumerate(on) if 'Full anytime-goal projections' in v)
+    assert 1 < board < detail
+    assert rows[-1]['player'] in on[detail] and f"DK +{rows[0]['american']}" in on[detail]
+    assert 'prices updated' in on[detail] and '<details' in on[detail]
     monkeypatch.setenv('FEATURE_ODDS_SCORERS', '0')
     off = _flat(_tab(run_app(monkeypatch, tmp_path, routes=routes), '⚡ Odds'))
-    assert not any('Projected scorers' in v for _, v in off) and 'ODDS INTELLIGENCE' in off[0][1]
-    ts = re.compile(r'\d{1,2}:\d{2}(:\d{2})?|\d{4}-\d{2}-\d{2}T[\d:.+Z-]+')
-    assert [(t, ts.sub('', v)) for t, v in on[:1] + on[2:]] == [(t, ts.sub('', v)) for t, v in off]   # everything else, same order
+    assert not any('Projected scorers (odds)' in v or 'Full anytime-goal projections' in v for _, v in off)
+    assert any('Multi-book odds board' in v for _, v in off)
 
 
-def test_odds_tab_banner_before_projected_scorers_source_order():
-    """t141u: layout-only move - the banner call precedes the projected-scorers call in tabs/odds.py, each exactly once."""
-    src = (Path(__file__).resolve().parent / 'tabs' / 'odds.py').read_text()
-    ban = "st.markdown(v5.tab_head('NULL’S PLAYBOOK · ODDS INTELLIGENCE'"
-    sc = "v5.html_block(st,oddsc.section_html(_np_odds_scorers,limit=10,per_game=True),extra_class='v59-osw')"
-    assert src.count(ban) == 1 and src.count(sc) == 1 and src.index(ban) < src.index(sc)
-    assert src.index(sc) < src.index('api_df=_np_live_quotes')   # still above the rest of the tab
+def test_compact_source_labels_real_book_and_escapes_names():
+    d = o.load('d', [], [], None, lambda *_: ([Q('<name>', 'FanDuel', 200)], []))
+    d['source'] = o.SOURCE_API
+    h = o.compact_html(d)
+    assert 'FanDuel only' in h and 'DraftKings only' not in h
+    assert '&lt;name&gt;' in h and '<name>' not in h
 
 
 def test_home_section_directly_above_matchup_targets(monkeypatch, tmp_path, fake_espn):
@@ -284,7 +287,8 @@ def test_home_section_directly_above_matchup_targets(monkeypatch, tmp_path, fake
         assert above.lower() in home[:i].lower()  # the rest of Home stays above, unmoved
     odds = _odds_scorers_block(at)
     first = re.search(r'<li class="os-r">.*?</li>', between).group(0)
-    assert first in odds                            # same renderer + same data as the Odds tab
+    assert first.split('<div class="os-id">', 1)[1] in ' '.join(v for _, v in _flat(_tab(at, '⚡ Odds')))  # full prices remain reachable
+    assert 'class="os-bk"' not in odds
 
 
 def test_home_and_odds_without_source_show_empty_state_not_demo(monkeypatch, tmp_path):

@@ -70,9 +70,9 @@ def test_eastern_today_does_not_roll_on_utc_evening_of_dec_1():
 
 def test_numbers_tab_header_and_help_use_the_chain():
     src = Path('tabs/numbers.py').read_text()
-    assert "_ud_label=numv58.universal_day_label(np_day)" in src
-    assert "st.subheader('Universal Day')" in src
-    assert "f'**{_ud_label}** · {_num_dp.universal_day_derivation(np_day)}'" in src
+    assert "ui.day_banner(np_day,_day_num,note=_num_day_note)" in src
+    assert "ui.day_banner(np_day,num_universal_day(np_day))" in Path('tabs/home.py').read_text()
+    assert "st.subheader('Universal Day')" not in src
     assert "f'Universal day {_day_num}'" not in src
     assert '12 + 1 + 10 = 23/5' in src
     assert 'sum every digit of YYYY-MM-DD' not in src
