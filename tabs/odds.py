@@ -33,7 +33,7 @@ if source_choice in ('Uploaded CSV','Combine both') and isinstance(csv_df,pd.Dat
 if selected_frames:
     raw_quotes=pd.concat(selected_frames,ignore_index=True)
     try:
-        price_rows,discrepancies=compare_odds(raw_quotes)
+        price_rows,discrepancies=compare_odds(raw_quotes,join_player_names=True)
         audit=quote_audit(raw_quotes,price_rows)
         st.session_state['v46_odds_count']=int(price_rows['sportsbook'].nunique())
         _best_gap=pd.to_numeric(discrepancies.get('decimal_price_improvement_pct'),errors='coerce') if not discrepancies.empty else pd.Series(dtype=float)
@@ -112,7 +112,7 @@ if selected_frames:
                         st.dataframe(options,hide_index=True,use_container_width=True)
                 if len(show)>30:
                     st.caption(f'Showing 30 of {len(show)} opportunities. Download the complete comparison below.')
-                st.download_button('Export all comparisons',show.to_csv(index=False),file_name='nulls_playbook_v46_odds.csv',mime='text/csv')
+                st.download_button('Export all comparisons',show.drop(columns=['_player_group'],errors='ignore').to_csv(index=False),file_name='nulls_playbook_v46_odds.csv',mime='text/csv')
             if model_ranked is not None and not _mb_chances:
                 st.caption('Model chances for the selected date are not available yet, so no prop can be flagged model-backed.')
             elif _mb_chances:
