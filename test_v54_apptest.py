@@ -64,9 +64,10 @@ def test_track_record_tab_and_lock_button(overview):
 
 
 def test_matchup_center_overview(overview):
-    assert 'np-intel' in _md(overview.tabs[1])
+    page = _md(overview.tabs[1])
+    assert 'Top Scoring Threats' in page and 'Player intelligence picks' not in page
     keys = {b.key for b in overview.button}
-    assert {'v54_mc_open_statistical', 'v54_mc_open_storyline'} <= keys
+    assert 'v54_mc_open_game_2026020154' in keys and 'v54_mc_open_statistical' not in keys
 
 
 def test_selected_matchup_confirmed_starters(mp, tmp_path_factory):
@@ -89,7 +90,7 @@ def test_selected_matchup_unknown_starters(mp, tmp_path_factory):
 
 def test_card_click_opens_matchup_and_back(mp, tmp_path_factory):
     at = run_app(mp, tmp_path_factory.mktemp('click'))
-    next(b for b in at.button if b.key == 'v54_mc_open_statistical').click().run()
+    next(b for b in at.button if b.key == 'v54_mc_open_game_2026020154').click().run()
     assert not at.exception
     assert at.session_state['v54_mc_game'] and 'Player targets by matchup' in _md(at.tabs[1])
     next(b for b in at.button if b.key == 'v54_mc_back').click().run()

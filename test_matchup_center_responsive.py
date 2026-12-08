@@ -15,13 +15,13 @@ class Cards(HTMLParser):
         self.feed(markup)
 
     def handle_starttag(self, tag, attrs):
-        if tag == 'details' and 'mc-goalie' in dict(attrs).get('class', '').split():
+        if tag == 'section' and 'mc-goalie' in dict(attrs).get('class', '').split():
             self.cards.append(dict(attrs))
-        if tag == 'summary':
+        if tag == 'header':
             self.reading_summary = True
 
     def handle_endtag(self, tag):
-        if tag == 'summary':
+        if tag == 'header':
             self.reading_summary = False
 
     def handle_data(self, data):
@@ -29,12 +29,12 @@ class Cards(HTMLParser):
             self.summary.append(data)
 
 
-def test_goals_allowed_summary_is_team_total_and_details_are_closed():
+def test_goals_allowed_summary_and_player_details_are_visible():
     summary = {'Team': 'VAN', 'GA': 133, 'Goalies': 2, 'GAA': 4.19, 'Tone': 'opportunity'}
     rows = [{'Goalie': 'Actual Club Goalie', 'GA': 20, 'GP': 12, 'GS': 11, 'GAA': 2.20, 'SV%': .910}]
     rendered = display.goalie_card(summary, rows, '<span>Actual Opposing Shooter</span>')
     cards = Cards(rendered)
-    assert len(cards.cards) == 1 and 'open' not in cards.cards[0]
+    assert len(cards.cards) == 1 and '<details' not in rendered and '<summary' not in rendered
     summary_text = ' '.join(cards.summary)
     for x in ('Vancouver Canucks', 'Leaky Opportunity', '133 GA', '4.19 GAA'):
         assert x in summary_text
@@ -56,13 +56,14 @@ def test_player_badges_use_source_identity_not_name_and_never_guess():
     assert 'mc-player-meta' not in unknown
 
 
-def test_real_app_matchup_game_uses_collapsed_cards_and_full_player_name(monkeypatch, tmp_path):
+def test_real_app_matchup_game_uses_visible_cards_and_full_player_name(monkeypatch, tmp_path):
     at = run_app(monkeypatch, tmp_path, session={'v54_mc_game': '2026020154'})
     assert not at.exception
     blocks = [x.value for x in at.tabs[1].markdown]
     page = ' '.join(blocks)
     cards = [card for block in blocks if block.startswith('<div class="gtgrid np-gk-grid') for card in Cards(block).cards]
-    assert len(cards) == 2 and all('open' not in c for c in cards)
+    assert len(cards) == 2
+    assert not any('<details' in block for block in blocks if block.startswith('<div class="gtgrid np-gk-grid'))
     assert 'Confirmed starter' in page and 'Michael DiPietro' in page
     assert 'mc-target-grid' in page and 'David Pastrnak' in page and 'mc-position' in page
 
@@ -76,10 +77,11 @@ def test_top_game_threat_is_single_best_rank_not_per_goalie_or_by_name():
     assert display.game_top_threat({**view, 'highlight_unavailable': True}) is None
     assert display.game_top_threat({'threats': {'TBL':[no_score]}}) is None
     game = {'away':'TBL', 'home':'CBJ', 'key':'2026020001'}
-    html = display.game_card(game, '7:00 PM ET', '', view, 'goalie cards', {})
-    assert html.count('TOP SCORING THREAT') == 1
+    html = display.top_threat_card(game, view, {}, '20262027')
+    assert html.count('data-mc-threat') == 1 and 'mc-game-lead' in html
+    assert 'goalie cards' in display.game_card(game, '7:00 PM ET', '', 'goalie cards')
     assert 'Nikita Kucherov' in html and 'Dmitri Voronkov' not in html
-    assert 'pregame ranking (game over)' in html and '18%' not in html
+    assert 'Pregame ranking (game over)' in html and '18%' not in html
 
 
 def test_slate_cards_remain_game_grouped_after_opening_matchup(monkeypatch, tmp_path):
@@ -92,7 +94,12 @@ def test_slate_cards_remain_game_grouped_after_opening_matchup(monkeypatch, tmp_
         return [x.value for x in at.tabs[1].markdown if x.value.startswith('<section class="mc-game-card"')]
 
     assert len(board()) == len(games) and all(len(Cards(card).cards) == 2 for card in board())
-    assert all(card.count('TOP SCORING THREAT') == 1 for card in board())
+    assert all('<details' not in card and 'Goalie vs opposing threats' in card for card in board())
+    markup = [x.value for x in at.tabs[1].markdown]
+    top = next(x for x in markup if x.startswith('<div class="mc-top-threat-grid"'))
+    assert top.count('data-mc-threat') == len(games)
+    assert 'Player intelligence picks' not in ' '.join(markup)
+    assert markup.index(top) < markup.index(board()[0])
     assert all('v54_mc_select' != box.key for box in at.selectbox)
     for game in games:
         assert any(f'data-mc-game="{game["Game ID"]}"' in card for card in board())
