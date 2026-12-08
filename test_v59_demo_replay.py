@@ -190,4 +190,5 @@ def test_demo_spacing_css_is_scoped():
     rules = [r for r in re.findall(r'([^{}]+)\{', css) if 'ngp-demo' in r or 'v59_demo_ctrl' in r]
     assert rules and all(('.ngp-demo' in r) or ('.st-key-v59_demo_ctrl' in r) for r in rules)
     mob = (HERE / 'assets' / 'mobile.css').read_text()
-    assert '.v55 .ngp-demo .ngr{grid-template-columns' in mob and '.st-key-v59_demo_ctrl [data-testid="stColumn"]' in mob
+    assert '.v55 .ngp-demo .ngr{column-gap' in mob and '.st-key-v59_demo_ctrl [data-testid="stColumn"]' in mob
+    assert '@container ng-rows' in (HERE / 'assets' / 'v56.css').read_text()

@@ -1,0 +1,30 @@
+/* Only Matchup Center: flexible cards, non-clipping identities, native accessible disclosures. */
+.mc-target-grid,.np-gk-grid.mc-goalie-grid{
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,350px),1fr))!important;
+  gap:clamp(12px,2vw,22px);align-items:start
+}
+.mc-target-side,.mc-target .np-mt-info,.mc-goalie,.mc-goalie-title{min-width:0}
+.mc-target{display:grid;grid-template-columns:auto auto minmax(0,1fr);align-items:start;gap:clamp(6px,1.4vw,12px)}
+.mc-player-label{display:flex;align-items:baseline;gap:4px 8px;flex-wrap:wrap;min-width:0}
+.mc-player-label b,.v55 .gtr .mc-player-label b,.mc-goalie-title b,.mc-goalie .np-gk-line b{
+  min-width:0;white-space:normal;overflow:visible;overflow-wrap:anywhere;text-overflow:clip
+}
+.mc-player-meta,.mc-goalie-totals{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px}
+.mc-player-meta>span{font-weight:650;font-size:max(13px,.82rem);padding:1px 5px;border:1px solid currentColor;border-radius:4px;color:var(--mut,currentColor)}
+.mc-target .np-mt-info small,.mc-goalie-title small{font-size:max(13px,.82rem)}
+.mc-goalie.np-gk{height:auto;align-self:start}
+.mc-goalie>summary{list-style:none;cursor:pointer;min-height:44px;margin:0;gap:8px;flex-wrap:wrap}
+.mc-goalie>summary::-webkit-details-marker{display:none}
+.mc-goalie>summary:focus-visible{outline:2px solid currentColor;outline-offset:4px;border-radius:4px}
+.mc-goalie-title{flex:1 1 120px}
+.mc-goalie-totals{font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:max(13px,.85rem)}
+.mc-disclosure-arrow{font-size:1.5rem;line-height:1}
+.mc-goalie[open] .mc-disclosure-arrow{transform:rotate(90deg)}
+.mc-goalie-detail{margin-top:12px;min-width:0}
+.mc-goalie-detail h4{font-size:1rem;line-height:1.35;margin:10px 0 6px;padding:0}
+.mc-goalie .np-gk-line{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px;font-size:max(13px,.82rem)}
+.mc-goalie .np-gk-line b{flex:1 1 100%}
+.mc-goalie .np-gk-line span:nth-of-type(1){display:inline}
+.mc-goalie .v55 .gtr{display:flex;flex-wrap:wrap;align-items:center;gap:5px 8px}
+.mc-goalie .v55 .gtr .mc-player-label{flex:1 1 120px}
+.np-intel-person:has(.mc-player-label)>div{min-width:0}

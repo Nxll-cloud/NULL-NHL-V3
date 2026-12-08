@@ -43,7 +43,8 @@ def _ng_refresh():
 
 with _ng_c4:
     st.button('↻ Refresh',key='v56_ng_refresh',on_click=_ng_refresh,width='stretch')
-_ng_top=st.select_slider('Shooters per game',[5,8,12],value=8,key='v56_ng_top')
+_ng_shooters=st.select_slider('Shooters per game',[5,8,12,'All skaters'],value='All skaters',key='v56_ng_top')
+_ng_top=None if _ng_shooters == 'All skaters' else _ng_shooters
 
 
 def _ng_panels(force=False):

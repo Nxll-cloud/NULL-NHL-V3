@@ -235,10 +235,10 @@ def test_tab_renders_with_four_sections_and_summary(app):
     from v54_testkit import markdown
     txt = ' '.join([m.value for m in tab.markdown] + [h.value for h in tab.get('html')])
     assert 'Prediction Models' in txt and ('Which system' in txt or 'scored night' in txt)
-    assert txt.count('class="pmc"') == 4 and 'Books top picks' in txt and 'Model' in txt and 'NP leaderboard' in txt and 'EXPERIMENTAL' in txt
+    assert txt.count('class="pmc"') == 3 and 'Books top picks' in txt and 'Model' in txt and 'NP leaderboard' in txt
+    assert 'Numbers + Odds targets' in txt and 'EXPERIMENTAL' not in txt
     assert 'aria-label="Anytime goal tonight"' not in txt and 'Most likely to score' not in txt   # V6.2: engine lives on EdgeLab
-    caps = ' '.join(c.value for c in tab.caption)
-    assert '801' in caps and 'Weights:' in caps
+    assert 'Numbers points are symbolic, not scoring probabilities' in txt
 
 
 def test_blend_module_is_display_only():

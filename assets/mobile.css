@@ -94,7 +94,7 @@
   .st-key-v59_demo_ctrl [data-testid="stColumn"]:last-child{flex:1 1 100%!important;margin-top:4px}
   .v55 .ngp-demo{padding:14px 12px;margin:12px 0 18px}
   .v55 .ngp-demo .ngh{gap:10px}
-  .v55 .ngp-demo .ngr{grid-template-columns:18px 28px 34px minmax(0,1fr) 74px;column-gap:8px;padding:10px}
+  .v55 .ngp-demo .ngr{column-gap:8px;padding:10px}
   .v55 .ngp-demo .ngleg{font-size:.7rem}
 }
 @media (prefers-reduced-motion:reduce){

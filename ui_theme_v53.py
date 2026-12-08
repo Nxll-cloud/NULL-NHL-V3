@@ -622,7 +622,7 @@ def form_pct_config(st_module=None, progress=False, label=FORM_PCT_COL):
 INTEL_TONES = {'statistical': 'stat', 'storyline': 'gem', 'overlap': 'overlap', 'longshots': 'odds'}
 
 
-def intel_card(key, label, lead=None, season=NHL_SEASON_DEFAULT, extra_badges=(), note=''):
+def intel_card(key, label, lead=None, season=NHL_SEASON_DEFAULT, extra_badges=(), note='', player_label=None):
     """Player-intelligence highlight card shared by Home, Research row and Matchup Center."""
     tone = INTEL_TONES.get(key, 'muted')
     if not lead:
@@ -656,8 +656,9 @@ def intel_card(key, label, lead=None, season=NHL_SEASON_DEFAULT, extra_badges=()
         'overlap': f'Top-20 form and storyline evidence together · {shots}',
         'longshots': f'Strong form outside the headline names · {shots}',
     }.get(key, shots)
+    player_label = player_label or f'<b>{esc(lead.get("Player", ""))}</b>'
     return (f'<article class="np-intel np-intel-{tone}"><span class="np-intel-label">{esc(label)}</span>'
-            f'<div class="np-intel-person">{avatar(mug_url(team, pid, season), "lg")}<div><b>{esc(lead.get("Player", ""))}</b>'
+            f'<div class="np-intel-person">{avatar(mug_url(team, pid, season), "lg")}<div>{player_label}'
             f'<small>{logo(team, 16)} {esc(team)}{opp_txt}</small></div></div>'
             f'<div class="np-intel-metric"><strong>{format_form_pct(lead.get("V3.2 Adjusted Index"))}</strong><small>FORM %</small></div>'
             f'<div class="np-intel-badges">{"".join(badges)}</div><small class="np-intel-reason">{esc(reason)}</small></article>')

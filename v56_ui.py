@@ -95,7 +95,7 @@ def last_scorer_text(rec):
 
 
 def nextgoal_panel(result, season, label='', updated=None, demo=False, top=8, title=None, note='', venue=None, scored=None, replay=None):
-    """'Live Next Goal' panel: score line, team split, top shooters with headshot, SOG, xG, conv %, next-goal %, rank change."""
+    """'Live Next Goal' panel: score line, team split, skaters with headshot, SOG, xG, conv %, next-goal %, rank change."""
     g = result['game']
     ph = result.get('display_phase', result['phase'])
     active = ph in ('pregame', 'live') and result.get('candidates_active', True) and not result.get('feed_warning')
@@ -103,7 +103,7 @@ def nextgoal_panel(result, season, label='', updated=None, demo=False, top=8, ti
     sa, sh = result.get('display_scores', (g.get('away_score'), g.get('home_score')))
     score = f'<b class="sc">{esc(sa, "—")}</b><span>–</span><b class="sc">{esc(sh, "—")}</b>' if ph != 'pregame' else '<span class="vs">VS</span>'
     rows = []
-    visible = [] if result.get('history_available') is False and not active else result['players'][:top]
+    visible = [] if result.get('history_available') is False and not active else result['players'][:top]  # None keeps every available skater
     for i, p in enumerate(visible):
         movement = _arrow(p.get('delta')) if active else '<span></span>'
         row_class = 'ngr ng-current' if active and i == 0 else 'ngr'
@@ -112,9 +112,9 @@ def nextgoal_panel(result, season, label='', updated=None, demo=False, top=8, ti
         rows.append(f'<div class="{row_class}" data-ng="ng-{esc(g.get("game_id"), "")}-{esc(p.get("pid"), "")}" style="--tc:{v5.colors(p["team"])[0]}"><span class="rk">{p.get("rank", "") if active else "—"}</span>{movement}'
                     f'{_headshot(p, season)}<div class="ngn"><b>{esc(p["name"])}{sctn.badge_for(scored, p.get("pid"), p.get("name"))}</b><small>{esc(p["team"])} · {esc(p.get("pos"), "")}'
                     f'{" · prior: league" if p.get("prior_source") == "league" else ""}</small></div>'
-                    f'<span class="ngs"><em>{p["sog"]}</em><small>SOG</small></span><span class="ngs"><em>{p["xg"]:.2f}</em><small>xG</small></span>'
+                    f'<div class="ngmetrics"><span class="ngs ng-sog"><em>{p["sog"]}</em><small title="Shots on goal">SOG</small></span><span class="ngs"><em>{p["xg"]:.2f}</em><small>xG</small></span>'
                     f'<span class="ngs"><em>{p["conv"] * 100:.1f}%</em><small>conv</small></span>'
-                    f'{next_chance}</div>')
+                    f'{next_chance}</div></div>')
     if not rows:
         rows.append('<div class="ngempty">No confirmed play-by-play skater history available.</div>'
                     if result.get('history_available') is False else
@@ -179,11 +179,12 @@ def h2h_text(h):
     return f'<small class="h2h {cls}"><span>H2H {h["goals"]} G / {h["sog"]} SOG</span> <span>· {h["games"]} gp</span></small>'
 
 
-def goalie_threats(goalie, team, threats, season, coverage, top=5, pos_mark=None):
+def goalie_threats(goalie, team, threats, season, coverage, top=5, pos_mark=None, shooter_label=None):
     """``pos_mark``: goalie_pos_v59.marker() for this goalie (V5.9) -> 'most G' chip + TOP THREAT row(s); None -> neither."""
     shown = threats[:top]
     top_i = set(ttop.marked(shown, pos_mark))
-    rows = ''.join(f'<div class="gtr{" top" if i - 1 in top_i else ""}"><span class="rk">{t.get("rank", i)}</span>{_headshot(t, season)}<b>{esc(t["name"])}</b>'
+    shooter_label = shooter_label or (lambda t: f'<b>{esc(t["name"])}</b>')
+    rows = ''.join(f'<div class="gtr{" top" if i - 1 in top_i else ""}"><span class="rk">{t.get("rank", i)}</span>{_headshot(t, season)}{shooter_label(t)}'
                    f'<span class="ngp mini"><em>{pct(t.get("p_next"))}</em></span>{h2h_text(t.get("h2h"))}'
                    f'{ttop.badge(pos_mark) if i - 1 in top_i else ""}</div>'
                    for i, t in enumerate(shown, 1))
