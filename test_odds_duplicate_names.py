@@ -104,3 +104,23 @@ def test_voronkov_transliterations_keep_both_books():
     _, summary = compare_odds(quotes, join_player_names=True)
     assert len(summary) == 1 and summary.iloc[0]['player'] == 'Dmitri Voronkov'
     assert summary.iloc[0]['sportsbooks_compared'] == 2
+
+
+def test_moser_initials_and_full_name_keep_all_book_prices():
+    game = {'Game ID': 2026020500, 'Away': 'TBL', 'Home': 'TOR',
+            'Start (UTC)': '2026-12-08T00:00:00Z', 'Status': 'FUT'}
+    quotes = pd.DataFrame([
+        _q(name, book, price, away='Tampa Bay Lightning', team='TBL')
+        for name, book, price in [
+            ('Moser, Janis', 'BetRivers', 650),
+            ('J. J. Moser', 'FanDuel', 675),
+            ('Janis Jérôme Moser', 'DraftKings', 700),
+        ]
+    ])
+    rows = board.build_rows(board.normalize(quotes, [game], DAY, now=NOW)[0])
+    assert [(r['label'], r['prices']) for r in rows] == [
+        ('J.J. Moser', {'BetRivers': 650, 'FanDuel': 675, 'DraftKings': 700}),
+    ]
+    _, summary = compare_odds(quotes, join_player_names=True)
+    assert len(summary) == 1 and summary.iloc[0]['player'] == 'J.J. Moser'
+    assert summary.iloc[0]['sportsbooks_compared'] == 3

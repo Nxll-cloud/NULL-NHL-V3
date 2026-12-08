@@ -206,8 +206,12 @@ def apply_name_suffix(name, team=''):
 
 # Full-name aliases observed in sportsbook feeds; do not rewrite other players'
 # first names just because they use a different transliteration.
-_NAME_VARIANTS = {'dmitry voronkov': 'dmitri voronkov'}
-_CANONICAL_NAMES = {'dmitri voronkov': 'Dmitri Voronkov'}
+_NAME_VARIANTS = {
+    'dmitry voronkov': 'dmitri voronkov',
+    'janis moser': 'jj moser',
+    'janis jerome moser': 'jj moser',
+}
+_CANONICAL_NAMES = {'dmitri voronkov': 'Dmitri Voronkov', 'jj moser': 'J.J. Moser'}
 
 
 def norm_name(n):
