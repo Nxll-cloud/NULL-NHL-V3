@@ -3,15 +3,18 @@ import html as _num_html
 from functools import partial as _num_partial
 _day_num=num_universal_day(np_day)
 import daily_patterns_v60 as _num_dp
-_ud_label=numv58.universal_day_label(np_day)
+_num_daily,_num_daily_warn=_num_dp.load()
+_num_slate_pattern=_num_dp.entry_for(np_day,_num_daily)
+_num_watch=', '.join(str(n) for n in _num_slate_pattern['numbers'] if n!=_day_num)
+_num_day_note=_num_dp.universal_day_derivation(np_day)
+if _num_watch:
+    _num_day_note+=' · Also watch: '+_num_watch
 st.markdown(v5.tab_head('NULL’S PLAYBOOK · NUMBERS','Numerology & Gematria','Daily numbers · team names · game arenas · player name roots',
     chips=[('D = day','day'),('T = team','team'),('A = arena','arena'),('Entertainment only','warn')],tone='gem'),unsafe_allow_html=True)
-st.subheader('Universal Day')
-st.markdown(f'**{_ud_label}** · {_num_dp.universal_day_derivation(np_day)}')
-st.caption('Symbolic patterns for entertainment only. These values do not predict scoring or betting outcomes.')
+st.markdown(ui.day_banner(np_day,_day_num,note=_num_day_note),unsafe_allow_html=True)
+st.caption('Symbolic patterns for entertainment only, not a scoring probability.')
 _num_primary=st.container()  # Draw the slate here after the lower-page overlay controls have supplied their values.
 import number_pattern_backtest_v60 as _num_audit
-_num_daily,_num_daily_warn=_num_dp.load()  # registry data file; bad entries skipped with a visible warning
 # t198: day picker (Mon–Sun of a week, default today ET) -> that day's pattern: saved registry entry if one exists, else auto-computed.
 _num_today=_num_dp.today_et()
 st.session_state.setdefault('v60_daily_anchor',_num_today); st.session_state.setdefault('v60_daily_sel',_num_today.isoformat())
@@ -68,6 +71,7 @@ with _num_primary:
                 _nb_c1,_nb_c2=st.columns(2)
                 with _nb_c1: _nb_limit=st.selectbox('Players per game',[8,15,'All'],key='v56_nb_limit')
                 with _nb_c2: _nb_sort=st.toggle('Sort games by threat count',value=False,key='v56_nb_sort')
+                _num_filter_slot=st.container()
         _num_view_body=st.container()
 
 with st.expander('Number Patterns'):
@@ -84,27 +88,26 @@ with st.expander('Daily Patterns'):
     _num_n2.button('This week',on_click=_num_goto,args=(_num_today,),width='stretch',key='v60_daily_now')
     _num_n3.button('Next week ›',on_click=_num_shift,args=(1,),width='stretch',key='v60_daily_next')
     st.date_input('Jump to date',value=None,key='v60_daily_date',on_change=_num_from_input,format='YYYY-MM-DD')
-    st.caption('Saved entries (override the formula): '+(', '.join(e['date'] for e in _num_daily) or 'none'))
     _num_entry=_num_dp.entry_for(_num_day,_num_daily)
-    v5.html_block(st,numv58.daily_patterns_html([_num_entry],_num_daily_warn),extra_class='v58-num')  # display only
+    st.caption(f'{_num_entry["label"]} · '+', '.join(str(n) for n in _num_entry['numbers']))
     if _analyses and _num_view=='By Game' and _nb_ok:
-        st.markdown('**Daily pattern filter** · OFF by default; choose a pattern day, then turn it on to show only matching current rows')
         _num_applied=st.session_state.setdefault(_num_dp.applied_key(np_day),set())  # per slate; survives switching picker days
         @safe_callback   # V6.1: a failing control shows a toast, not an error page
         def _num_apply(k,iso,ak):
             (st.session_state[ak].add if st.session_state.get(k) else st.session_state[ak].discard)(iso)
         _num_tk=_num_dp.toggle_key(np_day,_num_entry['date'])
-        st.toggle(f'Apply {_num_entry["label"]} ({_num_entry["date"]}) · '+', '.join(str(_n) for _n in _num_entry['numbers']),
-                  value=_num_entry['date'] in _num_applied,key=_num_tk,on_change=_num_apply,args=(_num_tk,_num_entry['date'],_num_dp.applied_key(np_day)))
+        with _num_filter_slot:
+            st.toggle('Daily pattern filter', value=_num_entry['date'] in _num_applied,key=_num_tk,
+                      on_change=_num_apply,args=(_num_tk,_num_entry['date'],_num_dp.applied_key(np_day)))
+            if _num_entry['date'] != np_day:
+                st.caption(f'Pattern: {_num_entry["date"]}')
         _num_sel=[_num_dp.entry_for(_iso,_num_daily) for _iso in sorted(_num_applied)]
         _num_overlay=bool(_num_sel)
         _num_others=[_e for _e in _num_sel if _e['date']!=_num_entry['date']]
         if _num_others:
-            st.caption('Also applied (pick that day to turn it off): '+'; '.join(f'{_e["label"]} ({_e["date"]})' for _e in _num_others))
-        st.caption(_num_dp.RULE+' Jersey matching is new and was not part of the historical backtest. Several ON = union (a row matching any selected pattern is shown, labelled with each match).')
-        st.caption('By Game player rows only, after the existing per-game limit and top-pick pinning. '
-                   'No replacement picks or reranking; threat badges and pick labels keep their baseline meaning. '
-                   'Other views and the other listed reference patterns are unchanged.')
+            st.caption('Also on: '+', '.join(_e['date'] for _e in _num_others))
+    _num_pattern_detail=numv58.daily_patterns_html([_num_entry],_num_daily_warn)
+    v5.html_block(st,'<details><summary>Pattern details</summary>'+_num_pattern_detail+'</details>',extra_class='v58-num')
 # t209/t210/t212: Life Path layer. Independent, default-off overlay (By Game rows + match table) and a
 # read-only Life Path match table for the slate date's pattern (saved entry if present, else auto-computed).
 _num_lp_entry=_num_dp.entry_for(np_day,_num_daily)

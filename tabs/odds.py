@@ -4,9 +4,13 @@ import odds_intelligence_v46 as oddsc_mb
 _odds_src_now=st.session_state.get('v46_source','Automatic API')
 st.markdown(v5.tab_head('NULL’S PLAYBOOK · ODDS INTELLIGENCE','Odds Intelligence','Find the strongest prices. Compare the market. Follow your model.',
     chips=[(f'Source · {_odds_src_now}','odds'),('API connected' if _np_key else 'No API key · CSV import available','ok' if _np_key else 'warn'),('Anytime goal scorer','muted')],tone='odds'),unsafe_allow_html=True)
-if _np_odds_scorers is not None:  # V5.9: Projected scorers (odds) - directly under the Odds Intelligence banner (odds only)
-    v5.html_block(st,oddsc.section_html(_np_odds_scorers,limit=10,per_game=True),extra_class='v59-osw')
-_obd_slot=st.container()  # Render immediately below Projected scorers.
+if _np_odds_scorers is not None:
+    v5.html_block(st,oddsc.compact_html(_np_odds_scorers),extra_class='v59-osw')
+_obd_slot=st.container()
+if _np_odds_scorers and _np_odds_scorers.get('rows'):
+    with st.expander('Full scorer projections by game & source details',expanded=False):
+        v5.html_block(st,oddsc.section_html(_np_odds_scorers,limit=0,per_game=True,heading='Full anytime-goal projections'),
+                      extra_class='v59-osw')
 api_df=_np_live_quotes
 if _np_live_error:
     st.warning(f'Live prices unavailable: {_np_live_error}')
@@ -79,7 +83,7 @@ if selected_frames:
             if identity_view=='Flagged name collisions only':
                 show=show[show['identity_status'].str.startswith('Ambiguous',na=False)]
             show=order_opportunities(show,view_mode,model_backed_only=mb_only)
-            st.caption('Price gaps compare identical events and markets. A large gap does not establish positive expected value.')
+            st.caption('Use this to spot payout gaps on the same prop. A bigger gap does not mean a player is likelier to score or that the price is profitable.')
             if show.empty:
                 st.info('No props match these filters.')
             else:
