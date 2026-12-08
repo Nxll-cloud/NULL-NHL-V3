@@ -887,7 +887,7 @@ def normalize(quotes, games, day, now=None, market_filter=MARKET_FILTERS[0]):
         if not is_line:
             # Strip trailing '(COL)' / '#25' from the name; use the suffix as team only when none was given.
             clean, suffix_team, quote_jersey = oddsc.parse_name_suffix(player)
-            player = clean or player
+            player = oddsc.book_player_name(player, player_id=elp.text(q.get('player_id'))) or clean or player
             if not team_code:
                 team_code = suffix_team or ''
         if is_line:
@@ -952,6 +952,7 @@ def jersey_index(rankings, roster_maps=None):
         if not name or num is None:
             continue
         team = (hpg._team(r.get('Team') or r.get('team')) or str(r.get('Team') or r.get('team') or '').strip().upper())
+        name = oddsc.book_player_name(name, jersey=num, player_id=r.get('Player ID'))
         out.append({'name': name, 'nkey': oddsc.norm_name(name), 'team': team, 'jersey': num})
     return out
 

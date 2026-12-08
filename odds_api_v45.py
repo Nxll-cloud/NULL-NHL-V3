@@ -279,6 +279,8 @@ def fetch_odds(api_key, *, regions=None, markets=DEFAULT_MARKETS, bookmakers=Non
     event_cache: accepted for the QuoteCache signature; unused (no per-event requests any more).
     budget (optional propline_api_v68.Budget): daily request guard, checked before the call.
     The key is sent only as the X-API-Key header and is never stored on feed_status, warnings or errors."""
+    from odds_scorers_v59 import book_player_name
+
     events, use, scope = fetch_events(api_key, markets, regions=regions, bookmakers=bookmakers, timeout=timeout,
                                       session=session, key_pool=key_pool, budget=budget)
     pool = key_pool if (key_pool is not None and key_pool.has_keys()) else None
@@ -294,6 +296,12 @@ def fetch_odds(api_key, *, regions=None, markets=DEFAULT_MARKETS, bookmakers=Non
                     player = str(outcome.get('description') or '').strip()
                     if not player:
                         continue   # exclude team odds and unidentifiable props
+                    # Preserve identity before flattening the provider quote. Only known NHL
+                    # IDs are recognized by the two-Pettersson disambiguator.
+                    if 'pettersson' in player.casefold():
+                        canonical = book_player_name(player, player_id=outcome.get('player_id'))
+                        if canonical in ('Elias Nils Pettersson', 'Elias Pettersson (C)'):
+                            player = canonical
                     selection = str(outcome.get('name') or '').strip()
                     price = outcome.get('price')
                     if not selection or not _valid_price(price):

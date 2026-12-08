@@ -210,8 +210,22 @@ _NAME_VARIANTS = {
     'dmitry voronkov': 'dmitri voronkov',
     'janis moser': 'jj moser',
     'janis jerome moser': 'jj moser',
+    'anton silayev': 'anton silaev',
+    'arseny gritsiuk': 'arseny gritsyuk',
+    'arseni gritsyuk': 'arseny gritsyuk',
+    'arseni gritsiuk': 'arseny gritsyuk',
+    'alexey protas': 'aliaksei protas',
+    'alexei protas': 'aliaksei protas',
+    'aleksey protas': 'aliaksei protas',
+    'aleksei protas': 'aliaksei protas',
+    'aliaksey protas': 'aliaksei protas',
+    'elias pettersson nils': 'elias nils pettersson',
 }
-_CANONICAL_NAMES = {'dmitri voronkov': 'Dmitri Voronkov', 'jj moser': 'J.J. Moser'}
+_CANONICAL_NAMES = {
+    'dmitri voronkov': 'Dmitri Voronkov', 'jj moser': 'J.J. Moser',
+    'anton silaev': 'Anton Silaev', 'arseny gritsyuk': 'Arseny Gritsyuk',
+    'aliaksei protas': 'Aliaksei Protas', 'elias nils pettersson': 'Elias Nils Pettersson',
+}
 
 
 def norm_name(n):
@@ -223,6 +237,30 @@ def norm_name(n):
     s = re.sub(r'[^a-z ]', '', s.replace('-', ' '))
     key = ' '.join(s.split())
     return _NAME_VARIANTS.get(key, key)
+
+
+def book_player_name(raw, *, jersey=None, player_id=None, position=None):
+    """Resolve only the two Vancouver namesakes when the quote identifies one.
+
+    A plain name alone is ambiguous even if one player is missing from the slate
+    rankings: a stale quote could still refer to the player not dressed.
+    """
+    name, _, suffix_number = parse_name_suffix(raw)
+    key = norm_name(name)
+    if key == 'elias nils pettersson':
+        return 'Elias Nils Pettersson'
+    if key != 'elias pettersson':
+        return name
+    number = str(suffix_number if suffix_number is not None else jersey).removesuffix('.0')
+    pid = str(player_id).removesuffix('.0')
+    pos = str(position).upper()
+    defense = number == '25' or pid == '8483678' or pos == 'D'
+    center = number == '40' or pid == '8480012' or pos == 'C'
+    if defense and not center:
+        return 'Elias Nils Pettersson'
+    if center and not defense:
+        return 'Elias Pettersson (C)'
+    return 'Elias Pettersson (unverified)'
 
 
 def names_alias(a, b):
@@ -349,7 +387,8 @@ def slate_index(games, rankings):
     people = {}
     for r in rankings or []:
         t = str(r.get('Team') or '')
-        k = norm_name(r.get('Player'))
+        shown = book_player_name(r.get('Player'), jersey=r.get('Jersey'), player_id=r.get('Player ID'), position=r.get('Position'))
+        k = norm_name(shown)
         if not k:
             continue
         pid = r.get('Player ID')
@@ -357,7 +396,7 @@ def slate_index(games, rankings):
             pid = str(int(float(pid)))
         except (TypeError, ValueError):
             pid = ''
-        people.setdefault(k, []).append({'team': t, 'pid': pid, 'position': r.get('Position') or '', 'player': r.get('Player')})
+        people.setdefault(k, []).append({'team': t, 'pid': pid, 'position': r.get('Position') or '', 'player': shown})
     return {'full': full, 'game_of': gl, 'people': people}
 
 
@@ -403,7 +442,8 @@ def quotes_from_odds_api(df, idx):
         game = f'{a} @ {h}' if a and h else ''
         if a and h and idx['game_of'] and game not in set(idx['game_of'].values()):
             continue   # an event that is not on this slate (another day)
-        name, suffix_team = apply_name_suffix(r.get('player'))
+        _, suffix_team = apply_name_suffix(r.get('player'), r.get('team'))
+        name = book_player_name(r.get('player'), player_id=r.get('player_id'))
         out.append(_attach({'player': name, 'team': suffix_team, 'game': game, 'book': r.get('sportsbook'),
                             'american': r.get('american_odds'), 'updated': r.get('updated_at')}, idx, (a, h) if a else ()))
     return out
@@ -462,7 +502,7 @@ def fetch_espn(day, idx, getter=None, timeout=12, workers=6):
             a = ath.get(aid)
             if not a or not a.get('name'):
                 continue   # athlete not on either listed roster: unidentifiable, skipped
-            out.append(_attach({'player': a['name'], 'team': a['team'], 'game': f"{e['away']} @ {e['home']}", 'book': 'DraftKings',
+            out.append(_attach({'player': book_player_name(a['name'], position=a['position']), 'team': a['team'], 'game': f"{e['away']} @ {e['home']}", 'book': 'DraftKings',
                                 'american': ((it.get('odds') or {}).get('american') or {}).get('value'),
                                 'updated': it.get('lastUpdated') or '', 'position': a['position']}, idx, (e['away'], e['home'])))
     return out, warnings

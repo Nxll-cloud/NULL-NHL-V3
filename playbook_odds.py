@@ -24,7 +24,8 @@ def _join_player_names(df):
     identities = {}
     for i, (event, market, selection, line, raw, team) in enumerate(
             df[['event_id', 'market', 'selection', 'line', 'player', 'team']].itertuples(index=False, name=None)):
-        name, suffix_team, jersey = names.parse_name_suffix(raw)
+        _, suffix_team, jersey = names.parse_name_suffix(raw)
+        name = names.book_player_name(raw)
         team = _team(team) or team.upper() or suffix_team
         scope = identities.setdefault((event, market, selection, line), {})
         # Collapse identically labeled source quotes before considering variants.

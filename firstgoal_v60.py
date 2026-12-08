@@ -69,7 +69,8 @@ def quotes_from_records(records, idx=None):
             continue
         price = oddsc.parse_american(r.get('american_odds'))
         raw = str(r.get('player') or '').strip()
-        name, suffix_team = oddsc.apply_name_suffix(raw)
+        _, suffix_team = oddsc.apply_name_suffix(raw, r.get('team'))
+        name = oddsc.book_player_name(raw, player_id=r.get('player_id'))
         if price is None or not name:
             continue
         a, h = str(r.get('away_team') or ''), str(r.get('home_team') or '')

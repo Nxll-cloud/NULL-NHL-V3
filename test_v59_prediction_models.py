@@ -213,8 +213,12 @@ def test_tonight_four_lists_from_frozen_logs():
 # ------------------------------------------------------------------ AppTest
 @pytest.fixture(scope='module')
 def app(tmp_path_factory):
+    import sys
+    from types import SimpleNamespace
     from v54_testkit import run_app
     m = pytest.MonkeyPatch()
+    # This fixture exercises a clean checkout, not Streamlit's live-update eviction.
+    m.setitem(sys.modules, '_np_module_mtimes', SimpleNamespace(seen={}, last=0))
     m.delenv('FEATURE_TRACK_RECORD', raising=False)
     at = run_app(m, tmp_path_factory.mktemp('pm'))
     yield at
@@ -257,3 +261,12 @@ def test_accuracy_card_is_on_prediction_models_and_not_on_home(app):
     assert 'class="npacc"' not in home and 'Model accuracy' not in home and 'Daily accuracy snapshot' not in home
     assert pm.count('<section class="npacc"') == 1 and 'Model accuracy · detailed record' in pm
     assert '<details class="npacc-top"><summary>Model top 10 (pre-game)' in pm or 'No completed slate' in pm
+
+
+def test_predictions_hides_only_requested_sections(app):
+    tab = next(t for t in app.tabs if t.label == '🧠 Prediction Models')
+    html = ' '.join(m.value for m in [*tab.markdown, *tab.get('html')])
+    assert 'The List' not in html and '<h3>the list</h3>' not in html and 'class="sc60"' not in html
+    assert 'Overall model accuracy' not in html and 'class="oa60"' not in html
+    assert 'Night by night' in html and 'Model accuracy · detailed record' in html
+    assert 'First goal · separate market board' in html and 'Two-Goal Watch' in html
