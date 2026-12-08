@@ -10,10 +10,10 @@ eflags.remember_openers(_ef_store,_ef_live)
 _ef_demo=not _ef_store
 _ef_lines=eflags.demo_lines(_v56_priors) if _ef_demo else _ef_store
 _ef_label=eflags.DEMO_LABEL if _ef_demo else 'Opening line = earliest observed quote this session ('+_np_source+')'
-_c1,_c2,_c3=st.columns(3)
-with _c1: _ef_min=st.slider('Flag when edge ≥ (pts)',0.0,10.0,eflags.MIN_EDGE*100,0.5,key='v56_ef_min')/100
-with _c2: _ef_sort=st.toggle('Flagged games first',value=True,key='v56_ef_sort')
-with _c3: _ef_top=st.selectbox('Shooters per game',[3,5,8],index=1,key='v56_ef_top')
+with st.container(horizontal=True, wrap=True, vertical_alignment='bottom', gap='medium'):
+    _ef_min=st.slider('Minimum edge (pts)',0.0,10.0,eflags.MIN_EDGE*100,0.5,key='v56_ef_min',width=240)/100
+    _ef_top=st.selectbox('Shooters per game',[3,5,8],index=1,key='v56_ef_top',width=170)
+    _ef_sort=st.toggle('Flagged games first',value=True,key='v56_ef_sort')
 if _ef_demo:
     st.warning('DEMO lines: no PROPLINE_API_KEY in Streamlit secrets and no uploaded CSV, so these opening prices are synthetic '
                '(season goals/game + 5% vig), not sportsbook prices. Add a key or a CSV on the Odds tab for real lines.')
@@ -35,11 +35,19 @@ if not _ef_cards:
 else:
     v5.html_block(st,'<div class="efgrid">'+''.join(v56.edge_card(r['slate'],f,rows,SEASON,(r['label'] or r['result']['phase'].title())+' · '+_ef_label,scored=_ef_rec)
                                                    for r,rows,f in _ef_cards)+'</div>')
-    with st.expander('All rows'):
+    with st.expander('All shooters and odds'):
         _ef_df=pd.DataFrame(_ef_all)
         if not _ef_df.empty:
             st.dataframe(sctn.mark_frame_by_id(_ef_df[['game','state','rank','name','team','lambda','model_p','american','implied','edge','settled','flag','line_source','pid']],_ef_rec,'pid'),
-                         hide_index=True,width='stretch')
+                         hide_index=True,width='stretch',column_config={
+                             'game':'Matchup','state':'Game state','rank':'Rank','name':'Player','team':'Team',
+                             'lambda':st.column_config.NumberColumn('Expected goals (λ)',format='%.3f'),
+                             'model_p':st.column_config.NumberColumn('Model chance',format='percent'),
+                             'american':st.column_config.NumberColumn('Opening odds',format='%+d'),
+                             'implied':st.column_config.NumberColumn('Implied chance',format='percent'),
+                             'edge':st.column_config.NumberColumn('Edge (fraction)',format='%+.3f'),
+                             'settled':'Settled','flag':'Flagged','line_source':'Odds source',
+                         })
 st.caption('λ: pregame = prior shots/game × shrunk sh% (k=50); live = the player’s current scoring rate × remaining minutes; final = no flag. '
            'A player who already scored is settled (anytime prop won) and never flagged. Openers: the PropLine current-odds endpoint used here has no '
            'historical openers, so the opener is the first quote this session saw (kept with remember_openers). Moneyline is not flagged: the model has no win-probability part. '

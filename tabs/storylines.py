@@ -23,10 +23,35 @@ for _k,_lbl in INTEL_LABELS:
     _p=(_sl_picks or {}).get(_k) or {}
     try: _sl_pick_ids.setdefault(int(float(_p.get('Player ID'))),[]).append(_lbl.title())
     except (TypeError,ValueError): pass
-_c1,_c2,_c3=st.columns([2,2,1])
-with _c1: _sl_q=st.text_input('Search player / team / story',key='v58_sl_q',placeholder='e.g. revenge, TOR, birthday')
-with _c2: _sl_groups=st.multiselect('Groups',list(slx.GROUPS),default=list(slx.GROUPS),key='v58_sl_groups')
-with _c3: _sl_force=st.button('↻ Rebuild',key='v58_sl_rebuild',use_container_width=True)
+_sl_group_options=(
+    (slx.G_REV,'Revenge games'),(slx.G_FMR,'Former teams'),
+    (slx.G_BIO,'Birthdays, first games & hometowns'),
+    (slx.G_VS,'Opponent history, streaks & milestones'),(slx.G_NEWS,'News · last 36h'),
+)
+_sl_group_keys=tuple(f'v58_sl_group_{i}' for i in range(len(_sl_group_options)))
+_sl_legacy_groups=st.session_state.get('v58_sl_groups',slx.GROUPS)
+for (_sl_g,_),_sl_gkey in zip(_sl_group_options,_sl_group_keys):
+    if _sl_gkey not in st.session_state:
+        st.session_state[_sl_gkey]=_sl_g in _sl_legacy_groups
+_sl_enabled=sum(bool(st.session_state[k]) for k in _sl_group_keys)
+_sl_label='Groups · All' if _sl_enabled==len(_sl_group_keys) else f'Groups · {_sl_enabled} selected'
+
+def _sl_reset_groups(keys=_sl_group_keys):
+    for key in keys:
+        st.session_state[key]=True
+
+with st.container(key='v58_sl_controls'):
+    _c1,_c2,_c3=st.columns([2,1.4,1],vertical_alignment='bottom')
+    with _c1:
+        _sl_q=st.text_input('Search player / team / story',key='v58_sl_q',placeholder='e.g. revenge, TOR, birthday')
+    with _c2:
+        with st.popover(_sl_label,key='v58_sl_group_picker',width='stretch'):
+            _sl_groups=frozenset(g for (g,label),key in zip(_sl_group_options,_sl_group_keys)
+                                 if st.checkbox(label,key=key))
+            if _sl_enabled<len(_sl_group_keys):
+                st.button('Show all groups',key='v58_sl_reset_groups',on_click=_sl_reset_groups)
+    with _c3:
+        _sl_force=st.button('↻ Rebuild',key='v58_sl_rebuild',width='stretch')
 
 def _sl_build(progress,_day=np_day,_games=_sl_games,_rows=_sl_rows_in):
     cur=str(slx.season_of(_day))
@@ -61,6 +86,9 @@ else:
             ('News stories',cnt['News stories'] if res.get('feeds_ok') else 'n/a','odds')]),unsafe_allow_html=True)
         st.markdown(v5.inline('<p class="sl-legend"><b>Legend</b> '+_sl_html.escape(slx.LEGEND)+' · NP FORM = Null’s Playbook Form % (relative index, not a probability) · '
                               '★ = tonight’s Top storyline candidate / intel pick · New dads are not tracked (no reliable free source).</p>','v58-sl'),unsafe_allow_html=True)
+        if not _sl_groups:
+            st.info('Select at least one group to show storylines.')
+            return
         body=[]
         for g,rs in slx.grouped(rows):
             if g not in _sl_groups: continue

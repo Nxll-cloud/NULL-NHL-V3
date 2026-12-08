@@ -6,6 +6,7 @@ st.markdown(v5.tab_head('NULL’S PLAYBOOK · ODDS INTELLIGENCE','Odds Intellige
     chips=[(f'Source · {_odds_src_now}','odds'),('API connected' if _np_key else 'No API key · CSV import available','ok' if _np_key else 'warn'),('Anytime goal scorer','muted')],tone='odds'),unsafe_allow_html=True)
 if _np_odds_scorers is not None:  # V5.9: Projected scorers (odds) - directly under the Odds Intelligence banner (odds only)
     v5.html_block(st,oddsc.section_html(_np_odds_scorers,limit=10,per_game=True),extra_class='v59-osw')
+_obd_slot=st.container()  # Render immediately below Projected scorers.
 api_df=_np_live_quotes
 if _np_live_error:
     st.warning(f'Live prices unavailable: {_np_live_error}')
@@ -126,7 +127,7 @@ else:
 # V6.1: Multi-book odds board (new section; nothing above changes). Props reuse the shared quotes; game lines are
 # fetched only when a game-line market is selected (same 30-min QuoteCache). Display only.
 import odds_board_v61 as _obd
-with safe_section('Multi-book odds board'):
+with _obd_slot, safe_section('Multi-book odds board'):
     st.markdown(ui.section('Multi-book odds board','Same line across every sportsbook · green is the best price','📊','odds'),unsafe_allow_html=True)
     # Same fallback as Home: a missing tonight snapshot (common before the workflow runs) must not blank the board.
     _obd_games=(np_snapshot or {}).get('games') or []
