@@ -1,13 +1,15 @@
 """Read-only Numbers + Odds overlay for Prediction Models.
 
-Numbers rank is copied from the Numbers board; current prices neither change that
-rank nor turn symbolic points into a probability. No additional data fetches.
+Numbers picks are copied from the Numbers board. Existing Playbook anytime
+estimates and the sportsbook estimate are shown separately. No new data fetches.
 """
 from collections import Counter
 from datetime import datetime, timezone
 from html import escape
+from math import isfinite
 from statistics import median
 
+import live_nextgoal_v56 as goal_model
 import numbers_v58_ui as numbers
 import odds_board_v61 as board
 import odds_scorers_v59 as odds
@@ -95,6 +97,47 @@ def _market_prices(found):
     return {book: next(iter(values)) for book, (_, values) in offers.items() if len(values) == 1}
 
 
+def _game_model(results, pair, game_id, pair_is_unique):
+    """Full-game estimates from a single matching game and unambiguous player IDs."""
+    matches = []
+    for record in results or []:
+        slate = (record or {}).get('slate') or {}
+        slate_pair = _pair(slate)
+        if slate_pair != pair:
+            continue
+        slate_id = _pid(slate.get('game_id') or slate.get('Game ID'))
+        if (game_id and slate_id and game_id == slate_id) or (
+                pair_is_unique and not (game_id and slate_id)):
+            matches.append(record)
+    if len(matches) != 1:
+        return {}
+    out = {}
+    for r in (matches[0].get('result') or {}).get('players') or []:
+        pid, team = _pid(r.get('pid')), _team(r.get('team'))
+        try:
+            rate = float(r.get('lam_game'))
+        except (TypeError, ValueError):
+            continue
+        if pid and team in pair and isfinite(rate) and rate >= 0:
+            key = (team, pid)
+            situ = r.get('situ') or {}
+            goalie, source = _text(situ.get('goalie')), _text(situ.get('goalie_source'))
+            try:
+                gm = float(situ.get('goalie_mult'))
+            except (TypeError, ValueError):
+                gm = None
+            goalie_info = (goalie, source, gm) if goalie and gm is not None and isfinite(gm) and gm > 0 else None
+            out.setdefault(key, set()).add((goal_model.p_anytime(rate), goalie_info))
+    return {key: next(iter(values)) for key, values in out.items() if len(values) == 1}
+
+
+def _tied_prices(prices):
+    ties = {}
+    for book, price in prices.items():
+        ties.setdefault(price, []).append(book)
+    return [(price, sorted(books)) for price, books in sorted(ties.items()) if len(books) >= 2]
+
+
 def build(boards, schedule, results, market_data):
     """One group per scheduled game; exact Numbers picks plus matched anytime odds."""
     by_pair = {}
@@ -119,6 +162,7 @@ def build(boards, schedule, results, market_data):
         # These are the exact same ranking function and tie-break inputs as Numbers.
         picks = numbers.top_picks_per_team([all_players], model_p)
         game_id = _pid(g.get('Game ID') or g.get('game_id'))
+        game_model = _game_model(results, game, game_id, pairs[game] == 1)
         targets = []
         for team in game:
             for i, p in enumerate(picks.get(team, []), 1):
@@ -126,8 +170,11 @@ def build(boards, schedule, results, market_data):
                 prices = _market_prices(matches)
                 values = [odds.no_vig(odds.implied(price)) for price in prices.values()]
                 diff = board.interesting_candidate(prices)
+                chance, goalie_info = game_model.get((team, _pid(p.get('player_id'))), (None, None))
                 targets.append(dict(p, pick=i, prices=prices, consensus=median(values) if values else None,
+                                    model_chance=chance, goalie_info=goalie_info, ties=_tied_prices(prices),
                                     tight=board.is_tight_cluster(prices), discrepancy=diff))
+        targets.sort(key=lambda x: -(x['model_chance'] if x['model_chance'] is not None else -1.0))
         output.append({'away': game[0], 'home': game[1], 'game_id': game_id, 'targets': targets})
     return output
 
@@ -143,7 +190,10 @@ CSS = """<style>
 .v55 .npo-list{list-style:none;margin:0;padding:0}
 .v55 .npo-list li{border-top:1px solid var(--line,#38445f);padding:9px 0}
 .v55 .npo-list span,.v55 .npo-list small{display:block;font-size:.82rem;line-height:1.5;white-space:normal}
-.v55 .npo-list b{font-size:.93rem}
+.v55 .npo-list b{font-size:.98rem}
+.v55 .npo-list .npo-chance{font-size:1.02rem;font-weight:800}
+.v55 .npo-detail{margin-top:3px}
+.v55 .npo-list .npo-detail summary{font-size:.8rem;font-weight:600;padding:3px 0}
 .v55 .npo-flag{color:var(--warn,#ffb347);font-weight:700}
 </style>"""
 
@@ -157,20 +207,37 @@ def section_html(games, source=''):
             prices = r['prices']
             jersey = f' #{r["jersey"]}' if r.get('jersey') is not None else ''
             price_html = ' · '.join(f'{e(b)} {odds.price_label(p)}' for b, p in sorted(prices.items()))
-            market = (f'{len(prices)} books · {r["consensus"]:.1%} estimated no-vig consensus' if len(prices) >= 2
-                      else f'1 book · {r["consensus"]:.1%} single-book reference (not consensus)' if prices
+            market = (f'Sportsbook consensus: {r["consensus"]:.1%} estimated · {len(prices)} books (rough margin adjustment)' if len(prices) >= 2
+                      else f'{r["consensus"]:.1%} single-book reference (not consensus)' if prices
                       else 'Anytime odds unavailable')
-            flags = ''
-            if r['tight']:
-                flags = '<small class="npo-flag">Tight across books</small>'
-            elif r['discrepancy']:
+            chance = r['model_chance']
+            model = 'Playbook estimate unavailable' if chance is None else f'{chance:.1%} to score · Playbook estimate'
+            goalie_info = r['goalie_info']
+            matchup_note = 'Goalie adjustment unavailable'
+            if goalie_info:
+                goalie, source, gm = goalie_info
+                tilt = 'Favorable' if gm > 1.005 else 'Tougher' if gm < .995 else 'Neutral'
+                matchup_note = f'{tilt} goalie matchup: {goalie} ({source}) · {gm:.2f}× goal-rate factor'
+            flags = []
+            for price, books in r['ties']:
+                flags.append(f'Tied at {odds.price_label(price)}: {e(", ".join(books))}')
+            all_tied = len(r['ties']) == 1 and len(r['ties'][0][1]) == len(prices)
+            if r['tight'] and not all_tied:
+                flags.append('Tight across books')
+            if r['discrepancy']:
                 d = r['discrepancy']
-                flags = (f'<small class="npo-flag">Discrepancy · {d["gap"]:.1%} implied-chance gap'
-                         f'{" · check line" if d["check_line"] else ""}</small>')
+                flags.append(f'Discrepancy: {100*d["gap"]:.1f} percentage points · '
+                             f'{e(d["short_book"])} {odds.price_label(d["short_price"])} vs '
+                             f'{e(d["long_book"])} {odds.price_label(d["long_price"])}'
+                             f'{" · check line" if d["check_line"] else ""}')
+            flag_html = ''.join(f'<small class="npo-flag">{flag}</small>' for flag in flags)
             rows.append(f'<li><b>{e(r["player"])}{e(jersey)}</b>'
-                        f'<span>{e(r["team"])} · {"Top pick" if r["pick"] == 1 else "Runner-up"} · '
-                        f'{e(r["threat_raw"])} Numbers pts</span>'
-                        f'<small>{e(market)}</small>{f"<small>{price_html}</small>" if price_html else ""}{flags}</li>')
+                        f'<span class="npo-chance">{e(model)}</span>'
+                        f'<details class="npo-detail"><summary>Why this pick? Odds &amp; matchup</summary>'
+                        f'<small>{e(matchup_note)}</small>'
+                        f'<small>{e(market)}</small>{f"<small>{price_html}</small>" if price_html else ""}{flag_html}'
+                        f'<small>{e(r["team"])} · {"Top pick" if r["pick"] == 1 else "Runner-up"} · '
+                        f'{e(r["threat_raw"])} Numbers pts</small></details></li>')
         na = '<p>No Numbers targets available for this game.</p>'
         matchup = f'{e(game["away"])} @ {e(game["home"])}'
         groups.append(f'<details class="npo-game"{" open" if len(games) == 1 else ""}><summary>{matchup}</summary>'
@@ -178,6 +245,6 @@ def section_html(games, source=''):
     data = f'<div class="npo-wrap">{"".join(groups)}</div>' if groups else '<p>No scheduled games available.</p>'
     src = f' Current odds source: {e(source)}.' if source else ''
     return (f'{CSS}<section class="pmc npo" aria-label="Numbers + Odds targets"><h3>Numbers + Odds targets</h3>'
-            f'<p class="pmk">Top pick and runner-up per team on the Numbers board, with anytime-goal odds alongside.'
-            f'{src} Numbers points are symbolic, not scoring probabilities; tight prices and discrepancies describe book agreement only.</p>'
+            f'<p class="pmk">Numbers top picks and runners-up, sorted by the Playbook’s full-game chance of at least one goal.'
+            f'{src} Numbers points are symbolic, not scoring probabilities. The goalie matchup is already included when available. Expand a player for sportsbook consensus, prices and matchup details. Book agreement does not change the Playbook estimate.</p>'
             f'{data}</section>')

@@ -90,3 +90,41 @@ def test_render_replacement_does_not_create_overlay_scoring_or_delete_history():
     assert '<th>Blend</th>' in pm.nights_table(ns)
     assert '<th>Blend</th>' not in pm.nights_table(ns, systems=targets.VISIBLE_SYSTEMS)
     assert 'in-sample' not in pm.summary_html(ns, systems=targets.VISIBLE_SYSTEMS)
+
+
+def test_model_chance_leads_exact_ties_and_consensus_do_not_change_it():
+    import math
+
+    def result(gid, chances):
+        return {'slate': {'game_id': gid, 'away': OTT, 'home': VAN},
+                'result': {'players': [{'pid': pid, 'team': VAN, 'lam_game': -math.log1p(-p)}
+                                       for pid, p in chances.items()]}}
+
+    game_results = [result(123, {1: .20, 2: .40}), result(124, {1: .70, 2: .70, 3: .80})]
+    game_results[0]['result']['players'][1]['situ'] = {
+        'goalie': 'Example Goalie', 'goalie_source': 'probable starter', 'goalie_mult': 1.14}
+    market = {'rows': [
+        _q(pid=1, game_id=123, books={'DraftKings': 200, 'FanDuel': 200}),
+        _q(pid=2, game_id=123, books={'DraftKings': 150, 'FanDuel': 500, 'BetMGM': 150}),
+    ]}
+    built = targets.build([_board()], [GAME], game_results, market)
+    defense, center, away = built[0]['targets']
+    assert (defense['player_id'], defense['pick']) == ('02', 2)
+    assert math.isclose(defense['model_chance'], .40) and math.isclose(center['model_chance'], .20)
+    assert away['model_chance'] is None
+    assert center['ties'] == [(200, ['DraftKings', 'FanDuel'])] and not center['tight']
+    assert defense['ties'] and defense['discrepancy']
+    assert not math.isclose(center['consensus'], center['model_chance'])
+    assert '40.0% to score · Playbook estimate' in (h := targets.section_html(built))
+    assert 'Sportsbook consensus:' in h and '2 books' in h
+    assert 'Favorable goalie matchup: Example Goalie (probable starter) · 1.14× goal-rate factor' in h
+    assert 'Goalie adjustment unavailable' in h
+    assert 'Tied at +200: DraftKings, FanDuel' in h
+    assert 'Tied at +150: BetMGM, DraftKings' in h and 'percentage points' in h
+    assert 'Playbook estimate unavailable' in h
+    assert h.index('#25') < h.index('#40')
+    first = h.split('<li>', 1)[1].split('</li>', 1)[0]
+    assert first.index('40.0% to score') < first.index('<details class="npo-detail">')
+    assert first.index('<details class="npo-detail">') < first.index('Sportsbook consensus:')
+    altered = targets.build([_board()], [GAME], game_results, {})[0]['targets']
+    assert [r['model_chance'] for r in altered] == [r['model_chance'] for r in built[0]['targets']]
