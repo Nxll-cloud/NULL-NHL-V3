@@ -259,7 +259,8 @@ if _analyses:
             st.write('Alignments count exact digit-root matches across team and arena names. A higher count does not imply a better scoring chance.')
 if _analyses and _num_view=='By Game' and _nb_ok:
     with st.expander('How to read player rows'):
-        st.markdown('**Badges:** D = day · A = arena · T = team · J = jersey. Life Path is listed separately.')
+        v5.html_block(st, '<div class="nleg"><b>Badges:</b> D = day · A = arena · T = team · J = jersey. '
+                         'Life Path is listed separately.</div>', extra_class='v58-num')
         st.markdown('**Top Pick / Runner-Up:** Each team’s top two by weighted Numbers matches. '
                     'Day counts most, arena and jersey next, then team. Equal scores use the scoring model, '
                     'then form and shots as tie-breakers.')
