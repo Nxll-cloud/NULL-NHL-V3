@@ -85,3 +85,22 @@ def test_streamlit_odds_tab_renders_one_board_row_and_one_scanner_entry(monkeypa
     html = ' '.join(h.value for h in odds.get('html'))
     assert html.count('<span class="obd-name">Tim Stützle</span>') == 1
     assert 'BetRivers' in html and 'FanDuel' in html
+
+
+def test_voronkov_transliterations_keep_both_books():
+    from odds_scorers_v59 import names_alias
+
+    assert not names_alias('Dmitri Otherplayer', 'Dmitry Otherplayer')
+    game = {'Game ID': 2026020500, 'Away': 'CBJ', 'Home': 'TOR',
+            'Start (UTC)': '2026-12-08T00:00:00Z', 'Status': 'FUT'}
+    quotes = pd.DataFrame([
+        _q('Voronkov, Dmitry #10', 'BetRivers', 265, away='Columbus Blue Jackets', team='CBJ'),
+        _q('Dmitri Voronkov', 'FanDuel', 275, away='Columbus Blue Jackets', team='CBJ'),
+    ])
+    rows = board.build_rows(board.normalize(quotes, [game], DAY, now=NOW)[0])
+    assert [(r['label'], r['prices']) for r in rows] == [
+        ('Dmitri Voronkov', {'BetRivers': 265, 'FanDuel': 275}),
+    ]
+    _, summary = compare_odds(quotes, join_player_names=True)
+    assert len(summary) == 1 and summary.iloc[0]['player'] == 'Dmitri Voronkov'
+    assert summary.iloc[0]['sportsbooks_compared'] == 2

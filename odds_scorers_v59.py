@@ -204,6 +204,12 @@ def apply_name_suffix(name, team=''):
     return (clean or str(name or '').strip()), (provided or suffix)
 
 
+# Full-name aliases observed in sportsbook feeds; do not rewrite other players'
+# first names just because they use a different transliteration.
+_NAME_VARIANTS = {'dmitry voronkov': 'dmitri voronkov'}
+_CANONICAL_NAMES = {'dmitri voronkov': 'Dmitri Voronkov'}
+
+
 def norm_name(n):
     s, _ = split_name_suffix(n)
     s = s.translate(str.maketrans({'’': "'", '‘': "'", '‐': '-', '‑': '-', 'Ł': 'L', 'ł': 'l', 'Ø': 'O', 'ø': 'o'}))
@@ -211,7 +217,8 @@ def norm_name(n):
     # Collapse spaced initials (J. T. Miller / J T Miller) without consuming the surname.
     s = re.sub(r'^([a-z])\.?\s+([a-z])\.?(?=\s+\S)', r'\1\2', s)
     s = re.sub(r'[^a-z ]', '', s.replace('-', ' '))
-    return ' '.join(s.split())
+    key = ' '.join(s.split())
+    return _NAME_VARIANTS.get(key, key)
 
 
 def names_alias(a, b):
@@ -270,7 +277,8 @@ def display_name(*names):
         return ''
     def score(n):
         return (sum(ord(c) > 127 for c in n), n.count('.'), len(n), n)
-    return max(opts, key=score)
+    shown = max(opts, key=score)
+    return _CANONICAL_NAMES.get(norm_name(shown), shown)
 
 
 # ------------------------------------------------------------------------------------------------ aggregation
