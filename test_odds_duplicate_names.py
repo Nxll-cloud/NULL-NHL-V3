@@ -1,0 +1,87 @@
+from itertools import permutations
+
+import pandas as pd
+
+import odds_board_v61 as board
+import odds_intelligence_v46 as scanner
+from playbook_odds import compare_odds
+from test_v64_odds_board_names import DAY, GAMES, NOW, _q
+
+
+def test_board_and_scanner_merge_accented_comma_names_and_spaced_initials():
+    quotes = [
+        _q('Stützle, Tim (OTT)', 'BetRivers', 150),
+        _q('Tim Stutzle', 'FanDuel', 153, team='Ottawa Senators'),
+        _q("Miller, J. T.", 'BetRivers', 200),
+        _q('JT Miller', 'DraftKings', 204),
+        dict(_q('J.T. Miller', 'BetRivers', 192), updated_at='2026-12-07T17:00:00Z'),
+    ]
+    rows = board.build_rows(board.normalize(pd.DataFrame(quotes), GAMES, DAY, now=NOW)[0])
+    assert {r['label']: r['prices'] for r in rows} == {
+        'Tim Stützle': {'BetRivers': 150, 'FanDuel': 153},
+        'J.T. Miller': {'BetRivers': 192, 'DraftKings': 204},
+    }
+    clean, summary = compare_odds(pd.DataFrame(quotes), join_player_names=True)
+    assert set(summary['player']) == {'Tim Stützle', 'J.T. Miller'}
+    miller = summary.loc[summary['player'].eq('J.T. Miller')].iloc[0]
+    assert dict(zip(scanner.quotes_for_market(clean, miller).sportsbook,
+                    scanner.quotes_for_market(clean, miller).american_odds)) == {
+        'BetRivers': 192, 'DraftKings': 204,
+    }
+
+
+def test_ambiguous_untagged_quote_cannot_bridge_two_known_jerseys():
+    quotes = [_q('Alex Chen #8', 'FanDuel', 200, team='OTT'),
+              _q('Chen, Alex', 'DraftKings', 220),
+              _q('Alex Chen #23', 'Bovada', 410, team='TOR')]
+    for ordered in permutations(quotes):
+        rows = board.build_rows(board.normalize(pd.DataFrame(ordered), GAMES, DAY, now=NOW)[0])
+        assert len(rows) == 3 and all(r['n'] == 1 for r in rows)
+    cleaned, summary = compare_odds(pd.DataFrame(quotes), join_player_names=True)
+    assert len(cleaned) == 3 and summary.empty
+
+
+def test_other_prop_sides_and_games_never_mix_on_the_board():
+    quotes = [dict(_q('Tim Stützle', 'FanDuel', 163), market='player_shots_on_goal', selection='Over', line='2.5'),
+              dict(_q('Stutzle, Tim', 'DraftKings', 140), market='player_shots_on_goal', selection='Under', line='2.5'),
+              dict(_q('Tim Stutzle', 'BetMGM', 161, home='New York Rangers', away='Buffalo Sabres',
+                      start='2026-12-08T00:30:00Z'), market='player_shots_on_goal', selection='Over', line='2.5', event_id='other')]
+    rows = board.build_rows(board.normalize(pd.DataFrame(quotes), GAMES, DAY, now=NOW, market_filter='All player props')[0])
+    assert len(rows) == 3 and all(r['n'] == 1 for r in rows)
+    assert {r['label'].rsplit(' · ', 1)[1] for r in rows} == {'Over 2.5', 'Under 2.5'}
+    _, summary = compare_odds(pd.DataFrame(quotes), join_player_names=True)
+    assert summary.empty
+
+
+def test_market_scanner_expanders_keep_namesakes_separate():
+    quotes = [_q('Alex Chen', b, p, team=t) for t, b, p in [
+        ('OTT', 'FanDuel', 200), ('OTT', 'DraftKings', 220),
+        ('TOR', 'FanDuel', 425), ('TOR', 'DraftKings', 450)]]
+    clean, summary = compare_odds(pd.DataFrame(quotes), join_player_names=True)
+    assert len(summary) == 2
+    assert {r['team']: set(scanner.quotes_for_market(clean, r)['american_odds'])
+            for _, r in summary.iterrows()} == {'OTT': {200, 220}, 'TOR': {425, 450}}
+
+
+def test_streamlit_odds_tab_renders_one_board_row_and_one_scanner_entry(monkeypatch, tmp_path):
+    import sys
+    from types import SimpleNamespace
+    from v54_testkit import run_app, slate
+
+    # Keep the testkit's mocks attached to the loaded modules in a fresh checkout.
+    monkeypatch.setitem(sys.modules, '_np_module_mtimes', SimpleNamespace(seen={}, last=0))
+
+    game = slate()['games'][0]
+    quotes = pd.DataFrame([
+        dict(_q('Stützle, Tim', 'BetRivers', 150), home_team='', away_team='', commence_time='', team=game['Home']),
+        dict(_q('Tim Stutzle', 'FanDuel', 153), home_team='', away_team='', commence_time='', team=game['Home']),
+    ])
+    app = run_app(monkeypatch, tmp_path, session={
+        'v46_source': 'Uploaded CSV', 'playbook_odds_data': quotes,
+    })
+    assert not app.exception
+    odds = next(tab for tab in app.tabs if tab.label == '⚡ Odds')
+    assert sum(e.label == 'Compare all sportsbook prices · Tim Stützle' for e in odds.expander) == 1
+    html = ' '.join(h.value for h in odds.get('html'))
+    assert html.count('<span class="obd-name">Tim Stützle</span>') == 1
+    assert 'BetRivers' in html and 'FanDuel' in html
