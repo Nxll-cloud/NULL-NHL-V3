@@ -65,3 +65,38 @@ def test_real_app_matchup_game_uses_collapsed_cards_and_full_player_name(monkeyp
     assert len(cards) == 2 and all('open' not in c for c in cards)
     assert 'Confirmed starter' in page and 'Michael DiPietro' in page
     assert 'mc-target-grid' in page and 'David Pastrnak' in page and 'mc-position' in page
+
+
+def test_top_game_threat_is_single_best_rank_not_per_goalie_or_by_name():
+    first = {'team':'TBL', 'pid':8476453, 'name':'Nikita Kucherov', 'rank':1, 'p_next':.18}
+    second = {'team':'CBJ', 'pid':8482705, 'name':'Dmitri Voronkov', 'rank':2, 'p_next':.16}
+    no_score = {'team':'CBJ', 'pid':8476393, 'name':'No verified score', 'rank':1, 'p_next':float('nan')}
+    view = {'threats': {'TBL':[no_score, second], 'CBJ':[first]}, 'basis':'pregame prior (game over)'}
+    assert display.game_top_threat(view) == first
+    assert display.game_top_threat({**view, 'highlight_unavailable': True}) is None
+    assert display.game_top_threat({'threats': {'TBL':[no_score]}}) is None
+    game = {'away':'TBL', 'home':'CBJ', 'key':'2026020001'}
+    html = display.game_card(game, '7:00 PM ET', '', view, 'goalie cards', {})
+    assert html.count('TOP SCORING THREAT') == 1
+    assert 'Nikita Kucherov' in html and 'Dmitri Voronkov' not in html
+    assert 'pregame ranking (game over)' in html and '18%' not in html
+
+
+def test_slate_cards_remain_game_grouped_after_opening_matchup(monkeypatch, tmp_path):
+    from v54_testkit import slate
+    games = slate()['games']
+    at = run_app(monkeypatch, tmp_path)
+    assert not at.exception
+
+    def board():
+        return [x.value for x in at.tabs[1].markdown if x.value.startswith('<section class="mc-game-card"')]
+
+    assert len(board()) == len(games) and all(len(Cards(card).cards) == 2 for card in board())
+    assert all(card.count('TOP SCORING THREAT') == 1 for card in board())
+    assert all('v54_mc_select' != box.key for box in at.selectbox)
+    for game in games:
+        assert any(f'data-mc-game="{game["Game ID"]}"' in card for card in board())
+    key = str(games[0]['Game ID'])
+    at.button(key=f'v54_mc_open_game_{key}').click().run()
+    assert not at.exception and len(board()) == len(games)
+    assert any('Player targets by matchup' in x.value for x in at.tabs[1].markdown)
