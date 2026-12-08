@@ -193,12 +193,12 @@ def test_public_save_rejects_private_and_settlement_mutation(tmp_path):
     assert 'strict_ledger' not in Path('.github/workflows/precompute.yml').read_text()
 
 
-def test_scoped_html_and_integration_no_home_change():
+def test_scoped_html_stays_available_without_prediction_tab_integration():
     html=ui.section_html(card())
     assert '<table>' in html and html.count('<th scope="col">')==7 and html.count('<tr>')==4
     assert 'overflow-x:auto' in html and 'max-width:100%' in html and '@media(max-width:420px)' in html
     assert '.sc60 table' in html and 'probable' in html
-    assert 'strict_card_ui_v60' in Path('tabs/predmodels.py').read_text()
+    assert 'strict_card_ui_v60' not in Path('tabs/predmodels.py').read_text()
     assert 'strict_card' not in Path('parlay_tracker_v59.py').read_text()
 
 

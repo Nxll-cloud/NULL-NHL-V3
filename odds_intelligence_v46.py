@@ -1,15 +1,12 @@
 """Mobile odds intelligence: exact-market comparisons and descriptive model overlap."""
 import re
-import unicodedata
 import pandas as pd
 from playbook_odds import compare_odds
 import odds_scorers_v59 as _osc   # implied / no_vig / FAIR_FACTOR: the SAME vig strip as Projected scorers (odds); never duplicated
 
 def normalized_name(value):
-    value=_osc.split_name_suffix(value)[0]
-    value=unicodedata.normalize("NFKD",str(value or ""))
-    value="".join(c for c in value if not unicodedata.combining(c))
-    return re.sub(r"[^a-z0-9]+","",value.casefold())
+    return re.sub(r"[^a-z0-9]+", "", _osc.norm_name(value))
+
 
 def price_label(value):
     if isinstance(value,bool): return "—"
@@ -40,9 +37,14 @@ def attach_model(discrepancies, ranked):
     if 'Statistical rank' not in model and 'V3.2 Adjusted Index' in model:
         model=model.sort_values('V3.2 Adjusted Index',ascending=False)
         model['Statistical rank']=range(1,len(model)+1)
-    model['_name']=model['Player'].map(normalized_name)
+    model['_name']=[normalized_name(_osc.book_player_name(
+        row.get('Player'), jersey=row.get('Jersey'), player_id=row.get('Player ID'),
+        position=row.get('Position'))) for row in model.to_dict('records')]
     groups=model.groupby('_name',dropna=False)
     for i,row in out.iterrows():
+        if _osc.norm_name(row['player']) in ('elias pettersson', 'elias pettersson unverified'):
+            out.at[i,'identity_status']='Ambiguous: identify by jersey or NHL player ID'
+            continue
         key=normalized_name(row['player'])
         if key not in groups.groups: continue
         matches=groups.get_group(key)

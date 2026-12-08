@@ -81,6 +81,9 @@ def test_streamlit_odds_tab_renders_one_board_row_and_one_scanner_entry(monkeypa
     })
     assert not app.exception
     odds = next(tab for tab in app.tabs if tab.label == '⚡ Odds')
+    rendered = [str(getattr(node, 'value', '')) for node in odds]
+    rendered = ' '.join(rendered)
+    assert rendered.index('Projected scorers (odds)') < rendered.index('Multi-book odds board') < rendered.index('Market scanner')
     assert sum(e.label == 'Compare all sportsbook prices · Tim Stützle' for e in odds.expander) == 1
     html = ' '.join(h.value for h in odds.get('html'))
     assert html.count('<span class="obd-name">Tim Stützle</span>') == 1
@@ -124,3 +127,49 @@ def test_moser_initials_and_full_name_keep_all_book_prices():
     _, summary = compare_odds(quotes, join_player_names=True)
     assert len(summary) == 1 and summary.iloc[0]['player'] == 'J.J. Moser'
     assert summary.iloc[0]['sportsbooks_compared'] == 3
+
+
+def test_slate_spelling_variants_use_official_names():
+    import odds_scorers_v59 as names
+
+    for a, b, shown in (
+        ('Silayev, Anton #52', 'Anton Silaev', 'Anton Silaev'),
+        ('Arseni Gritsiuk', 'Arseny Gritsyuk', 'Arseny Gritsyuk'),
+        ('Alexey Protas', 'Aliaksei Protas', 'Aliaksei Protas'),
+        ('Protas, Aleksey', 'Aliaksei Protas', 'Aliaksei Protas'),
+    ):
+        assert names.names_alias(a, b)
+        assert names.display_name(a, b) == shown
+    assert not names.names_alias('Aliaksei Protas', 'Ilya Protas')
+    assert names.names_alias('Kucherov, Nikita', 'Nikita Kucherov')
+    assert names.names_alias('Gudbranson, Erik', 'Erik Gudbranson')
+
+
+def test_pettersson_same_team_players_and_untagged_quotes_stay_separate():
+    game = {'Game ID': 2026020500, 'Away': 'WSH', 'Home': 'VAN',
+            'Start (UTC)': '2026-12-08T00:00:00Z', 'Status': 'FUT'}
+    odds = pd.DataFrame([
+        _q(name, book, price, away='Washington Capitals', home='Vancouver Canucks', team='VAN')
+        for name, book, price in [
+            ('Elias Pettersson #25', 'BetRivers', 650),
+            ('Elias Pettersson Nils', 'FanDuel', 675),
+            ('Pettersson, Elias #40', 'BetRivers', 270),
+            ('Elias Pettersson #40', 'Fanatics', 280),
+            ('Elias Pettersson', 'DraftKings', 410),
+        ]
+    ])
+    ranked = pd.DataFrame([
+        {'Player': 'Elias Pettersson', 'Team': 'VAN', 'Player ID': 8480012, 'Jersey': 40, 'Position': 'C'},
+        {'Player': 'Elias Pettersson', 'Team': 'VAN', 'Player ID': 8483678, 'Jersey': 25, 'Position': 'D'},
+    ])
+    rows = board.build_rows(board.normalize(odds, [game], DAY, now=NOW)[0], jerseys=board.jersey_index(ranked.to_dict('records')))
+    assert {r['label']: (r['jersey'], set(r['prices'].values())) for r in rows} == {
+        'Elias Nils Pettersson': (25, {650, 675}),
+        'Elias Pettersson (C)': (40, {270, 280}),
+        'Elias Pettersson (unverified)': (None, {410}),
+    }
+    clean, summary = compare_odds(odds, join_player_names=True)
+    assert set(clean['player']) == {'Elias Nils Pettersson', 'Elias Pettersson (C)', 'Elias Pettersson (unverified)'}
+    assert {r['player']: r['player_id'] for _, r in scanner.attach_model(summary, ranked).iterrows()} == {
+        'Elias Nils Pettersson': '8483678', 'Elias Pettersson (C)': '8480012',
+    }

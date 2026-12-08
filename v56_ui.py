@@ -254,12 +254,21 @@ def edge_card(game, flag, rows, season, label, scored=None):
             tone = 'pos' if top.get('outcome') else 'neg'
         else:
             etxt = 'no line' if e is None else f'{e * 100:+.1f} pts'
-        body = (f'<div class="efr top">{_headshot(top, season)}<div><b>{esc(top["name"])}{sctn.badge_for(scored, top.get("pid"), top.get("name"))}</b><small>#{top.get("rank")} next-goal · {esc(top["team"])}</small></div>'
-                f'<span class="ngs"><em>{pct(top["model_p"])}</em><small>model p</small></span>'
-                f'<span class="ngs"><em>{_am(top["american"])}</em><small>open line</small></span>'
-                f'<span class="ngs"><em>{pct(top["implied"])}</em><small>implied</small></span>'
-                f'<span class="edge {tone}">{etxt}</span></div>')
-        more = ''.join(f'<span class="chip ok">{esc(r["name"])} {r["edge"] * 100:+.1f}</span>' for r in flag['other_flags'][:4])
+        metrics = (
+            ('Model chance', pct(top['model_p']), ''),
+            ('Opening odds', _am(top['american']), ''),
+            ('Implied chance', pct(top['implied']), ''),
+            ('Edge', etxt, tone if e is not None or top['settled'] else ''),
+        )
+        metrics_html = ''.join(
+            f'<div class="efmetric"><dt>{name}</dt><dd class="{cls}">{esc(value)}</dd></div>'
+            for name, value, cls in metrics
+        )
+        body = (f'<div class="efr top"><div class="efplayer">{_headshot(top, season)}'
+                f'<div><b>{esc(top["name"])}{sctn.badge_for(scored, top.get("pid"), top.get("name"))}</b>'
+                f'<small>#{top.get("rank")} next-goal · {esc(top["team"])}</small></div></div>'
+                f'<dl class="efmetrics">{metrics_html}</dl></div>')
+        more = ''.join(f'<span class="chip ok">{esc(r["name"])} {r["edge"] * 100:+.1f} pts</span>' for r in flag['other_flags'][:4])
         if more:
             body += f'<div class="efm">Other flagged: {more}</div>'
     fl = '<span class="flagb on">🚩 EDGE</span>' if flag['flagged'] else '<span class="flagb">no edge</span>'
