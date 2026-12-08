@@ -467,29 +467,30 @@ def _e(x):
     return html.escape(str(x if x is not None else ''))
 
 
-def summary_html(ns, n=TREND_N):
-    tot = totals(ns)
+def summary_html(ns, n=TREND_N, *, systems=SYSTEMS):
+    tot = {s: v for s, v in totals(ns).items() if s in systems}
+    blend_note = _e(EXPERIMENTAL_NOTE) if 'blend' in systems else ''
     lead = leader(tot)
     if not ns:
         return (f'{CSS}<section class="pms" aria-label="Prediction systems summary"><div class="pmh">Which system is hitting best</div>'
                 f'<p>No scored night yet. Each system’s top-{TOP_N} hit count appears here once a slate is final.</p>'
-                f'<p>{_e(EXPERIMENTAL_NOTE)}</p></section>')
+                + (f'<p>{blend_note}</p>' if blend_note else '') + '</section>')
     parts = ' · '.join(f'{LABEL[s]} <b>{tot[s]["hits"]}/{tot[s]["n"]}</b>' + (f' ({tot[s]["nights"]} nights)' if tot[s]['nights'] != len(ns) else '')
-                       for s in SYSTEMS)
-    if len(lead) == len([s for s in SYSTEMS if tot[s]['n']]):
+                       for s in systems)
+    if len(lead) == len([s for s in systems if tot[s]['n']]):
         verdict = 'All systems are level'
     else:
         verdict = ' and '.join(LABEL[s] for s in lead) + (' lead' if len(lead) > 1 else ' leads')
     rebuilt = sum(1 for x in ns if not x.get('saved'))
-    bn = tot['books']['nights']
+    bn = tot.get('books', {}).get('nights', len(ns))
     books = (' Books has only the nights frozen since its log started (no odds were saved before), so compare it on '
              'those nights only.' if bn < len(ns) else '')
     ins = sum(1 for x in ns if x['day'] <= WEIGHTS_CHOSEN_THROUGH)
-    insample = (f' The blend’s weight was picked on {ins} of these nights, so its record there is in-sample.' if ins else '')
+    insample = (f' The blend’s weight was picked on {ins} of these nights, so its record there is in-sample.' if ins and 'blend' in systems else '')
     return (f'{CSS}<section class="pms" aria-label="Prediction systems summary"><div class="pmh">{_e(verdict)} over the last '
             f'{len(ns)} scored night{"s" if len(ns) != 1 else ""}</div><p>Top-{TOP_N} hits: {parts}.</p>'
             f'<p>Small sample: {len(ns)} night{"s" if len(ns) != 1 else ""} ({rebuilt} rebuilt) of ~{TOP_N} picks each, so a gap of a '
-            f'few hits is noise.{insample}{books} {_e(EXPERIMENTAL_NOTE)}</p></section>')
+            f'few hits is noise.{insample}{books} {blend_note}</p></section>')
 
 
 def _row(rank, name, team, pos_html, stat, layers='', scored=False, badge=''):
@@ -552,19 +553,20 @@ def live_html(rows, record):
             f'<small>{_e(hint)}{_e(of)}</small></div>')
 
 
-def night_label(x):
+def night_label(x, *, include_blend=True):
     if x.get('saved'):
-        return 'saved' + (' · blend rebuilt' if x['kind'] == 'rebuilt' else '')
+        return 'saved' + (' · blend rebuilt' if include_blend and x['kind'] == 'rebuilt' else '')
     return 'rebuilt'
 
 
-def nights_table(ns):
+def nights_table(ns, *, systems=SYSTEMS):
     if not ns:
         return ''
-    body = ''.join(f'<tr><td>{_e(acc.short_day(x["day"]))} <span class="kd">{_e(night_label(x))}</span></td>'
-                   + ''.join(f'<td>{"—" if x.get(s) is None else str(x[s]) + "/" + str(_n(x, s))}</td>' for s in SYSTEMS) + '</tr>'
+    body = ''.join(f'<tr><td>{_e(acc.short_day(x["day"]))} <span class="kd">{_e(night_label(x, include_blend="blend" in systems))}</span></td>'
+                   + ''.join(f'<td>{"—" if x.get(s) is None else str(x[s]) + "/" + str(_n(x, s))}</td>' for s in systems) + '</tr>'
                    for x in reversed(ns))
-    return (f'<table class="pmt"><thead><tr><th>Night</th><th>Model</th><th>NP</th><th>Blend</th><th>Books</th></tr></thead>'
+    heads = ''.join(f'<th>{dict(model="Model", np="NP", blend="Blend", books="Books")[s]}</th>' for s in systems)
+    return (f'<table class="pmt"><thead><tr><th>Night</th>{heads}</tr></thead>'
             f'<tbody>{body}</tbody></table>')
 
 
@@ -572,7 +574,7 @@ def _pct(p):
     return '—' if p is None else f'{100 * float(p):.1f}%'
 
 
-def tonight(day, rankings, games, entry=None, rec=None, cands=None, layers=None, books_rec=None, books_live=None):
+def tonight(day, rankings, games, entry=None, rec=None, cands=None, layers=None, books_rec=None, books_live=None, *, include_blend=True):
     """Tonight's three top-N lists -> {sys: {'rows': [{'rank','name','team','pos','stat','layers','pid'}], 'source': str}}.
     Model: the frozen pre-game accuracy entry for `day` (else parlay_v58.candidates rows, live). NP: Statistical rank
     1..N, Form %. Blend: the frozen blend record for `day` (else computed now from the same model rows + layers)."""
@@ -593,21 +595,22 @@ def tonight(day, rankings, games, entry=None, rec=None, cands=None, layers=None,
         {'rank': r['_rank'], 'pid': r['_pid'], 'name': r.get('Player'), 'team': r.get('Team'),
          'pos': pt.lookup(pmap, r['_pid'], r.get('Team'), r.get('Player'), r) or '',
          'stat': 'Form ' + ui.format_form_pct(r.get('V3.2 Adjusted Index')), 'layers': ''} for r in np_top(rankings)]}
-    if rec and rec.get('day') == day and rec.get('top'):
-        brows = [{'rank': i, 'pid': t[0], 'name': t[1], 'team': t[2], 'pos': t[3], 'stat': _pct(t[7]),
-                  'layers': f'{t[6]} layer{"s" if t[6] != 1 else ""}' + (' · ' + ' · '.join(t[8]) if t[8] else '') + f' · model {_pct(t[4])}'}
-                 for i, t in enumerate(rec['top'], 1)]
-        bsrc = f'frozen pre-game · w = {rec["weights"]["w"]} ({rec["weights"]["kind"]})'
-    else:
-        lay = layers if layers is not None else (layers_for({'day': day, 'rankings': rankings, 'games': games}, day) if rankings else {})
-        brows = [{'rank': r['rank'], 'pid': r['pid'], 'name': r['name'], 'team': r['team'],
-                  'pos': (lay.get(r['pid']) or {}).get('pos') or pt.lookup(pmap, r['pid'], r['team'], r['name']) or '',
-                  'stat': _pct(r['pb']),
-                  'layers': f'{r["hits"]} layer{"s" if r["hits"] != 1 else ""}'
-                            + (' · ' + ' · '.join(met_labels((lay.get(r['pid']) or {}).get('met'))) if r['hits'] else '') + f' · model {_pct(r["p"])}'}
-                 for r in rank_blend(players, {k: v['n'] for k, v in lay.items()})[:TOP_N]]
-        bsrc = f'computed now · w = {BLEND_W} ({BLEND_KIND})'
-    out['blend'] = {'source': bsrc, 'rows': brows}
+    if include_blend:
+        if rec and rec.get('day') == day and rec.get('top'):
+            brows = [{'rank': i, 'pid': t[0], 'name': t[1], 'team': t[2], 'pos': t[3], 'stat': _pct(t[7]),
+                      'layers': f'{t[6]} layer{"s" if t[6] != 1 else ""}' + (' · ' + ' · '.join(t[8]) if t[8] else '') + f' · model {_pct(t[4])}'}
+                     for i, t in enumerate(rec['top'], 1)]
+            bsrc = f'frozen pre-game · w = {rec["weights"]["w"]} ({rec["weights"]["kind"]})'
+        else:
+            lay = layers if layers is not None else (layers_for({'day': day, 'rankings': rankings, 'games': games}, day) if rankings else {})
+            brows = [{'rank': r['rank'], 'pid': r['pid'], 'name': r['name'], 'team': r['team'],
+                      'pos': (lay.get(r['pid']) or {}).get('pos') or pt.lookup(pmap, r['pid'], r['team'], r['name']) or '',
+                      'stat': _pct(r['pb']),
+                      'layers': f'{r["hits"]} layer{"s" if r["hits"] != 1 else ""}'
+                                + (' · ' + ' · '.join(met_labels((lay.get(r['pid']) or {}).get('met'))) if r['hits'] else '') + f' · model {_pct(r["p"])}'}
+                     for r in rank_blend(players, {k: v['n'] for k, v in lay.items()})[:TOP_N]]
+            bsrc = f'computed now · w = {BLEND_W} ({BLEND_KIND})'
+        out['blend'] = {'source': bsrc, 'rows': brows}
     import books_picks_v59 as bp
     bt = bp.tonight_rows(day, books_rec, books_live)
     for r in bt['rows']:
@@ -630,7 +633,7 @@ def scored_badge(record, pid):
     return sctn.badge(rec, bool(record.get('demo'))) if rec else ''
 
 
-def page_html(t, ns, scored=(), record=None):
+def page_html(t, ns, scored=(), record=None, *, overlay=None):
     """The four columns (2 x 2 under 1180 px, stacked under 700 px). ``record`` (V6.0) is tonight's scorer record
     (scorers_tonight_v58, from the live play-by-play): rows whose player ID scored get the shared 🚨 pill (🚨 nG for 2+)
     and each card's header shows 'Tonight (live) · X/N scored · Y%' from the same record."""
@@ -638,6 +641,9 @@ def page_html(t, ns, scored=(), record=None):
     sc = {int(x) for x in scored or ()} | {int(p) for p in ((record or {}).get('players') or {})}
     cols = []
     for s in SYSTEMS:
+        if s == 'blend' and overlay is not None:
+            cols.append(overlay)
+            continue
         rows = ''.join(_row(r['rank'], r['name'], r['team'], pt.tag(r['pos']) if r.get('pos') else '', r['stat'], r.get('layers'),
                             int(r['pid']) in sc, scored_badge(record, r['pid'])) for r in t[s]['rows'])
         extra = f'<p class="pmf">{_e(__import__("books_picks_v59").COVERAGE_NOTE)}</p>' if s == 'books' else ''

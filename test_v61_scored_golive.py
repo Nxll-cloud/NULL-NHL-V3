@@ -132,5 +132,6 @@ def test_scored_badge_never_clipped_by_ellipsis_css():
     for css, sel in ((v56, '.v55 .ngn b:has(.npsc){'), (v56, '.v55 .gtr b:has(.npsc){'), (v58, '.v58-num .npr-name:has(.npsc){')):
         rule = css.split(sel, 1)[1].split('}', 1)[0]
         assert 'overflow:visible' in rule and 'white-space:normal' in rule
-    # the unbadged rows keep their one-line ellipsis
-    assert '.v55 .ngn b{display:block;color:var(--ink);font:700 .92rem var(--fb);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' in v56
+    # Both badged and unbadged Next Goal names are allowed to wrap.
+    plain = v56.split('.v55 .ngn b{', 1)[1].split('}', 1)[0]
+    assert 'overflow-wrap:anywhere' in plain and 'ellipsis' not in plain and 'nowrap' not in plain

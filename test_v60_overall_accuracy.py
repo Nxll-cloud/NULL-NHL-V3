@@ -140,7 +140,7 @@ def test_untracked_models_do_not_borrow_static_examples_or_offline_backtests():
 
 def test_predictions_hides_cumulative_section_without_removing_renderer():
     src=Path('tabs/predmodels.py').read_text()
-    assert 'pmv.nights_table(_pm_ns)' in src
+    assert 'pmv.nights_table(_pm_ns, systems=_npo.VISIBLE_SYSTEMS)' in src
     assert 'overall_accuracy_v60' not in src and 'oav.section_html(' not in src
     html=oa.section_html(list(indexed(acc_entries=[entry('2026-11-01',2,1)]).values()))
     assert '.oa60 table' in html and 'overflow-x:auto' in html and 'max-width:100%' in html

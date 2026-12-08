@@ -7,7 +7,8 @@ import feature_flags_v58 as flags
 from v54_testkit import HERE, run_app
 
 VISIBLE = ['Top 10 Statistical', 'Top 10 Storylines', 'Top 10 Overlap', 'Top 10 Statistical Sleepers',
-           '🥅 First Goal Intelligence', '📝 The List — Best Bets to Score Method']   # V6.0: always-visible first-goal board + The List follow Sleepers
+           '🥅 First Goal Intelligence']
+REMOVED_LIST = 'Best Bets to Score'
 HIDDEN = ['Full NHL Slate', 'Player Statistics Explorer', 'V3.2 Goal-Scorer Rankings', 'V3.3 Historical Backtesting',
           'V3.5 Auto Storyline, Numerology & Gematria', 'V3.8 Opponent History & Season Milestone Evidence',
           'V3.8.2 Data Integrity Audit', 'V3.8.2 Opponent, Milestone & Birthday Diagnostics',
@@ -56,6 +57,7 @@ def test_sleepers_is_the_last_research_section_by_default(research_off):
     assert not set(HIDDEN) & set(heads)
     text = _text(tab)
     assert 'Player Intelligence' in text and 'Historical Data Coverage' in text
+    assert REMOVED_LIST not in ' '.join(heads + [text])
     for gone in ('🏒 Matchup Center', 'Data updated:', 'Goalies: Goals Allowed now lives', 'Scheduled 30-minute snapshots',
                  'Universal day (YYYYMMDD', 'players evaluated. Pattern overlap'):
         assert gone not in text, gone
@@ -65,20 +67,24 @@ def test_sleepers_is_the_last_research_section_by_default(research_off):
     assert not [b for b in tab.button if b.label in ('↻ Refresh now', 'Fetch NHL player biographies and arenas')]
 
 
-def test_everything_returns_with_flag_on(monkeypatch, tmp_path, research_off):
-    monkeypatch.setenv('FEATURE_RESEARCH_EXTRAS', '1')
+def test_everything_returns_with_flag_on(monkeypatch, tmp_path):
+    monkeypatch.setenv('FEATURE_RESEARCH_EXTRAS', '0')
     at = run_app(monkeypatch, tmp_path)
+    off_home_heads = _heads(next(t for t in at.tabs if t.label == '🏠 Home'))
+    off_ranked = at.session_state['signals_ranked'].copy(deep=True)
+    monkeypatch.setenv('FEATURE_RESEARCH_EXTRAS', '1')
+    at.run()
     assert not at.exception
     heads = _heads(_research(at))
     for h in VISIBLE + HIDDEN:
         assert h in heads, h
     assert heads.index('Top 10 Statistical Sleepers') < heads.index('Full NHL Slate')   # the top container renders first
     assert 'Universal day (YYYYMMDD' in _text(_research(at))
+    assert REMOVED_LIST not in ' '.join(heads + [_text(_research(at))])
     # display-only: Home and the shared ranking state are identical either way
-    off_home = next(t for t in research_off.tabs if t.label == '🏠 Home')
     on_home = next(t for t in at.tabs if t.label == '🏠 Home')
-    assert _heads(off_home) == _heads(on_home)
-    assert research_off.session_state['signals_ranked'].equals(at.session_state['signals_ranked'])
+    assert off_home_heads == _heads(on_home)
+    assert off_ranked.equals(at.session_state['signals_ranked'])
 
 
 def test_ranking_state_writes_are_never_gated():

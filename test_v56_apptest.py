@@ -1,6 +1,10 @@
 """V5.6 offline AppTests: pregame prior, live (real captured PBP), final, DEMO replay, Matchup Center goalies,
 Numbers 'By Game' and Edge Flags. Every HTTP call is faked; the live feeds come from real captured fixtures."""
 import json
+import re
+import sys
+from datetime import date
+from types import SimpleNamespace
 
 import pytest
 
@@ -28,7 +32,9 @@ def mp():
 
 @pytest.fixture(scope='module')
 def pregame(mp, tmp_path_factory):
-    return run_app(mp, tmp_path_factory.mktemp('pre'))
+    # Keep the offline snapshot mock in place even after a source file was edited.
+    mp.setitem(sys.modules, '_np_module_mtimes', SimpleNamespace(seen={}, last=0))
+    return run_app(mp, tmp_path_factory.mktemp('pre'), session={'playbook_v42_date': date(2026, 10, 22)})
 
 
 @pytest.fixture(scope='module')
@@ -86,6 +92,21 @@ def test_live_game_from_real_pbp(live):
     assert i_banner == 0 and i_strip == 1, (i_banner, i_strip)
 
 
+def test_live_nextgoal_defaults_to_all_skaters_with_sog(live):
+    tab = _tab(live, 'nextgoal')
+    control = tab.select_slider(key='v56_ng_top')
+    assert control.value == 'All skaters'
+    panel = next(h.value for h in tab.get('html') if 'data-ng="ng-2026020164-' in h.value)
+    rows = re.findall(r'data-ng="ng-2026020164-(\d+)".*?<span class="ngs ng-sog"><em>(\d+)</em>', panel)
+    assert len(rows) == 36
+    assert len({pid for pid, _ in rows}) == len(rows)
+    assert any(shots == '0' for _, shots in rows) and any(int(shots) > 0 for _, shots in rows)
+    control.set_value(5).run()
+    panel = next(h.value for h in _tab(live, 'nextgoal').get('html') if 'data-ng="ng-2026020164-' in h.value)
+    assert panel.count('data-ng="ng-2026020164-') == 5
+    live.select_slider(key='v56_ng_top').set_value('All skaters').run()
+
+
 def test_final_game(live):
     ng = _md(_tab(live, 'nextgoal'))
     assert 'Final' in ng and 'no further goal is possible' in ng
@@ -95,7 +116,7 @@ def test_final_game(live):
 
 def test_matchup_center_goalies_threats_and_toggle(live):
     mcx = _md(_tab(live, 'mc'))
-    assert 'Goalies: Goals Allowed' in mcx and 'Goalies vs tonight' in mcx
+    assert 'Goalies: Goals Allowed &amp; Tonight’s Threats' in mcx and 'Goalie vs opposing threats' in mcx
     assert 'gtgrid' in mcx and 'since 20' in mcx
     assert live.toggle(key='v56_mc_sort_flag') is not None
     live.toggle(key='v56_mc_sort_flag').set_value(True).run()

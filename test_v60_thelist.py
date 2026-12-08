@@ -58,8 +58,3 @@ def test_credit_and_static_no_network():
     src=(HERE/'thelist_v60.py').read_text()
     for bad in ('requests','secrets','urllib','http.client'): assert bad not in src
     assert len(src.encode())<100_000
-
-def test_research_calls_section_always_visible():
-    rs=(HERE/'tabs'/'research.py').read_text()
-    assert rs.index('tlv.render(st)')>rs.index("st.subheader('🥅 First Goal Intelligence')")
-    assert rs.index('tlv.render(st)')<rs.index('    if _rx:\n        st.download_button')
