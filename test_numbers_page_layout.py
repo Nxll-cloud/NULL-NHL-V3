@@ -59,10 +59,13 @@ def test_numbers_layout_hierarchy_and_collapsed_reference(monkeypatch):
     assert not app.exception
     elements = list(app)
     banner = next(e for e in app.markdown if 'Numerology &amp; Gematria' in e.value)
-    universal = next(e for e in app.subheader if e.value == 'Universal Day')
-    calculation = next(e for e in app.markdown if '11 + 9 + 10' in e.value)
+    universal = next(e for e in app.markdown if 'class="np-day"' in e.value)
+    assert 'class="np-day-orb">3<' in universal.value and '11 + 9 + 10' in universal.value
+    assert 'Also watch: 1, 9, 10, 11, 21, 30' in universal.value
     board = next(e for e in app.markdown if e.value == _game_board(app))
-    assert elements.index(banner) < elements.index(universal) < elements.index(calculation) < elements.index(board)
+    daily = next(t for t in app.toggle if t.label == 'Daily pattern filter')
+    assert elements.index(banner) < elements.index(universal) < elements.index(daily) < elements.index(board)
+    assert not daily.value
     assert 'TOP PICK' in board.value and 'RUNNER-UP' in board.value
     assert 'How to read a row' not in board.value
     by_label = {e.label: e for e in app.expander}
@@ -76,7 +79,8 @@ def test_lower_overlay_widgets_and_primary_views_still_interact(monkeypatch):
     app = _app(monkeypatch)
     assert not app.exception
     original = _game_board(app)
-    label = lambda t: t.label.startswith('Apply Nov 9 pattern')
+    assert not any('A row matches a selected pattern' in c.value for c in app.caption)
+    label = lambda t: t.label == 'Daily pattern filter'
     next(t for t in app.toggle if label(t)).set_value(True).run()
     assert not app.exception and _game_board(app) != original
     assert any('Overlay ON' in c.value for c in app.caption)

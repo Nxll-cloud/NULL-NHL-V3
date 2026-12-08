@@ -553,11 +553,31 @@ def _row(i, r):
             f'<b>{r["consensus"] * 100:.0f}%</b><small>best {e(price_label(r["best"]["american"]))} {e(BOOK_SHORT.get(r["best"]["book"], r["best"]["book"]))}</small></div></li>')
 
 
-def section_html(data, limit=10, per_game=True, hint=''):
+def _source_label(data):
+    books = data.get('books') or []
+    suffix = f' · {len(books)} books' if len(books) > 1 else f' · {books[0]} only' if books else ''
+    return str(data.get('source') or 'Sportsbook prices') + suffix
+
+
+def compact_html(data):
+    """Odds-only slate preview; full prices, timestamps and all games live below the board."""
+    e = _html.escape
+    rows = (data or {}).get('rows') or []
+    head = '<h3>Projected scorers (odds)</h3>'
+    if not rows:
+        return f'<section class="sec v59-os os-compact">{head}<p>No sportsbook anytime-goal prices available.</p></section>'
+    items = ''.join(f'<li><strong>{e(r["player"])}</strong><b>{r["consensus"] * 100:.0f}%</b></li>'
+                    for r in rank(rows, 3))
+    return (f'<section class="sec v59-os os-compact">{head}'
+            f'<p>Estimated anytime-goal chance from the odds · {e(_source_label(data))}</p>'
+            f'<ol aria-label="Top estimated anytime goal chances">{items}</ol></section>')
+
+
+def section_html(data, limit=10, per_game=True, hint='', heading='Projected scorers (odds)'):
     """Projected scorers (odds) card. ``limit`` slate-wide rows; ``per_game`` adds tap-to-open per-game lists (Odds tab).
     Home uses limit=5, per_game=False and a hint to the Odds tab. Same columns everywhere."""
     e = _html.escape
-    head = ('<div class="sh"><h3>Projected scorers (odds)</h3><p>Anytime-goal prices from sportsbooks → no-vig chance · '
+    head = (f'<div class="sh"><h3>{e(heading)}</h3><p>Anytime-goal prices from sportsbooks → no-vig chance · '
             'market view only, not the model</p></div>')
     rows = (data or {}).get('rows') or []
     if not rows:
@@ -565,10 +585,10 @@ def section_html(data, limit=10, per_game=True, hint=''):
         if (data or {}).get('source') is None and (data or {}).get('warnings'):
             why += ' ' + e('; '.join(data['warnings'][:2]))
         return f'<section class="sec v59-os empty">{head}<div class="os-empty">{e(why)}</div></section>'
-    src = e(data['source']) + (f' · {len(data["books"])} books' if len(data['books']) > 1 else ' · DraftKings only')
+    src = e(_source_label(data))
     meta = (f'<p class="os-src"><span class="os-tag">{src}</span> prices updated {e(_when(data["updated"]) or "—")} · '
             f'fetched {e(_when(data["fetched_at"]))}</p>')
-    top = ''.join(_row(i, r) for i, r in enumerate(rank(rows, limit), 1))
+    top = ''.join(_row(i, r) for i, r in enumerate(rank(rows, limit), 1)) if limit != 0 else ''
     games = ''
     if per_game:
         for g, rs in by_game(rows).items():
