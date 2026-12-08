@@ -50,15 +50,15 @@ def test_mobile_scoped_theme_and_no_widgets_or_forecast_inputs():
     assert not calls # Static markup only: no models, ciphers, filters or APIs invoked.
 
 
-def test_reference_is_unconditional_near_header_before_existing_numbers_strip():
+def test_reference_remains_available_in_its_collapsed_section():
     src=Path('tabs/numbers.py').read_text()
     assert src.count('numv58.reference_patterns_html()')==1
     caption=src.index("st.caption('Symbolic patterns for entertainment only.")
     reference=src.index('numv58.reference_patterns_html()')
     schedule=src.index('_games_num=np_snapshot')
     tonight=src.index('numv58.tonight_strip(')
-    assert caption<reference<schedule<tonight
-    # Integration adds no controls and does not modify the existing scoring/sort calls.
+    assert caption<schedule<src.index("with st.expander('Number Patterns')")<reference<tonight
+    # Layout does not modify the existing scoring/sort calls.
     assert 'numboard.slate_boards(num_slate_targets(_analyses,_nb_ranked,np_day)' in src
     assert '_nb_boards=sorted(_nb_boards,key=lambda b:-b[\'badge\'])' in src
     assert "_mode=='Statistics'" in src and "_mode=='Overlap'" in src

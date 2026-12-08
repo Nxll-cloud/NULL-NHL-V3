@@ -114,7 +114,7 @@ def test_no_match_zero_state():
 
 def test_integration_panel_placement_toggle_keys_scoped_per_slate_and_entry():
     src = Path('tabs/numbers.py').read_text()
-    assert src.index('_num_audit.render(st)') < src.index('numv58.daily_patterns_html([_num_entry],_num_daily_warn)') < src.index('_games_num=np_snapshot')
+    assert src.index('_num_audit.render(st)') < src.index('numv58.daily_patterns_html([_num_entry],_num_daily_warn)') < src.index('_num_lp_entry=_num_dp.entry_for(np_day,_num_daily)')
     assert dp.toggle_key('2026-11-09', '2026-11-07') != dp.toggle_key('2026-11-10', '2026-11-07')
     assert dp.toggle_key('2026-11-09', '2026-11-07') != dp.toggle_key('2026-11-09', '2026-11-09')
 
@@ -229,5 +229,5 @@ st.markdown(nv.boards_html([_slate()],9,overlay=sel) if sel else nv.boards_html(
 def test_tab_source_picker_wiring():
     src = Path('tabs/numbers.py').read_text()
     assert "_num_dp.entry_for(_num_day,_num_daily)" in src and 'horizontal=True,label_visibility=\'collapsed\'' in src
-    assert src.index('_num_day=st.radio(') < src.index('numv58.daily_patterns_html([_num_entry]') < src.index('_games_num=np_snapshot')
+    assert src.index('_num_day=st.radio(') < src.index('numv58.daily_patterns_html([_num_entry]') < src.index('_num_lp_entry=_num_dp.entry_for(np_day,_num_daily)')
     assert "_num_sel=[_num_dp.entry_for(_iso,_num_daily) for _iso in sorted(_num_applied)]" in src

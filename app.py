@@ -723,9 +723,6 @@ with np_odds_tab:
 with np_research_tab:
     np_run_tab('research', 'Research')  # V6.1: tab body + shared footer, each in safe_section
 
-with np_numbers_tab:
-    np_run_tab('numbers', 'Numbers')  # V6.1: tab body + shared footer, each in safe_section
-
 with np_mc_tab:
     np_run_tab('matchup', 'Matchup Center')  # V6.1: tab body + shared footer, each in safe_section
 
@@ -744,6 +741,14 @@ with np_edgeflags_tab:
 
 with np_storylines_tab:
     np_run_tab('storylines', 'Storylines')  # V6.1: tab body + shared footer, each in safe_section
+
+# Render Numbers after its context producers, without changing the visible tab order.
+if getattr(globals().get('_sl_job'), 'running', False):
+    st.session_state['_np_numbers_story_wait'] = _sl_key
+else:
+    st.session_state.pop('_np_numbers_story_wait', None)
+with np_numbers_tab:
+    np_run_tab('numbers', 'Numbers')  # V6.1: tab body + shared footer, each in safe_section
 
 with np_predmodels_tab:  # V5.9: model vs NP leaderboard vs experimental blend (prediction_models_v59)
     np_run_tab('predmodels', 'Prediction Models')  # V6.1: tab body + shared footer, each in safe_section

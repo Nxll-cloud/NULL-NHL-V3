@@ -1,4 +1,6 @@
 """Null's Playbook · matchup tab. Executed by tabs.run_tab() inside the app's namespace."""
+from collections import Counter as _mc_counter
+
 import matchup_display as _mc_ui
 
 # ============================================================ V5.4 Matchup Center
@@ -31,12 +33,6 @@ def _v59_pmark(_gl):
     except Exception:   # the marker must never break the tab
         return None
 
-@safe_callback   # V6.1: a failing control shows a toast, not an error page
-def _mc_pick():
-    _sel = st.session_state.get('v54_mc_select')
-    st.session_state['v54_mc_game'] = None if _sel in (None, '—') else _sel
-    _mc_set_query(st.session_state['v54_mc_game'])
-
 def _mc_goalie_grid(summary, rows, detail_by_team, extra_by_team=None, ranked=True):
     _by_team = {}
     for _r in gk.goalie_frame(rows).to_dict('records'):
@@ -47,7 +43,7 @@ def _mc_goalie_grid(summary, rows, detail_by_team, extra_by_team=None, ranked=Tr
         _rows = sorted(_by_team.get(_t, []), key=lambda _r: (-_r['GA'], -_r['GP']))
         _cards.append(_mc_ui.goalie_card(_row, _rows, detail_by_team.get(_t, ''), _i if ranked else None,
                                          (extra_by_team or {}).get(_t, '')))
-    st.markdown('<div class="gtgrid np-gk-grid mc-goalie-grid">'+''.join(_cards)+'</div>', unsafe_allow_html=True)
+    return '<div class="gtgrid np-gk-grid mc-goalie-grid">'+''.join(_cards)+'</div>'
 
 
 st.markdown('<style>'+_mc_ui.CSS+'</style>', unsafe_allow_html=True)
@@ -80,75 +76,93 @@ for _col,(_k,_l) in zip(_mc_cols, INTEL_LABELS):
             st.caption('This player’s game is not on the loaded slate.')
         else:
             st.caption('No pick yet for this category.')
-_labels = {'—': 'Choose any slate game…'}
-_labels.update({g['key']: f'{g["away"]} @ {g["home"]} · {format_game_time(g["start"])}{vn.label(g.get("venue"))}' for g in _mc_games})
-if st.session_state.get('v54_mc_select') not in ['—'] + _mc_keys:
-    st.session_state['v54_mc_select'] = st.session_state.get('v54_mc_game') if st.session_state.get('v54_mc_game') in _mc_keys else '—'
-st.selectbox('Open any game on the slate', ['—'] + _mc_keys, format_func=lambda k: _labels.get(k, k), key='v54_mc_select', on_change=_mc_pick)
 _sel_key = st.session_state.get('v54_mc_game')
 _game = mc.find_game(np_games, _sel_key) if _sel_key else None
 if _game is not None: vn.fill([_game], _v56_scores)
+_mc_numbers_top = {}
+if _mc_games:
+    _mc_pair_counts = _mc_counter((g['away'],g['home']) for g in _mc_games)
+    st.markdown(ui.section('Goalies: Goals Allowed & Tonight’s Threats',
+        'Every game has its own card · rankings are not scoring probabilities','🥅','odds'),unsafe_allow_html=True)
+    _v56_teams=tuple(sorted({t for g in _mc_games for t in (g['away'],g['home'])}))
+    _slate_goalies,_slate_goalie_errors=goalies_cached(_v56_teams,SEASON)
+    _gk_sort=st.radio('Compare by',list(gk.SORTS),horizontal=True,key='v54_gk_sort')
+    _slate_summary=gk.sort_summary(gk.team_summary(_slate_goalies,_v56_teams),_gk_sort)
+    _v56_h2h=v56_h2h_cached(tuple((g['away'],g['home']) for g in _mc_games),np_day,SEASON)
+    _v56_cov=h2h.coverage_label(SEASON,games=sum(d['games'] for d in _v56_h2h.values()))
+    _v56_sort=st.toggle('Show H2H-flagged games first',value=False,key='v56_mc_sort_flag')
+    _v56_views=[]
+    for _g in _mc_games:
+        _r=_v56_by_key.get(_g['key'])
+        _view=mcg.game_view(_g,_r['result'],_r['game'],(_v5_st or {}).get(_g['key'],{}),_slate_goalies,
+            _v56_h2h.get((_g['away'],_g['home'])),priors=_v56_priors,situ=_v56_situ) if _r is not None else None
+        if _view is not None:
+            _res=_r['result']
+            _view['highlight_unavailable']=bool(_res.get('feed_warning') or (
+                _res.get('candidates_active') is False and _res.get('phase') not in ('final','shootout')))
+        _v56_views.append((_g,_view or {'flags': [], 'phase': _g.get('status')}))
+    st.markdown('<div class="np-gk-legend"><span>Leaky Opportunity = top third by the selected team metric · Stingy = bottom third</span></div>',unsafe_allow_html=True)
+    _mc_scores=lstate.tile_scores(_v56_results)
+    for _g,_v in mcg.sort_games(_v56_views,_v56_sort):
+        _teams=(_g['away'],_g['home'])
+        _d=_v56_h2h.get(_teams) or {}
+        _pick=_mc_ui.game_top_threat(_v)
+        if _pick and _mc_pair_counts[_teams] == 1:
+            _opponent=_teams[1] if _pick['team'] == _teams[0] else _teams[0]
+            _facing=_v.get('goalies',{}).get(_opponent) or {}
+            _mc_numbers_top[_teams]={**_pick,'game_key':_g['key'],'opponent':_opponent,'basis':_v.get('basis'),
+                'goalie_name':_facing.get('name'), 'goalie_status':_facing.get('status')}
+        _detail={}
+        for _t,_goalie in _v.get('goalies',{}).items():
+            if _goalie:
+                _detail[_t]=_mc_ui.threats(_goalie,_t,_v['threats'][_t],SEASON,
+                    h2h.coverage_label(SEASON,games=_d.get('games',0)),_v59_pmark(_goalie),_mc_meta)
+        _pair_summary=_slate_summary.set_index('Team').loc[list(_teams)].reset_index()
+        _pair_grid=_mc_goalie_grid(_pair_summary,_slate_goalies,_detail,ranked=False)
+        _score=_mc_scores.get(_g['key'])
+        if _score:
+            _score_status=_score.get('label') or ('Final' if _score.get('phase') == 'final' else 'Live')
+            _banner=f'{_teams[0]} {_score["away"]} – {_score["home"]} {_teams[1]} · {_score_status}'
+        else:
+            _banner=format_game_time(_g['start'])
+        st.markdown(_mc_ui.game_card(_g,_banner,vn.label(_g.get('venue')),
+            _v,_pair_grid,_mc_meta),unsafe_allow_html=True)
+        if _g['key'] != _sel_key:
+            st.button(f"Open {_teams[0]} at {_teams[1]} matchup details",
+                key=f'v54_mc_open_game_{_g["key"]}', on_click=_mc_open, args=(_g['key'],))
+        if _v.get('reverse'):
+            _gl=f'{_teams[0]} @ {_teams[1]}'
+            with st.expander(f'Reverse view and H2H · {_gl}'):
+                v5.html_block(st,v56.h2h_flag(_v['flags'],_gl)+v56.reverse_view(_v['reverse'],SEASON))
+    st.caption(f'Goalies vs tonight’s threats · matchup H2H coverage: {_v56_cov}. '
+               'Team totals are season-to-date from NHL club stats; GAA is goals allowed per 60 minutes. '
+               'The goalie shown is the goalie in net, the reported starter, or the season starts leader (labelled). '
+               'Open matchup details for all-club goalie history when available.')
+    if _slate_goalie_errors:
+        with st.expander(f'{len(_slate_goalie_errors)} goalie requests failed'):
+            st.write(_slate_goalie_errors)
+    if st.checkbox('Show season totals for off-slate NHL teams',value=False,key='v54_gk_all'):
+        _other_teams=tuple(sorted(set(mc.TEAM_NAMES)-set(_v56_teams)))
+        if _other_teams:
+            _other_rows,_other_errors=goalies_cached(_other_teams,SEASON)
+            st.markdown(_mc_goalie_grid(gk.sort_summary(gk.team_summary(_other_rows,_other_teams),_gk_sort),_other_rows,{}),
+                unsafe_allow_html=True)
+            if _other_errors:
+                with st.expander(f'{len(_other_errors)} off-slate goalie requests failed'):
+                    st.write(_other_errors)
+
+else:
+    st.info('No NHL games are scheduled for this date. Pick another date on Home.')
+
 if _sel_key and _game is None:
     st.warning('That matchup is not on the selected slate. Choose another game.')
     st.button('← Back to overview', key='v54_mc_back_missing', on_click=_mc_back)
-elif _game is None:
-    if not _mc_games:
-        st.info('No NHL games are scheduled for this date. Pick another date on Home.')
-    else:
-        # V5.5: the same scoreboard component as Home (starter dots from the shared starters cache).
-        v5.html_block(st,v5.scoreboard({'games':_mc_games,'starters':_v5_st,'scores':lstate.tile_scores(_v56_results)},datetime.now(timezone.utc)))
-        st.markdown(ui.section('Goalies: Goals Allowed & Tonight’s Threats',
-            'Team season totals · expand a team for its goalies and opposing shooters','🥅','odds'),unsafe_allow_html=True)
-        _gk_all=st.checkbox('Show all NHL teams (not just tonight’s slate)',value=False,key='v54_gk_all')
-        _v56_teams=tuple(sorted({t for g in _mc_games for t in (g['away'],g['home'])}))
-        _gk_teams=tuple(sorted(mc.TEAM_NAMES)) if _gk_all else _v56_teams
-        _gk_rows,_gk_err=goalies_cached(_gk_teams,SEASON)
-        _gk_sort=st.radio('Sort teams by',list(gk.SORTS),horizontal=True,key='v54_gk_sort')
-        _gk_sum=gk.sort_summary(gk.team_summary(_gk_rows,_gk_teams),_gk_sort)
-        _v56_h2h=v56_h2h_cached(tuple((g['away'],g['home']) for g in _mc_games),np_day,SEASON)
-        _v56_cov=h2h.coverage_label(SEASON,games=sum(d['games'] for d in _v56_h2h.values()))
-        _v56_sort=st.toggle('Show teams from H2H-flagged games first',value=False,key='v56_mc_sort_flag')
-        _v56_views=[]
-        for _g in _mc_games:
-            _r=_v56_by_key.get(_g['key'])
-            if _r is not None:
-                _v56_views.append((_g,mcg.game_view(_g,_r['result'],_r['game'],(_v5_st or {}).get(_g['key'],{}),_gk_rows,_v56_h2h.get((_g['away'],_g['home'])),priors=_v56_priors,situ=_v56_situ)))
-        _v56_nflag=sum(len(v['flags']) for _,v in _v56_views)
-        st.markdown('<div class="np-gk-legend"><span>Leaky Opportunity = top third by the selected team metric · Stingy = bottom third</span></div>',unsafe_allow_html=True)
-        _mc_threat_html, _mc_flag_teams = {}, {}
-        for _g,_v in mcg.sort_games(_v56_views,_v56_sort):
-            _gl=f'{_g["away"]} @ {_g["home"]}'
-            _d=_v56_h2h.get((_g['away'],_g['home'])) or {}
-            for _t in (_g['away'],_g['home']):
-                _goalie=_v['goalies'].get(_t)
-                if _goalie:
-                    _mc_threat_html[_t]=_mc_threat_html.get(_t,'')+(
-                        f'<p><b>{v5.esc(_gl)}</b> · {v5.esc(_v["basis"])}</p>'
-                        +_mc_ui.threats(_goalie,_t,_v['threats'][_t],SEASON,
-                            h2h.coverage_label(SEASON,games=_d.get('games',0)),_v59_pmark(_goalie),_mc_meta))
-                if _v['flags']:
-                    _mc_flag_teams.setdefault(_t, len(_mc_flag_teams))
-        if _v56_sort and _mc_flag_teams:
-            _gk_sum=_gk_sum.assign(_flag_order=_gk_sum['Team'].map(_mc_flag_teams)).sort_values('_flag_order',kind='stable')
-        _mc_goalie_grid(_gk_sum,_gk_rows,_mc_threat_html)
-        st.caption(f'Goalies vs tonight’s threats · 🚩 {_v56_nflag} H2H flag(s) · {_v56_cov}. '
-                   'Team goals allowed are season totals from NHL club stats and do not affect ranking. GAA is goals allowed per 60 minutes.')
-        if _gk_err:
-            with st.expander(f'{len(_gk_err)} goalie requests failed'):
-                st.write(_gk_err)
-        for _g,_v in mcg.sort_games(_v56_views,_v56_sort):
-            _gl=f'{_g["away"]} @ {_g["home"]}'
-            with st.expander(f'Reverse view and H2H · {_gl}'):
-                v5.html_block(st,v56.h2h_flag(_v['flags'],_gl)+v56.reverse_view(_v['reverse'],SEASON))
-        st.caption('Goalie in net: play-by-play goalieInNetId when the game has started, else the starter feed (confirmed/probable), else the club’s season games-started leader (labelled). '
-                   'Hardest goalie = lowest goals per H2H shot on goal with ≥3 shots; otherwise the opposing club’s best season SV%. '
-                   'Coverage limit (this overview): only meetings between these two clubs are scanned, so history from other matchups (e.g. before a trade) is not included. '
-                   'Open a game to see each goalie’s all-club history and the “Who scores most on him” leaderboard.')
-else:
+elif _game is not None:
     st.button('← Back to overview', key='v54_mc_back', on_click=_mc_back)
     v5.html_block(st,v5.versus_bar(_game,datetime.now(timezone.utc)))  # V5.5 versus hero (live countdown from the real start time)
     st.markdown(ui.section('Player targets by matchup','Both rosters · ranked by Form % · badges show which signals agree','🎯','team'),unsafe_allow_html=True)
-    _gk_rows,_gk_err = goalies_cached((_game['away'],_game['home']),SEASON)
+    _gk_rows = [r for r in _slate_goalies if r['Team'] in (_game['away'],_game['home'])]
+    _gk_err = []  # slate-level fetch warnings already shown above
     _st_map,_st_err,_st_at = starters_cached(np_day, ((_game['key'],_game['game_id'],_game['away'],_game['home'],_game['status']),))
     _starters = _st_map.get(_game['key'], {})
     try:
@@ -185,7 +199,7 @@ else:
     _v56_r=_v56_by_key.get(_game['key'])
     if _v56_r is not None:
         v5.html_block(st,v56.nextgoal_panel(_v56_r['result'],SEASON,_v56_r['label'],v56_updated(_game['game_id']),note=_v56_r['note']+' Arrows: '+_v56_r['result'].get('rank_basis','')+'.',title='Live Next Goal',venue=_game.get('venue'),scored=sctn.active(st.session_state,np_day)))
-        _v56_h=v56_h2h_cached(((_game['away'],_game['home']),),np_day,SEASON).get((_game['away'],_game['home'])) or {}
+        _v56_h=_v56_h2h.get((_game['away'],_game['home'])) or {}
         _v56_gv=lambda _h:mcg.game_view(_game,_v56_r['result'],_v56_r['game'],_starters,_gk_rows,_h,priors=_v56_priors,situ=_v56_situ)
         _v56_v=_v56_gv(_v56_h)
         _v56_c=h2h.coverage_label(SEASON,games=_v56_h.get('games',0))
@@ -209,7 +223,7 @@ else:
                 _mc_threat_html[_t]=_mc_ui.threats(_goalie,_t,_v56_v['threats'][_t],SEASON,_v56_c,_v59_pmark(_goalie),_mc_meta)
     st.markdown(ui.section('Goalies: Goals Allowed & Opposing Threats',
         'Team season totals · expand for the starter, season breakdown and opposing shooters','🧤','warn'),unsafe_allow_html=True)
-    _mc_goalie_grid(gk.team_summary(_gk_rows,(_game['away'],_game['home'])),_gk_rows,_mc_threat_html,_mc_extra,ranked=False)
+    st.markdown(_mc_goalie_grid(gk.team_summary(_gk_rows,(_game['away'],_game['home'])),_gk_rows,_mc_threat_html,_mc_extra,ranked=False),unsafe_allow_html=True)
     if _v56_r is not None:
         with st.expander('Reverse view and H2H · each shooter’s hardest goalie'):
             v5.html_block(st,v56.h2h_flag(_v56_v['flags'],f'{_game["away"]} @ {_game["home"]}')

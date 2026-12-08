@@ -1,4 +1,5 @@
 """Matchup Center display-only responsive cards; none of these helpers change rankings."""
+import math
 from pathlib import Path
 
 import jersey_v61 as jersey
@@ -64,3 +65,47 @@ def goalie_card(summary, goalies, threat_html='', position=None, extra=''):
 def threats(goalie, team, shooters, season, coverage, pos_mark, metadata):
     return v56.goalie_threats(goalie, team, shooters, season, coverage, pos_mark=pos_mark,
                              shooter_label=lambda r: player_label(r, r.get('team'), metadata))
+
+
+def game_top_threat(view):
+    """The single highest-ranked available shooter across this game's two goalie pools."""
+    if not view or view.get('highlight_unavailable'):
+        return None
+    candidates = []
+    for goalie_team, shooters in ((view or {}).get('threats') or {}).items():
+        for shooter in shooters:
+            try:
+                rank = float(shooter['rank'])
+                score = float(shooter['p_next'])
+            except (KeyError, TypeError, ValueError):
+                continue
+            if (math.isfinite(rank) and rank >= 1 and math.isfinite(score) and score > 0
+                    and v5.pid_str(shooter.get('pid')) and shooter.get('name')
+                    and shooter.get('team') != goalie_team):
+                candidates.append((rank, -score, v5.pid_str(shooter['pid']), shooter))
+    return min(candidates, key=lambda x: x[:3])[-1] if candidates else None
+
+
+def game_card(game, time_label, venue_label, view, goalie_grid, metadata):
+    """Always-visible ranking summary and team cards for one matchup only."""
+    away, home = game['away'], game['home']
+    heading = (f'{v5.logo(away, "lg")}<span>{v5.esc(away)} at {v5.esc(home)}</span>{v5.logo(home, "lg")}')
+    evidence = ''
+    pick = game_top_threat(view)
+    if pick:
+        goalie_team = home if pick['team'] == away else away
+        basis = (view or {}).get('basis', '')
+        basis_label = ('live next-goal ranking' if basis == 'live next-goal %'
+                       else 'pregame ranking (game over)' if 'game over' in basis
+                       else 'pregame ranking')
+        evidence = f'{v5.esc(pick["team"])} vs {v5.esc(goalie_team)} · No. {int(pick["rank"])} in this game’s {basis_label}'
+        h2h = pick.get('h2h') or {}
+        if h2h.get('sog') and h2h.get('goals') is not None:
+            evidence += f' · H2H: {int(h2h["goals"])} G on {int(h2h["sog"])} SOG'
+        lead = f'{player_label(pick, pick["team"], metadata)}<small>{evidence}</small>'
+    else:
+        lead = '<small>No ranked scoring threat available for this game.</small>'
+    return (f'<section class="mc-game-card" data-mc-game="{v5.esc(game["key"])}">'
+            f'<header class="mc-game-head"><h3>{heading}</h3><small>{v5.esc(time_label + venue_label)}</small></header>'
+            f'<div class="mc-game-lead"><span class="mc-game-kicker">TOP SCORING THREAT</span>{lead}</div>'
+            f'{goalie_grid}</section>')

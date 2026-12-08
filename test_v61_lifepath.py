@@ -223,7 +223,7 @@ def test_numbers_tab_wiring():
     src = open('tabs/numbers.py', encoding='utf-8').read()
     assert "value=False,key=_num_lp.toggle_key(np_day)" in src                      # default off, own key
     assert "_num_lp.table_html(" in src and "entry_for(np_day,_num_daily)" in src
-    assert "numv58.boards_html(_nb_boards,_day_num,_nb_mp,pmap=_num_pmap))" in src      # off path unchanged
+    assert "overlay=_num_sel,lifepath=_num_lp_sel" in src  # shared board render; None leaves Life Path off
 
 
 def test_apptest_numbers_tab_table_and_overlay_toggle(monkeypatch, tmp_path):

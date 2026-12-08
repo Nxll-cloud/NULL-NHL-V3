@@ -28,3 +28,18 @@
 .mc-goalie .v55 .gtr{display:flex;flex-wrap:wrap;align-items:center;gap:5px 8px}
 .mc-goalie .v55 .gtr .mc-player-label{flex:1 1 120px}
 .np-intel-person:has(.mc-player-label)>div{min-width:0}
+/* Slate board: compact source-labelled lead above each pair. */
+.mc-game-card{
+  min-width:0;box-sizing:border-box;border:1px solid var(--line);border-radius:14px;
+  padding:clamp(10px,2vw,18px);margin:.5rem 0;background:var(--s1);color:var(--tx)
+}
+.mc-game-head,.mc-game-head h3{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap}
+.mc-game-head h3{margin:0;padding:0;font-size:clamp(1.12rem,2vw,1.45rem);line-height:1.25}
+.mc-game-head h3 .lg{width:32px;height:32px;object-fit:contain}
+.mc-game-head small,.mc-game-lead small{font-size:max(13px,.82rem);color:var(--tx2);overflow-wrap:anywhere}
+.mc-game-lead{
+  display:flex;flex-direction:column;gap:4px;min-width:0;border-inline-start:3px solid #c18236;
+  border-radius:6px;margin:.65rem 0;padding:8px 10px;background:var(--s2)
+}
+.mc-game-kicker{font-size:.75rem;font-weight:800;letter-spacing:.045em}
+.mc-game-lead .mc-player-label b{font-size:1.1rem;line-height:1.35}

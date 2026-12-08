@@ -52,7 +52,7 @@ def test_separate_renderer_integration_below_panel_and_no_runtime_fetch(monkeypa
     monkeypatch.setattr(requests,'get',lambda *a,**k:(_ for _ in ()).throw(AssertionError('No API fetch allowed')))
     assert '2,624 final games' in audit.section_html()
     src=Path('tabs/numbers.py').read_text()
-    assert src.index('numv58.reference_patterns_html()')<src.index('_num_audit.render(st)')<src.index('_games_num=np_snapshot')
+    assert src.index('_num_primary=st.container()')<src.index('numv58.reference_patterns_html()')<src.index('_num_audit.render(st)')
     assert src.count('_num_audit.render(st)')==1
     module=Path('number_pattern_backtest_v60.py').read_text()
     assert 'import requests' not in module and 'import numbers_v58_ui' not in module
