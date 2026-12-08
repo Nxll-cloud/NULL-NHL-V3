@@ -57,6 +57,7 @@ def _sl_build(progress,_day=np_day,_games=_sl_games,_rows=_sl_rows_in):
     cur=str(slx.season_of(_day))
     return slx.build(_day,_games,_rows,slx.nhl_fetch,lambda pid,s:slx.nhl_log(pid,s,cur),slx.espn_fetch,progress=progress)
 
+_sl_job=None
 if not _sl_games:
     st.info('No NHL games for this date, so there are no storylines to build.')
 else:
@@ -74,6 +75,11 @@ else:
         if j.error or not j.result:
             st.warning(f'Storylines could not be built: {j.error or "no result"}. Nothing is shown rather than guessed.')
             return
+        if st.session_state.get('_np_numbers_story_wait') == _sl_key:
+            # The shared background job has completed; repaint Numbers once so its
+            # compact context is visible without fetching or polling again there.
+            st.session_state.pop('_np_numbers_story_wait', None)
+            st.rerun()
         res=j.result
         _sl_rec=sctn.active(st.session_state,np_day)  # V5.9: scored-tonight badge (display only)
         rows=[r for r in res['rows'] if r['group'] in _sl_groups]
