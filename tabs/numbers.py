@@ -163,10 +163,12 @@ if _analyses:
                     st.caption(f'Overlay {"ON ("+str(len(_num_sel))+" selected)" if _num_overlay else "OFF"} · Baseline: {_num_base_count} selections · '
                                f'Matching: {_num_match_count} · Shown: {_num_match_count if _num_overlay else _num_base_count}')
                 import numbers_player_context as _num_context
+                import pp_lineups as _num_pp
+                _num_pp_index = _num_pp.load(np_day, _games_num)
                 _num_story_data = getattr(globals().get('_sl_job'), 'result', None) or {}
                 _num_player_context = _num_context.build(_games_num, _num_story_data.get('rows'), globals().get('_mc_numbers_top'))
                 _num_boards_html=_num_partial(numv58.boards_html,
-                                             overlay=_num_sel,lifepath=_num_lp_sel,show_legend=False,player_context=_num_player_context)
+                                             overlay=_num_sel,lifepath=_num_lp_sel,show_legend=False,player_context=_num_player_context,pp=_num_pp_index)
                 _num_board_html=_num_boards_html(_nb_boards,_day_num,_nb_mp,pmap=_num_pmap)
                 v5.html_block(st,_num_board_html,extra_class='v58-num')
         elif _num_view=='Games':
