@@ -306,3 +306,10 @@ def test_first_goal_model_visible_and_market_separate(app):
     sections = ' '.join(h.value for h in pred.get('html'))
     assert 'First Goal Predictions' in sections and 'Experimental Playbook forecast' in sections
     assert any(e.label == 'Sportsbook first-goal prices' for e in pred.expander)
+
+def test_drought_then_first_goal_is_visible_before_other_sections(app):
+    pred = next(t for t in app.tabs if t.label == '🧠 Prediction Models')
+    page = '\n'.join(x.value for x in pred.get('html'))
+    assert page.index('Scoring Drought Watch</h3>') < page.index('First Goal Predictions</h3>') < page.index('BetMGM +333 · Slate Profile</h3>')
+    assert 'Three side-by-side scoring tables' in page and 'scroll sideways' in page
+    assert 'overflow-x:auto' in page and 'minmax(14rem,72cqi)' in page
