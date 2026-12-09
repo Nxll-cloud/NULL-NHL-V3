@@ -35,99 +35,100 @@ if source_choice in ('Automatic API','Combine both') and isinstance(api_df,pd.Da
     selected_frames.append(api_df)
 if source_choice in ('Uploaded CSV','Combine both') and isinstance(csv_df,pd.DataFrame) and not csv_df.empty:
     selected_frames.append(csv_df)
-if selected_frames:
-    raw_quotes=pd.concat(selected_frames,ignore_index=True)
-    try:
-        price_rows,discrepancies=compare_odds(raw_quotes,join_player_names=True)
-        audit=quote_audit(raw_quotes,price_rows)
-        st.session_state['v46_odds_count']=int(price_rows['sportsbook'].nunique())
-        _best_gap=pd.to_numeric(discrepancies.get('decimal_price_improvement_pct'),errors='coerce') if not discrepancies.empty else pd.Series(dtype=float)
-        st.markdown(ui.stat_strip([('Sportsbooks',int(price_rows['sportsbook'].nunique()),'odds'),('Matched props',len(discrepancies),'overlap'),
-            ('Valid quotes',f'{len(price_rows):,}','muted'),('Largest gap',(ui.fmt_num(_best_gap.max())+'%') if _best_gap.notna().any() else '—','stat')]),unsafe_allow_html=True)
-        if audit['excluded_or_consolidated']:
-            st.caption(f"{audit['received']:,} received · {audit['accepted']:,} retained · {audit['excluded_or_consolidated']:,} excluded or duplicate quotes consolidated")
-        else:
-            st.caption(f"{audit['accepted']:,} validated quotes")
-        if discrepancies.empty:
-            st.info('No identical player props currently have prices from at least two sportsbooks.')
-        else:
-            model_ranked=st.session_state.get('signals_ranked')
-            if not (isinstance(model_ranked,pd.DataFrame) and st.session_state.get('signals_day')==np_day):
-                model_ranked=None
-            combined=attach_model(discrepancies,model_ranked)
-            # V7.2 model-backed flag: Model chance (not the V3.2 index) minus the best price's no-vig chance, see odds_intelligence_v46.
-            _mb_margin=oddsc_mb.clamp_margin(st.session_state.get('v72_mb_margin',oddsc_mb.MODEL_BACKED_MARGIN_PTS))
-            _mb_chances=oddsc_mb.load_model_chances(np_day,globals().get('_v56_results'),(np_snapshot or {}).get('rankings')) if model_ranked is not None else {}
-            combined=oddsc_mb.attach_model_edge(combined,_mb_chances,_mb_margin,quotes=price_rows)
-            st.markdown(ui.section('Market scanner','Identical event, market and line compared across books','📈','odds'),unsafe_allow_html=True)
-            st.caption('Identity verification is required before a price gap can be considered actionable. Name-only provider quotes are unverified.')
-            f1,f2,f3,f4=st.columns(4)
-            with f1:
-                view_mode=st.selectbox('Sort by',['Biggest discrepancy','Model-backed','Model edge','Longshots'],key='v46_mode')
-            with f2:
-                book_min=st.selectbox('Books compared',[2,3,4,5],key='v46_min_books')
-            with f3:
-                rank_limit=st.selectbox('Statistical shortlist',['All players','Top 25','Top 50','Top 100'],key='v47_rank_filter')
-            with f4:
-                identity_view=st.selectbox('Identity review',['All quotes (unverified)','Flagged name collisions only'],key='v47_identity_view')
-            g1,g2=st.columns(2)
-            with g1:
-                st.number_input('Model-backed margin (pts)',min_value=oddsc_mb.MARGIN_MIN_PTS,max_value=oddsc_mb.MARGIN_MAX_PTS,step=oddsc_mb.MARGIN_STEP_PTS,
-                    value=oddsc_mb.MODEL_BACKED_MARGIN_PTS,key='v72_mb_margin',
-                    help='Flag a prop when the model chance beats the best price’s no-vig chance (implied × 0.86) by at least this many percentage points.')
-            with g2:
-                mb_only=st.checkbox('Model-backed only',key='v72_mb_only',help='Show only props that clear the margin.')
-            show=combined[combined['sportsbooks_compared']>=book_min]
-            if rank_limit!='All players':
-                show=show[pd.to_numeric(show['model_rank'],errors='coerce')<=int(rank_limit.split()[-1])]
-            if identity_view=='Flagged name collisions only':
-                show=show[show['identity_status'].str.startswith('Ambiguous',na=False)]
-            show=order_opportunities(show,view_mode,model_backed_only=mb_only)
-            st.caption('Use this to spot payout gaps on the same prop. A bigger gap does not mean a player is likelier to score or that the price is profitable.')
-            if show.empty:
-                st.info('No props match these filters.')
+with st.expander('Market Scanner · compare payouts', expanded=False):
+    if selected_frames:
+        raw_quotes=pd.concat(selected_frames,ignore_index=True)
+        try:
+            price_rows,discrepancies=compare_odds(raw_quotes,join_player_names=True)
+            audit=quote_audit(raw_quotes,price_rows)
+            st.session_state['v46_odds_count']=int(price_rows['sportsbook'].nunique())
+            _best_gap=pd.to_numeric(discrepancies.get('decimal_price_improvement_pct'),errors='coerce') if not discrepancies.empty else pd.Series(dtype=float)
+            st.markdown(ui.stat_strip([('Sportsbooks',int(price_rows['sportsbook'].nunique()),'odds'),('Matched props',len(discrepancies),'overlap'),
+                ('Valid quotes',f'{len(price_rows):,}','muted'),('Largest gap',(ui.fmt_num(_best_gap.max())+'%') if _best_gap.notna().any() else '—','stat')]),unsafe_allow_html=True)
+            if audit['excluded_or_consolidated']:
+                st.caption(f"{audit['received']:,} received · {audit['accepted']:,} retained · {audit['excluded_or_consolidated']:,} excluded or duplicate quotes consolidated")
             else:
-                _overview=show.head(30)[[c for c in ['player','team','best_odds','best_sportsbook','worst_odds','worst_sportsbook','sportsbooks_compared','decimal_price_improvement_pct','model_rank'] if c in show]].copy()
-                for _c in ('best_odds','worst_odds'):
-                    if _c in _overview: _overview[_c]=_overview[_c].map(price_label)
-                _overview['decimal_price_improvement_pct']=pd.to_numeric(_overview['decimal_price_improvement_pct'],errors='coerce')
-                _gmax=float(_overview['decimal_price_improvement_pct'].max()) if _overview['decimal_price_improvement_pct'].notna().any() else 0.0
-                with st.expander('📋 Compact comparison table',expanded=False):
-                    st.dataframe(_overview,hide_index=True,use_container_width=True,column_config={
-                        'player':'Player','team':'Team','best_odds':'Best','best_sportsbook':'Best book','worst_odds':'Low','worst_sportsbook':'Low book',
-                        'sportsbooks_compared':st.column_config.NumberColumn('Books',format='%d'),
-                        'decimal_price_improvement_pct':st.column_config.ProgressColumn('Payout gap',format='%.1f%%',min_value=0.0,max_value=max(_gmax,1.0)),
-                        'model_rank':st.column_config.NumberColumn('Model rank',format='#%d')})
-                for ix,(_,r) in enumerate(show.head(30).iterrows()):
-                    rank=pd.to_numeric(r.get('model_rank'),errors='coerce')
-                    rank_text=f"Model #{int(rank)}" if pd.notna(rank) else "Model rank unavailable"
-                    _team=r.get('team','')
-                    _team='' if pd.isna(_team) else _team
-                    _mbf=oddsc_mb.model_backed_label(r['model_edge_pts']) if bool(r.get('model_backed')) else ''
-                    _mbt=(f"Model chance {r['model_chance']*100:.1f}% vs best-price no-vig {r['book_nv_best']*100:.1f}%"
-                          +(f" · consensus no-vig {r['book_nv_consensus']*100:.1f}%" if pd.notna(r.get('book_nv_consensus')) else '')) if _mbf else None
-                    st.markdown(ui.odds_card(r['player'],_team,r.get('player_id',''),price_label(r['best_odds']),r['best_sportsbook'],price_label(r['worst_odds']),r['worst_sportsbook'],
-                        r['decimal_price_improvement_pct'],r['sportsbooks_compared'],rank_text,r.get('identity_status','Unverified'),season=SEASON,model_flag=_mbf,model_flag_title=_mbt),unsafe_allow_html=True)
-                    with st.expander(f'Compare all sportsbook prices · {r["player"]}',expanded=False):
-                        options=quotes_for_market(price_rows,r)
-                        options=options[['sportsbook','american_odds','updated_at']].copy()
-                        options.columns=['Sportsbook','American odds','Updated (UTC)']
-                        options['American odds']=options['American odds'].map(price_label)
-                        options['Updated (UTC)']=pd.to_datetime(options['Updated (UTC)'],utc=True,errors='coerce').dt.strftime('%b %d · %H:%M UTC')
-                        st.dataframe(options,hide_index=True,use_container_width=True)
-                if len(show)>30:
-                    st.caption(f'Showing 30 of {len(show)} opportunities. Download the complete comparison below.')
-                st.download_button('Export all comparisons',show.drop(columns=['_player_group'],errors='ignore').to_csv(index=False),file_name='nulls_playbook_v46_odds.csv',mime='text/csv')
-            if model_ranked is not None and not _mb_chances:
-                st.caption('Model chances for the selected date are not available yet, so no prop can be flagged model-backed.')
-            elif _mb_chances:
-                st.caption(f'Model-backed = model chance minus the best price’s no-vig chance (implied × {oddsc_mb.FAIR_FACTOR}) is at least {_mb_margin:g} pts. Model chance is the app’s goal probability, not the V3.2 index.')
-            if model_ranked is None:
-                st.caption('Model rankings for the selected date are not loaded yet; price discrepancies remain available.')
-    except ValueError as exc:
-        st.warning(f'Unable to validate current quotes: {exc}')
-else:
-    st.info('No sportsbook quotes available for the selected source.')
+                st.caption(f"{audit['accepted']:,} validated quotes")
+            if discrepancies.empty:
+                st.info('No identical player props currently have prices from at least two sportsbooks.')
+            else:
+                model_ranked=st.session_state.get('signals_ranked')
+                if not (isinstance(model_ranked,pd.DataFrame) and st.session_state.get('signals_day')==np_day):
+                    model_ranked=None
+                combined=attach_model(discrepancies,model_ranked)
+                # V7.2 model-backed flag: Model chance (not the V3.2 index) minus the best price's no-vig chance, see odds_intelligence_v46.
+                _mb_margin=oddsc_mb.clamp_margin(st.session_state.get('v72_mb_margin',oddsc_mb.MODEL_BACKED_MARGIN_PTS))
+                _mb_chances=oddsc_mb.load_model_chances(np_day,globals().get('_v56_results'),(np_snapshot or {}).get('rankings')) if model_ranked is not None else {}
+                combined=oddsc_mb.attach_model_edge(combined,_mb_chances,_mb_margin,quotes=price_rows)
+                st.markdown(ui.section('Market scanner','Identical event, market and line compared across books','📈','odds'),unsafe_allow_html=True)
+                st.caption('Identity verification is required before a price gap can be considered actionable. Name-only provider quotes are unverified.')
+                f1,f2,f3,f4=st.columns(4)
+                with f1:
+                    view_mode=st.selectbox('Sort by',['Biggest discrepancy','Model-backed','Model edge','Longshots'],key='v46_mode')
+                with f2:
+                    book_min=st.selectbox('Books compared',[2,3,4,5],key='v46_min_books')
+                with f3:
+                    rank_limit=st.selectbox('Statistical shortlist',['All players','Top 25','Top 50','Top 100'],key='v47_rank_filter')
+                with f4:
+                    identity_view=st.selectbox('Identity review',['All quotes (unverified)','Flagged name collisions only'],key='v47_identity_view')
+                g1,g2=st.columns(2)
+                with g1:
+                    st.number_input('Model-backed margin (pts)',min_value=oddsc_mb.MARGIN_MIN_PTS,max_value=oddsc_mb.MARGIN_MAX_PTS,step=oddsc_mb.MARGIN_STEP_PTS,
+                        value=oddsc_mb.MODEL_BACKED_MARGIN_PTS,key='v72_mb_margin',
+                        help='Flag a prop when the model chance beats the best price’s no-vig chance (implied × 0.86) by at least this many percentage points.')
+                with g2:
+                    mb_only=st.checkbox('Model-backed only',key='v72_mb_only',help='Show only props that clear the margin.')
+                show=combined[combined['sportsbooks_compared']>=book_min]
+                if rank_limit!='All players':
+                    show=show[pd.to_numeric(show['model_rank'],errors='coerce')<=int(rank_limit.split()[-1])]
+                if identity_view=='Flagged name collisions only':
+                    show=show[show['identity_status'].str.startswith('Ambiguous',na=False)]
+                show=order_opportunities(show,view_mode,model_backed_only=mb_only)
+                st.caption('Use this to spot payout gaps on the same prop. A bigger gap does not mean a player is likelier to score or that the price is profitable.')
+                if show.empty:
+                    st.info('No props match these filters.')
+                else:
+                    _overview=show.head(30)[[c for c in ['player','team','best_odds','best_sportsbook','worst_odds','worst_sportsbook','sportsbooks_compared','decimal_price_improvement_pct','model_rank'] if c in show]].copy()
+                    for _c in ('best_odds','worst_odds'):
+                        if _c in _overview: _overview[_c]=_overview[_c].map(price_label)
+                    _overview['decimal_price_improvement_pct']=pd.to_numeric(_overview['decimal_price_improvement_pct'],errors='coerce')
+                    _gmax=float(_overview['decimal_price_improvement_pct'].max()) if _overview['decimal_price_improvement_pct'].notna().any() else 0.0
+                    with st.expander('📋 Compact comparison table',expanded=False):
+                        st.dataframe(_overview,hide_index=True,use_container_width=True,column_config={
+                            'player':'Player','team':'Team','best_odds':'Best','best_sportsbook':'Best book','worst_odds':'Low','worst_sportsbook':'Low book',
+                            'sportsbooks_compared':st.column_config.NumberColumn('Books',format='%d'),
+                            'decimal_price_improvement_pct':st.column_config.ProgressColumn('Payout gap',format='%.1f%%',min_value=0.0,max_value=max(_gmax,1.0)),
+                            'model_rank':st.column_config.NumberColumn('Model rank',format='#%d')})
+                    for ix,(_,r) in enumerate(show.head(30).iterrows()):
+                        rank=pd.to_numeric(r.get('model_rank'),errors='coerce')
+                        rank_text=f"Model #{int(rank)}" if pd.notna(rank) else "Model rank unavailable"
+                        _team=r.get('team','')
+                        _team='' if pd.isna(_team) else _team
+                        _mbf=oddsc_mb.model_backed_label(r['model_edge_pts']) if bool(r.get('model_backed')) else ''
+                        _mbt=(f"Model chance {r['model_chance']*100:.1f}% vs best-price no-vig {r['book_nv_best']*100:.1f}%"
+                              +(f" · consensus no-vig {r['book_nv_consensus']*100:.1f}%" if pd.notna(r.get('book_nv_consensus')) else '')) if _mbf else None
+                        st.markdown(ui.odds_card(r['player'],_team,r.get('player_id',''),price_label(r['best_odds']),r['best_sportsbook'],price_label(r['worst_odds']),r['worst_sportsbook'],
+                            r['decimal_price_improvement_pct'],r['sportsbooks_compared'],rank_text,r.get('identity_status','Unverified'),season=SEASON,model_flag=_mbf,model_flag_title=_mbt),unsafe_allow_html=True)
+                        with st.expander(f'Compare all sportsbook prices · {r["player"]}',expanded=False):
+                            options=quotes_for_market(price_rows,r)
+                            options=options[['sportsbook','american_odds','updated_at']].copy()
+                            options.columns=['Sportsbook','American odds','Updated (UTC)']
+                            options['American odds']=options['American odds'].map(price_label)
+                            options['Updated (UTC)']=pd.to_datetime(options['Updated (UTC)'],utc=True,errors='coerce').dt.strftime('%b %d · %H:%M UTC')
+                            st.dataframe(options,hide_index=True,use_container_width=True)
+                    if len(show)>30:
+                        st.caption(f'Showing 30 of {len(show)} opportunities. Download the complete comparison below.')
+                    st.download_button('Export all comparisons',show.drop(columns=['_player_group'],errors='ignore').to_csv(index=False),file_name='nulls_playbook_v46_odds.csv',mime='text/csv')
+                if model_ranked is not None and not _mb_chances:
+                    st.caption('Model chances for the selected date are not available yet, so no prop can be flagged model-backed.')
+                elif _mb_chances:
+                    st.caption(f'Model-backed = model chance minus the best price’s no-vig chance (implied × {oddsc_mb.FAIR_FACTOR}) is at least {_mb_margin:g} pts. Model chance is the app’s goal probability, not the V3.2 index.')
+                if model_ranked is None:
+                    st.caption('Model rankings for the selected date are not loaded yet; price discrepancies remain available.')
+        except ValueError as exc:
+            st.warning(f'Unable to validate current quotes: {exc}')
+    else:
+        st.info('No sportsbook quotes available for the selected source.')
 # V6.1: Multi-book odds board (new section; nothing above changes). Props reuse the shared quotes; game lines are
 # fetched only when a game-line market is selected (same 30-min QuoteCache). Display only.
 import odds_board_v61 as _obd
