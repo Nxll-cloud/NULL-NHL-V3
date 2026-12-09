@@ -82,6 +82,8 @@ def test_scan_logs_engine_fair_best_book_flags_and_drops_injured(tmp_path):
     assert a['eng'] == 0.4 and a['mdl'] == 0.35 and a['gid'] == '2026020500'
     c = a['close']
     assert c['book'] == 'BetMGM' and c['best_odds'] == 252 and c['n_books'] == 3 and c['flags'] == []
+    assert len(c['book_prices']) == 3 and c['book_prices']['BetMGM'] == 252
+    assert _load(tmp_path)['book_prices']['1'] and c['book_prices'] == pl.expand(_load(tmp_path), 1)['close']['book_prices']
     assert c['fair'] == pytest.approx(0.86 * 100 / 351, abs=1e-4) and c['age_min'] == 10 and c['source'] == 'api'
     b = pl.expand(rec, 2)
     assert b['close']['flags'] == ['few'] and b['mdl'] is None
@@ -355,5 +357,20 @@ def test_workflow_step_and_edgelab_view_wired():
     assert 'cron: "*/30 * * * *"' in wf
     tab = (ROOT / 'tabs' / 'edgelab.py').read_text()
     assert '_ag_pl.section_html(' in tab and '_ag.section_html(_ag_pat' in tab
-    assert tab.index('_ag.section_html(_ag_pat') < tab.index('_ag_pl.section_html(')
+    assert tab.index("st.subheader('Scoring by Odds Range')") < tab.index('_ag_pl.section_html(') < tab.index('_ag.section_html(_ag_pat')
     assert '_ag_pl.update' not in tab and '_ag_pl.save' not in tab       # the app only reads the log
+
+
+
+def test_large_multibook_book_price_map_survives_storage(tmp_path):
+    rec = pl.empty(DAY)
+    rec['games'] = {'g': {'away': 'BOS', 'home': 'TOR', 'start': START}}
+    rec['book_prices'] = {}
+    rec['books'] = {f'b{i}': f'Book {i}' for i in range(16)}
+    for i in range(500):
+        pid = str(8470000 + i)
+        rec['players'][pid] = [f'Player Number {i}', 'BOS', 'C', .12, .11, [0,.20,275], [0,.20,275,'b0',16,25,12,''], None]
+        rec['book_prices'][pid] = {f'b{j}': 100+(i*31 + j*79)%1300 for j in range(16)}
+    p = pl.save(rec, tmp_path)
+    assert p.stat().st_size <= pl.MAX_BYTES
+    assert pl.load(DAY, tmp_path)['book_prices'] == rec['book_prices']

@@ -586,12 +586,13 @@ def compact_html(data):
             f'<ol aria-label="Top estimated anytime goal chances">{items}</ol></section>')
 
 
-def section_html(data, limit=10, per_game=True, hint='', heading='Projected scorers (odds)'):
+def section_html(data, limit=10, per_game=True, hint='', heading='Projected scorers (odds)', *, show_explainer=True):
     """Projected scorers (odds) card. ``limit`` slate-wide rows; ``per_game`` adds tap-to-open per-game lists (Odds tab).
-    Home uses limit=5, per_game=False and a hint to the Odds tab. Same columns everywhere."""
+    Home uses limit=5, per_game=False with explanatory copy hidden. Same columns everywhere."""
     e = _html.escape
-    head = (f'<div class="sh"><h3>{e(heading)}</h3><p>Anytime-goal prices from sportsbooks → no-vig chance · '
-            'market view only, not the model</p></div>')
+    intro = ('<p>Anytime-goal prices from sportsbooks → no-vig chance · market view only, not the model</p>'
+             if show_explainer else '')
+    head = f'<div class="sh"><h3>{e(heading)}</h3>{intro}</div>'
     rows = (data or {}).get('rows') or []
     if not rows:
         why = 'No sportsbook anytime-goal prices are available right now (no PROPLINE_API_KEY configured and the free DraftKings feed returned nothing).'
@@ -608,5 +609,5 @@ def section_html(data, limit=10, per_game=True, hint='', heading='Projected scor
             games += (f'<details class="os-g"><summary>{e(g or "Unmatched game")} <small>{len(rs)} players</small></summary>'
                       f'<ol class="os-l">{"".join(_row(i, r) for i, r in enumerate(rs, 1))}</ol></details>')
     hint_html = f'<p class="os-hint">{e(hint)}</p>' if hint else ''
-    return (f'<section class="sec v59-os">{head}{meta}<ol class="os-l">{top}</ol>{games}{hint_html}'
-            f'<p class="os-note">{e(METHOD_NOTE)}</p></section>')
+    note = f'<p class="os-note">{e(METHOD_NOTE)}</p>' if show_explainer else ''
+    return f'<section class="sec v59-os">{head}{meta}<ol class="os-l">{top}</ol>{games}{hint_html}{note}</section>'

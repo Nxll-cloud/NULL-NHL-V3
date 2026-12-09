@@ -156,3 +156,31 @@ def test_track_summary_empty_and_demo():
     t2 = vs.track_summary([{'day': '2026-10-01', 'status': 'evaluated', 'hit_rate': .5, 'hits': [1], 'picks': 2, 'demo': True},
                            {'day': '2026-10-02', 'status': 'pending'}], roll)
     assert t2['demo'] and t2['pending'] == 1 and t2['trend'][0]['rate'] == .5
+
+
+
+def test_featured_scoring_focus_is_full_game_and_form_is_secondary():
+    import v55_state as state
+    import v55_ui as ui
+
+    g = dict(game_id=2026020497, away='TOR', home='DAL')
+    pick = dict(team='DAL', player_id=8480027, form_pct=100, form_label='100%+', log=[{'shots': 3} for _ in range(5)])
+    data = [{'slate': g, 'result': {'players': [{'pid': 8480027, 'team': 'DAL', 'lam_game': .4, 'p_next': .07}]}}]
+    focus = state.featured_scoring_focus(g, pick, data)
+    assert .32 < focus['chance'] < .34 and focus['reasons']
+    html = ui.featured_metric(pick, focus, enabled=True)
+    assert '33%' in html and '100%+' in html and 'Worth a closer look' in html
+    assert html.index('Chance to score 1+ goal') < html.index('Form')
+    assert 'Worth a closer look' not in ui.featured_metric(pick, focus, enabled=True, phase='live')
+    assert 'Model estimate unavailable' in ui.featured_metric(pick, None, enabled=True)
+    assert state.featured_scoring_focus(dict(g, game_id=12), pick, data) is None
+    assert state.featured_scoring_focus(g, dict(pick, team='TOR'), data) is None
+
+
+def test_featured_shot_trend_counts_visible_even_on_goal_free_games():
+    import v55_ui as ui
+
+    html = ui.featured_shot_trend([{'date':'2026-12-01', 'opp':'LAK', 'shots':4, 'goals':0}], 'DAL')
+    assert '4 <abbr' in html and '0 <abbr' in html
+    assert 'Shots on goal and goals per game' in html and 'Last 1' in html
+    assert 'Game log unavailable' in ui.featured_shot_trend([], 'DAL')

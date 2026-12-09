@@ -250,12 +250,11 @@ def section_html(data, st_by_pid, chips_by_pid, empty_reason='', scored=None):
     esc = v5.esc
     legs = (data or {}).get('legs') or []
     if not legs:
-        return (f'<section class="sec npp npt"><div class="sh"><h3>Top four-leg parlay</h3><p>Live tracker · top four by model chance</p></div>'
+        return (f'<section class="sec npp npt"><div class="sh"><h3>Top four-leg parlay</h3></div>'
                 f'<div class="npp-empty"><b>No parlay pick yet</b><p>{esc(empty_reason or "Needs this slate’s rankings: legs are the top four skaters by model chance.")}</p></div></section>')
     sm = summary(st_by_pid, len(legs))
     ov = sm['overall']
     bic, btxt = BANNER[ov]
-    lock = ('🔒 Locked at first puck drop' if data.get('locked') else 'Follows the model until first puck drop, then locks')
     cards = []
     for i, l in enumerate(legs, 1):
         s = (st_by_pid or {}).get(l['pid']) or {'status': 'pending', 'goal': None, 'note': 'Not started'}
@@ -279,9 +278,8 @@ def section_html(data, st_by_pid, chips_by_pid, empty_reason='', scored=None):
                  + esc(' · '.join(f'{l["name"]}: {(st_by_pid[l["pid"]] or {}).get("note", "")}' for l in dead)) + '</span></div>')
     note = (f'Combined model chance = product of the four leg chances (assumes independence; the top four may share a game, '
             f'so it can overstate). Model estimates, uncalibrated - not betting advice.')
-    return (f'<section class="sec npp npt pt-{ov}"><div class="sh"><h3>Top four-leg parlay <span class="npp-ov npt-ov s-{ov}">{bic} {btxt}</span></h3>'
-            f'<p>Live tracker · <span class="npt-src">{esc(data.get("source_label"))}</span> · {esc(lock)} '
-            f'<span class="npt-rule" title="{esc(RULES)}" aria-label="{esc(RULES)}">ⓘ Regulation only</span></p></div>'
+    source_hint = f' title="{esc(data.get("source_label"))}"' if data.get("source") == "fallback" else ""
+    return (f'<section class="sec npp npt pt-{ov}"><div class="sh"><h3{source_hint}>Top four-leg parlay <span class="npp-ov npt-ov s-{ov}">{bic} {btxt}</span></h3></div>'
             f'<div class="npp-sum npt-sum"><strong class="npt-hit">{sm["text"]}</strong><span class="npt-cs">{counts}</span>'
             f'<span class="npt-j"><span class="lbl">Combined model chance</span> <b>{data["joint"] * 100:.1f}%</b></span>'
             f'<small>{esc(note)}</small></div>{extra}<div class="npp-grid">{"".join(cards)}</div>'

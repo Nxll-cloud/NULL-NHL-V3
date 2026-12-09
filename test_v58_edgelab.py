@@ -101,12 +101,14 @@ def _text(tab):
     return ' '.join(parts)
 
 
-def test_apptest_edgelab_tab_is_only_the_anytime_goal_engine(mp, tmp_path_factory):
-    """V6.2 (t233): the EdgeLab tab renders only 'Anytime goal · tonight's patterns'; the old price/edge table is gone."""
+def test_apptest_edgelab_shows_pregame_odds_and_keeps_the_engine(mp, tmp_path_factory):
+    """EdgeLab offers odds history and the anytime-goal model, not the retired price/edge table."""
     at = run_app(mp, tmp_path_factory.mktemp('el0'), session={'playbook_v42_date':date(2026,10,22)})
     assert not at.exception
     txt = _text(_tab(at, '🧪 EdgeLab'))
-    assert 'Anytime goal · tonight’s patterns' in txt
+    assert 'Anytime goal · scoring patterns' in txt
+    tab = _tab(at, '🧪 EdgeLab')
+    assert [h.value for h in tab.subheader] == ['Most likely to score · pregame odds', 'Scoring by Odds Range']
     assert 'aria-label="Anytime goal tonight"' in txt or 'Anytime-goal estimates unavailable' in txt
     assert 'class="el-t"' not in txt and elv.NO_PRICES_TITLE not in txt and 'EdgeLab price feed status' not in txt
     for word in BANNED:
@@ -128,4 +130,4 @@ def test_apptest_edgelab_numerology_overlay_default_off_then_on(mp, tmp_path_fac
     tight.set_value(True).run()
     assert not at.exception
     txt = _text(_tab(at, '🧪 EdgeLab'))
-    assert 'Anytime goal · tonight’s patterns' in txt and 'display and filter only' in txt
+    assert 'Anytime goal · scoring patterns' in txt and 'display and filter only' in txt

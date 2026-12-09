@@ -78,7 +78,10 @@ def test_pill_renders_inline_on_board_tile():
     assert len(tiles) == 2
     m = fav['MTL@CHI']
     assert f'<b>MTL {m["pct"]}%</b>' in tiles[0] and 'class="wpf"' in tiles[1]
-    assert 'Model estimate, not odds' in tiles[0] and 'model win estimate' in html
+    assert 'Model estimate, not odds' in tiles[0]
+    assert 'Tonight’s board' in html
+    for retired_copy in ('goalie dots:', 'open any game in Matchup Center', 'model win estimate'):
+        assert retired_copy not in html
     # inside the tile, after both team rows (not a separate section)
     assert tiles[0].index('class="wpf"') > tiles[0].rindex('class="row"')
     bare = v5.scoreboard({'games': games, 'winprob': {'TBL@COL': fav['TBL@COL']}, 'starters': {}}, NOW).split('<div class="tile')[1:]

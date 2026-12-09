@@ -81,6 +81,5 @@ def section_html(threats):
     """The badge row ('' when no game has a ranked skater, so Home shows nothing rather than an empty strip)."""
     if not threats:
         return ''
-    return (f'<nav class="sec thr" aria-label="Top threat per game"><div class="thh"><span class="kicker">Top threat · every game</span>'
-            f'<small>#1 in the next-goal model (xG + situational) · tap to open {NG_TAB}</small></div>'
+    return (f'<nav class="sec thr" aria-label="Top threat per game"><div class="thh"><span class="kicker">Top threat · every game</span></div>'
             f'<div class="throw">{"".join(badge(t) for t in threats)}</div></nav>')

@@ -2,14 +2,11 @@
 
 import html as _np_html
 if np_snapshot is not None:
-    st.caption('🟢 Saved rankings updated: '+str(np_snapshot['updated_at'])[:19].replace('T',' ')+' UTC · '+str(len(np_snapshot['rankings']))+' players · auto slate snapshots, 30-minute updates')
     if np_snapshot.get('errors'):
         st.caption(f'⚠️ {len(np_snapshot["errors"])} data retrieval warnings in saved snapshot')
 else:
     st.warning('No scheduled snapshot for this date yet. Live fallback may take 30 seconds or longer. Run the GitHub workflow to precompute it.')
 history_status(np_day, quiet=True)  # V5.3.1: Home never shows history/coverage status
-if st.session_state.get('v42_last_rank') and st.session_state.get('signals_day')==np_day:
-    st.caption('Rankings last updated: '+st.session_state['v42_last_rank']['at'].astimezone(ZoneInfo('America/New_York')).strftime('%b %-d, %-I:%M %p ET'))
 try:
     np_games=np_snapshot['games'] if np_snapshot is not None else schedule_cached(np_day)
 except (requests.RequestException, ValueError, KeyError, TypeError) as np_err:
@@ -48,6 +45,10 @@ _v5_state=v5state.build_state(day=np_day,season=SEASON,games=np_games,ranked=np_
     discrepancies=_hpg_disc,track=v5state.track_summary(_trk_evals,trk.model_rolling),
     snapshot_at=np_snapshot['updated_at'] if np_snapshot is not None else None,
     rosters_fn=v55_rosters_cached,logs_fn=v55_logs_cached,price_label=price_label,track_badges=None)  # V5.8: no track badges on Home
+if np_flags.show_home_scoring_focus(st.secrets):
+    _v5_state['home_scoring_focus'] = v5state.featured_scoring_focus(
+        _v5_state.get('featured'), (_v5_state.get('leaders') or {}).get('statistical'), _v56_results)
+    _v5_state['home_scoring_focus_enabled'] = True
 _v5_state['odds_empty']=hpg.empty_reason(_np_source,bool(_np_key),_np_live_error,_np_shared_error,_np_shared_quotes,_hpg_report,_hpg_disc,
                                           bool(_home_leaders.get('odds')),rankings_ready=bool(np_ready))
 # V5.9: goalie weak-spot identifier on the Matchup targets rows (display only; goalie = the same listed starter the model uses).
@@ -129,7 +130,7 @@ _ls_edge={x['pid'] for _r in _v56_results for x in (eflags.edges_for_game(_r['re
 _ls_picks=longshot.picks(parlay.candidates(_v56_results,_v56_rows,_pl_out,_pl_scored),[l['pid'] for l in _pl_data.get('legs') or []],
     longshot.gem_threats(_home_targets),_pl_story,longshot.game_jumps(_v56_results),_ls_edge) if _v56_rows else None
 _v5_state['longshot_html']=longshot.pair_html(_ls_picks,_pl_scored,record=_pl_rec)
-_v5_state['odds_scorers_html']=(oddsc.section_html(_np_odds_scorers,limit=5,per_game=False,hint='Full list, every book and each game: ⚡ Odds tab')
+_v5_state['odds_scorers_html']=(oddsc.section_html(_np_odds_scorers,limit=5,per_game=False,show_explainer=False)
                                 if _np_odds_scorers is not None else '')  # V5.9: directly above Matchup targets (same data as the Odds tab)
 # V5.9: the Model accuracy card moved to the 🧠 Prediction Models tab (all accuracy tracking in one place).
 v5.html_block(st,v5.render_home(_v5_state,datetime.now(timezone.utc)))

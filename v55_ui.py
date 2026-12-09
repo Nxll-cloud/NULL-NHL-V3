@@ -346,6 +346,22 @@ def heat_strip(log, big=False):
     return f'<div class="heat{" big" if big else ""}">{"".join(cells)}</div>'
 
 
+def featured_shot_trend(log, team):
+    """Home's featured skater: visible shot and goal counts without requiring hover."""
+    recent = list(log or [])[-10:]
+    if not recent:
+        return '<div class="ftrend"><span class="lbl">Shots &amp; goals</span><p class="spark-empty">Game log unavailable</p></div>'
+    items = []
+    for game in recent:
+        shots, goals = _int(game.get('shots')), _int(game.get('goals'))
+        summary = f'{esc(game.get("date"))} vs {esc(game.get("opp"))}: {shots} shots on goal, {goals} goals'
+        items.append(f'<li aria-label="{summary}" title="{summary}" class="{"scored" if goals else "no-goal"}">'
+                     f'<b>{shots} <abbr title="Shots on goal">SOG</abbr></b><span>{goals} <abbr title="Goals">G</abbr></span></li>')
+    return (f'<div class="ftrend"><span class="lbl">Last {len(recent)} · shots &amp; goals</span>'
+            f'{sparkline(recent, 330, 68, team)}<small class="ftrend-key">Line: shots · dot: scored</small>'
+            f'<ol class="ftrend-games" aria-label="Shots on goal and goals per game">{"".join(items)}</ol></div>')
+
+
 def ring(rate, label, sub, size=150, cls=''):
     """Hit-rate ring as a CSS conic-gradient (no inline SVG); empty ('—') when there is no graded data."""
     pct = None if rate is None else rate * 100
@@ -430,6 +446,23 @@ def _goalie_line(s):
     return sv
 
 
+def featured_metric(lead, focus=None, enabled=False, phase='pre'):
+    form = form_count(lead.get('form_pct'), lead.get('form_label'), "fnum-form")
+    rate = (f'<span class="sub">{esc(_fmt(lead.get("shots_l5")))} shots/g · '
+            f'{esc(_fmt(lead.get("goals_l5"), 2))} goals/g (last 5)</span>')
+    if not enabled or phase in ('live', 'done'):
+        return (f'<div class="fnum"><span class="lbl">Goal-scoring Form %</span>'
+                f'{form_count(lead.get("form_pct"), lead.get("form_label"), "mega")}{rate}</div>')
+    focus = focus or {}
+    chance = focus.get('chance')
+    odds = '<span class="fnum-missing">Model estimate unavailable</span>' if chance is None else count(chance * 100, '%', 0, 'mega')
+    note = next(iter(focus.get('reasons') or []), None) if phase == 'pre' else None
+    reason = (f'<small class="fnum-look"><b>Worth a closer look</b> · {esc(note)}</small>' if note else '')
+    return (f'<div class="fnum fnum-focus"><span class="lbl">Chance to score 1+ goal</span>'
+            f'{odds}<span class="sub">Playbook pregame estimate</span>'
+            f'<span class="fnum-secondary">Form {form}</span>{reason}{rate}</div>')
+
+
 def hero(data, now):
     fg = data.get('featured')
     if not fg:
@@ -467,9 +500,8 @@ def hero(data, now):
 <h1>{f'<small>#{esc(lead.get("jersey"))}</small>' if lead.get("jersey") else ''}{esc(lead.get("player"))}{pb.goalie_badge(lead.get("position"))}</h1>
 <p class="fmeta">{logo(lead["team"], "mini")}<span>{esc(lead["team"])} vs {esc(opp)}</span><span>{esc(POS.get(lead.get("position"), lead.get("position")))}</span></p>
 <div class="cats lead">{chip("Top statistical", "neon")}{"".join(chip(c, "neon") for c in cats)}</div><span class="leads">Stat rank #{esc(lead.get("stat_rank"))} · leads {len(cats) + 1} of 8 categories</span></div>
-<div class="fnum"><span class="lbl">Goal-scoring Form %</span>{form_count(lead.get("form_pct"), lead.get("form_label"), "mega")}
-<span class="sub">{esc(_fmt(lead.get("shots_l5")))} shots/g · {esc(_fmt(lead.get("goals_l5"), 2))} goals/g (last 5)</span></div>
-<div class="ftrend"><span class="lbl">Last {len(lead.get("log") or [])} · shots &amp; goals</span>{sparkline(lead.get("log"), 300, 70, lead["team"])}{heat_strip(lead.get("log"), True)}</div></div>'''
+{featured_metric(lead, data.get("home_scoring_focus"), data.get("home_scoring_focus_enabled"), state)}
+{featured_shot_trend(lead.get("log"), lead["team"])}</div>'''
     else:
         feature = '''<div class="feature glass empty"><div class="ebody"><b>Rankings are still loading</b><p>The top target appears when this slate’s rankings are available — nothing is shown until then.</p></div></div>'''
     src = ((data.get('goalies') or {}).get(a) or {}).get('starter') or {}
@@ -515,7 +547,7 @@ def scoreboard(data, now):
 {badge}<div class="row">{logo(a, "tl")}<b>{esc(a)}</b>{gl(a)}{sa}</div><div class="row">{logo(h, "tl")}<b>{esc(h)}</b>{gl(h)}{sh}</div>{wp.pill((data.get("winprob") or {}).get(g["key"]))}{vn.tag(g.get("venue"), "vn tvn")}</div>''')
     live = sum(1 for g in games if game_state(g, now) == 'live')
     status = f'<span class="live"><i class="pulse"></i>{live} live</span>' if live else ''
-    return f'''<section class="sec"><div class="sh"><h3>Tonight’s board {status}</h3><p>{len(games)} games · goalie dots: <i class="dot ok"></i>confirmed <i class="dot warn"></i>expected <i class="dot"></i>not announced · open any game in Matchup Center{wp.legend(data.get('winprob'))}</p></div>
+    return f'''<section class="sec"><div class="sh"><h3>Tonight’s board {status}</h3></div>
 <div class="board">{"".join(tiles)}</div></section>'''
 
 
@@ -557,10 +589,7 @@ def leaders_row(data):
     else:
         et, eb = (data.get('odds_empty') or (None, None))[:2]
         cards.append(player_card(season, 'Price-gap leader', 'odds', None, '', '', '', empty_title=et, empty_body=eb))
-    n = 1 + sum(1 for p in P.values() if p and pid_str(p.get('player_id')) == lead_id) if lead else 0
-    lede = (f'<b>{esc(lead.get("player"))}</b> leads {n} of 8 categories and is featured above; the rest are tonight’s other distinct names.'
-            if lead else 'Leaders appear when this slate’s rankings load. Empty categories stay empty.')
-    return f'''<section class="sec"><div class="sh"><h3>Leaders &amp; intelligence</h3><p>Four Leaders + Player Intelligence, merged by player. {lede}</p></div>
+    return f'''<section class="sec"><div class="sh"><h3>Leaders &amp; intelligence</h3></div>
 <div class="prow np-intel-row">{"".join(cards)}</div></section>'''
 
 
@@ -633,8 +662,7 @@ def matchup_section(data, title=None, limit=5):
 {'<span class="chip leak">▲ Faces the leakier goalie (by GAA)</span>' if t == weak else ''}{gw.team_chip(og.get('weak_team'))}</div>
 <div class="gcs">{goalie_card(season, opp, og, "starter")}{goalie_card(season, opp, og, "leaky")}</div><ol class="tl">{rows}</ol></div>''')
     head = title or f'Matchup targets · {esc(fg["away"])} @ {esc(fg["home"])}{vn.tag(fg.get("venue"))}'
-    gw_note = gw.legend(data)   # V5.9: one-line basis for the 'vs G' pills, only when one is shown
-    return f'''<section class="sec mc"><div class="sh"><h3>{head}</h3><p>Both rosters ranked by Form % · bars are Form % (0–100) · strips are the last 10 games (heat = shots, number = goals) · none of this is a probability{gw_note}</p></div>
+    return f'''<section class="sec mc"><div class="sh"><h3>{head}</h3></div>
 <div class="mgrid">{"".join(cols)}</div></section>'''
 
 

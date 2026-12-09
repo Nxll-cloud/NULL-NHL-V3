@@ -173,3 +173,36 @@ def build_state(*, day, season, games, ranked=None, targets=None, leaders=None, 
             'games': mg, 'featured': fg, 'weak_side': weak, 'leaders': out_leaders, 'picks': out_picks, 'targets': out_targets,
             'goalies': goalies, 'starters': {g['key']: (starters or {}).get(g['key'], {}) for g in mg},
             'starters_fetched_at': starters_fetched_at, 'track': track or {}, 'fetch_errors': errs}
+
+
+
+def featured_scoring_focus(featured, leader, results):
+    """One display-only full-game model estimate and supporting evidence; no reranks."""
+    import numbers_odds_targets as npo
+
+    if not featured or not leader:
+        return None
+    game_id = _pid(featured.get('game_id'))
+    pair = (featured.get('away'), featured.get('home'))
+    pid, team = _pid(leader.get('player_id')), leader.get('team')
+    if not game_id or not pid or not all(pair) or team not in pair:
+        return None
+    model = npo._game_model(results, pair, game_id, False)
+    entry = model.get((team, pid))
+    if not entry:
+        return None
+    chance, goalie_info = entry
+    rank = 1 + sum(p > chance for p, _ in model.values())
+    reasons = []
+    if rank <= 3 and chance >= .25:
+        if goalie_info:
+            goalie, source, adjustment = goalie_info
+            if adjustment >= 1.05 and 'team average' not in source.casefold():
+                reasons.append(f'Model sees a favorable matchup against {goalie}')
+        recent = list(leader.get('log') or [])[-5:]
+        shots = [_num(row.get('shots')) for row in recent]
+        if len(shots) == 5 and all(v is not None for v in shots):
+            volume = sum(v >= 3 for v in shots)
+            if volume >= 4:
+                reasons.append(f'3+ shots in {volume} of the last 5 games')
+    return {'chance': chance, 'reasons': reasons[:1]}

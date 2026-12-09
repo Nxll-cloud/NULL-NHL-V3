@@ -192,3 +192,7 @@ SHOW_TWO_GOAL_WATCH = True
 
 def show_two_goal_watch(secrets=None, environ=None):
     return _flag('FEATURE_TWO_GOAL_WATCH', SHOW_TWO_GOAL_WATCH, secrets, environ)
+
+
+def show_home_scoring_focus(secrets=None, environ=None):
+    return _flag('FEATURE_HOME_SCORING_FOCUS', True, secrets, environ)

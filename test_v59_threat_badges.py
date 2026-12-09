@@ -98,3 +98,10 @@ def test_home_places_row_under_hero_and_flag():
     assert flags.show_threat_badges(secrets={'FEATURE_THREAT_BADGES': 'false'}, environ={}) is False
     css = (HERE / 'assets' / 'v58.css').read_text()
     assert re.search(r'a\.thb\{[^}]*min-height:44px', css) and 'overflow-x:auto' in css.split('.v55 .throw{')[1].split('}')[0]
+
+def test_home_threat_caption_hidden_but_links_still_visible():
+    html = th.section_html([{'game_id': '1', 'pid': 22, 'name': 'Test Player',
+                             'team': 'CAR', 'away': 'CAR', 'home': 'NYR',
+                             'opp': 'NYR', 'phase': 'live', 'p_next': 0.2}])
+    assert 'Top threat · every game' in html and 'data-ng=' in html
+    assert '#1 in the next-goal model' not in html and 'tap to open' not in html

@@ -270,3 +270,14 @@ def test_predictions_hides_only_requested_sections(app):
     assert 'Overall model accuracy' not in html and 'class="oa60"' not in html
     assert 'Night by night' in html and 'Model accuracy · detailed record' in html
     assert 'First goal · separate market board' in html and 'Two-Goal Watch' in html
+
+
+def test_odds_history_is_in_edgelab_not_predictions(app):
+    pred = next(t for t in app.tabs if t.label == '🧠 Prediction Models')
+    edge = next(t for t in app.tabs if t.label == '🧪 EdgeLab')
+    label = 'Scoring by Odds Range'
+    assert all(x.label != label for x in pred.expander)
+    assert all(x.value != label for x in pred.get('subheader'))
+    assert any(x.value == label for x in edge.get('subheader'))
+    assert any('anytime-goal model' in x.label for x in edge.expander)
+    assert any('Paper log · tonight' in x.value for x in edge.get('html'))

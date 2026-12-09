@@ -436,7 +436,9 @@
 @media (max-width:768px){.v61-obd .obd-jn{font-size:13px}.v61-obd .obd-l{font-size:14px}}
 @media (max-width:600px){.v61-obd .obd-t{font-size:14px}.v61-obd .obd-t th,.v61-obd .obd-t td{padding:8px 8px}.v61-obd .obd-t .obd-s{min-width:128px;max-width:46vw}.v61-obd .obd-l,.v61-obd .obd-leg-txt{font-size:14px}.v61-obd .obd-jn{font-size:13px}}
 .v61-obd .obd-bestbook{display:block;color:var(--ok);font:700 max(13px,.8125rem)/1.25 var(--fb);overflow-wrap:anywhere}
-.v61-obd .obd-callwrap{display:flex;flex-direction:column;gap:12px;margin:0 0 14px;min-width:0}
+.v61-obd.obd-callwrap{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:0 0 14px;min-width:0}
+.v61-obd.obd-callwrap>.obd-sec-agree{grid-column:1 / -1}
+@media (max-width:767px){.v61-obd.obd-callwrap{grid-template-columns:minmax(0,1fr)}}
 .v61-obd .obd-sec{padding:14px 16px;border-radius:16px;border:1px solid var(--line);background:var(--glass);min-width:0;overflow-wrap:anywhere}
 .v61-obd .obd-sec > .obd-lead{display:block;margin:0 0 12px;color:var(--ink);font:800 max(13px,.8125rem)/1.3 var(--fd);letter-spacing:.06em;text-transform:uppercase;overflow-wrap:anywhere}
 .v61-obd .obd-calls{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px;margin:0 0 14px;align-items:stretch;min-width:0}
