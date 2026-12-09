@@ -123,6 +123,7 @@ def design_css(theme_name=None):
     css += _asset_text('v58.css') + _asset_text('mobile.css')   # V5.8: components + mobile layer (media queries only)
     css += _asset_text('v60_premium.css')   # V6.0: premium polish layer (CSS only)
     css += _asset_text('responsive.css')   # V6.7: responsive readability layer (phone/iPad type floor, stacking); after premium, before the dark-only layer
+    css += _asset_text('home_parlays.css')   # Home's two parlay cards stay side by side at all widths.
     css += _asset_text('matchup_responsive.css')   # V6.9: Home 'Matchup targets' fluid layout for phone/tablet/desktop (scoped to .mc)
     css += _asset_text('goalie_board.css')   # V6.9: Matchup 'Who scores most on him' leaderboard (scoped to .gbc / .gbgrid)
     css += _asset_text('v60_premium_dark.css') if t == 'dark' else ''   # V6.0: dark-only depth layer
@@ -700,8 +701,11 @@ def render_home(data, now=None):
     # V5.8: the track-record rings live only in the Track Record tab (track_section is rendered there).
     # V5.8: Tonight's board sits directly above the Featured matchup hero (single swap; everything else in V5.7 order).
     # V5.8: the Top four-leg parlay (data['parlay_html'], price-free) sits directly below the Featured matchup hero.
+    standard, numbers = data.get('parlay_html') or '', data.get('numbers_longshot_html') or ''
+    parlays = (f'<div class="home-parlays" role="region" aria-label="Home parlays">{standard}{numbers}</div>'
+               if standard and numbers else standard or numbers)
     return (scoreboard(data, now) + hero(data, now) + (data.get('threat_html') or '')  # V5.9: top-threat badges under the hero
-            + (data.get('parlay_html') or '') + (data.get('numbers_longshot_html') or '') + leaders_row(data)
+            + parlays + leaders_row(data)
             + (data.get('longshot_html') or '')  # V5.8: Top long shot candidate, directly under Leaders & intelligence
             + (data.get('odds_scorers_html') or '')  # V5.9: Projected scorers (odds), directly above Matchup targets
             + matchup_section(data) + footer(data))
