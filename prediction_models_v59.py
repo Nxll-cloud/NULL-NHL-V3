@@ -660,7 +660,7 @@ def challenger_column(experiment, rankings):
               'pos': pt.lookup(pmap, pid, team, name) or '', 'stat': _pct(p)}
              for i, (pid, name, team, p) in enumerate(experiment['rows'][:TOP_N], 1)]
     return {'title': 'Experimental Model', 'rows': lines,
-            'description': 'Estimated chance of at least one goal · priced players only',
+            'description': 'Chance to Score · estimated chance of at least one goal for players with odds',
             'source': (f'{experiment["source"]} · weight fitted on {experiment["n_slates"]} earlier slates. '
                        'Not yet proven more accurate.')}
 

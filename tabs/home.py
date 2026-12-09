@@ -122,6 +122,8 @@ _pl_chips={l['pid']:parlay.support(l,_pl_picks,_pl_gem,_pl_story) for l in _pl_d
 _pl_empty='' if _v56_rows else 'Build this slate’s rankings first (the leg chances come from the season model priors).'
 _v5_state['parlay_html']=(ptrack.section_html(_pl_data,_pt_states,_pl_chips,_pl_empty,scored=_pl_rec) if _pt_on else
     parlay.section_html(_pl_data,_pl_status,_pl_chips,_pl_empty,scored=_pl_rec))
+import numbers_longshot as _nl
+_v5_state['numbers_longshot_html'] = _nl.home_html(_nl.load(np_day))
 # V5.8: Top long shot candidate (price-free): band-limited model chance x upside signals, never a parlay leg.
 _ls_open=(st.session_state.get('v56_openers') or {}).get(np_day) or {}   # REAL opening lines only (never DEMO)
 _ls_edge={x['pid'] for _r in _v56_results for x in (eflags.edges_for_game(_r['result'],_ls_open) if _ls_open else []) if x['flag']}
