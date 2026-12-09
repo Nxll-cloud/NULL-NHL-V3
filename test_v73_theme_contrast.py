@@ -202,3 +202,12 @@ def test_slate_date_field_and_calendar_pair_native_control_colors():
             assert paired['background'] == 'var(--control-bg)!important'
             assert paired['color'] == 'var(--control-ink)!important'
         assert '[role="spinbutton"]' in css
+
+
+def test_tab_scroll_arrows_share_the_active_tab_bar_colors():
+    css = v5.design_css('light')
+    for target in ('stTabsScrollLeft', 'stTabsScrollRight'):
+        rule = last_rule_decls(css, f'[data-testid="{target}"]', 'background')
+        assert rule['color'] == 'var(--bar-fg)!important'
+        assert 'var(--bar-bg)' in rule['background']
+    assert '--tab-fade:to right' in css and '--tab-fade:to left' in css
