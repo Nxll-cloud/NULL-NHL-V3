@@ -300,3 +300,9 @@ def test_books_shows_full_list_without_odds_or_dropdown():
     assert html.count('class="pmr pm-books-row"') == 10
     assert all(f'Example Player {i:02}' in html for i in range(1, 11))
     assert '<details>' not in html and 'FanDuel' not in html and '>10%</span>' in html
+
+def test_first_goal_model_visible_and_market_separate(app):
+    pred = next(t for t in app.tabs if t.label == '🧠 Prediction Models')
+    sections = ' '.join(h.value for h in pred.get('html'))
+    assert 'First Goal Predictions' in sections and 'Experimental Playbook forecast' in sections
+    assert any(e.label == 'Sportsbook first-goal prices' for e in pred.expander)
