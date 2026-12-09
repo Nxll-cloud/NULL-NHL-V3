@@ -126,7 +126,7 @@ def test_matchup_center_goalies_threats_and_toggle(live):
 def test_numbers_by_game_default_and_old_views_intact(pregame):
     nums = _md(_tab(pregame, 'numbers'))
     assert 'nbgrid' in nums and 'nleg' in nums
-    pregame.radio(key='v48_view').set_value('Games').run()
+    pregame.selectbox(key='v48_view').set_value('Games').run()
     assert not pregame.exception and 'np-num-match' in _md(_tab(pregame, 'numbers'))
 
 
