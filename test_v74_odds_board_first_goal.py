@@ -172,12 +172,19 @@ class _Resp:
         pass
 
 
-def _mock(monkeypatch, first_table):
+def _mock(monkeypatch, first_table, *, off_slate=False):
     monkeypatch.setenv('PROPLINE_API_KEY', FAKE_KEY)
     monkeypatch.delenv('PAID_ODDS_API_KEY', raising=False)
     pl.APP_BUDGET.count = 0
     pl.APP_BUDGET.remaining = None
     calls = []
+
+    def events(market, table):
+        games = _slate(market, table)
+        if off_slate:
+            games.append(dict(games[0], id='next-day', away_team='Dallas Stars', home_team='Colorado Avalanche',
+                              commence_time='2026-10-23T23:00:00Z'))
+        return games
 
     def fake_get(self, url, params=None, headers=None, timeout=None, **kw):
         if 'api.prop-line.com' in str(url):
@@ -185,9 +192,9 @@ def _mock(monkeypatch, first_table):
             if '/odds' in str(url):
                 calls.append(m)
                 if 'player_goals' in m:
-                    return _Resp(_slate('player_goals', ANYTIME_TABLE))
+                    return _Resp(events('player_goals', ANYTIME_TABLE))
                 if 'player_first_goal' in m:
-                    return _Resp(_slate('player_first_goal', first_table) if first_table else [])
+                    return _Resp(events('player_first_goal', first_table) if first_table else [])
             return _Resp([])
         raise requests.ConnectionError('offline test')
 
@@ -253,3 +260,16 @@ def test_callout_block_carries_the_board_css_scope_when_rendered_alone():
     assert h.startswith('<div class="v61-obd obd-callwrap">') and 'class="obd-calls"' in h and 'class="obd-sec' in h
     css = open('assets/v58.css', encoding='utf-8').read()
     assert '.v61-obd .obd-calls{display:grid' in css      # the rule the wrapper makes apply
+
+
+def test_apptest_game_and_team_pickers_exclude_future_bulk_events(monkeypatch, tmp_path):
+    _mock(monkeypatch, FIRST_TABLE, off_slate=True)
+    at = _fresh(monkeypatch, tmp_path)
+    for market in (ob.ANYTIME_GOAL, ob.FIRST_GOAL):
+        _widget(at, 'v61_obd_market').set_value(market).run()
+        assert not at.exception, at.exception
+        games = _widget(at, 'v61_obd_game').options
+        assert any(game.startswith('NSH @ BOS') for game in games)
+        assert not any('DAL @ COL' in game for game in games)
+        teams = _widget(at, 'v61_obd_team').options
+        assert not any(team.startswith(('DAL', 'COL')) for team in teams)

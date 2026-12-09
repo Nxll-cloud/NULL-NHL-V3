@@ -727,12 +727,12 @@ def section_html(rec, day, limit=25, summary=None):
         edge = f'{"+" if r["edge"] > 0 else ""}{100 * r["edge"]:.1f}<small>conf {r["conf"]:.2f}</small>'
         best = f'{_e(oddsc.price_label(r["odds"]))}<small>{_e(r["book"])} · {r["n_books"]} bk</small>'
         return ('<tr role="row">' + cell('', i, 'n ppl-rank') + cell('', player, 'ppl-player')
-                + cell('Engine', _pct(r['engine']), 'n') + cell('Fair', _pct(r['fair']), 'n')
+                + cell('Chance to Score', _pct(r['engine']), 'n') + cell('Fair', _pct(r['fair']), 'n')
                 + cell('Edge pp', edge, f'n {cls}') + cell('Best price', best, 'n')
                 + cell('Flags', fl, 'ppl-flags') + '</tr>')
 
     columns = ''.join(f'<th scope="col" role="columnheader">{label}</th>'
-                      for label in ('#', 'Player', 'Engine', 'Fair', 'Edge pp', 'Best price', 'Flags'))
+                      for label in ('#', 'Player', 'Chance to Score', 'Fair', 'Edge pp', 'Best price', 'Flags'))
     table = ('<div class="sps"><table role="table" aria-label="Paper log players"><thead role="rowgroup">'
              f'<tr role="row">{columns}</tr></thead><tbody role="rowgroup">'
              + ''.join(tr(i, r) for i, r in enumerate(rows, 1)) + '</tbody></table></div>') if rows else '<p>No priced skaters logged yet.</p>'
@@ -741,8 +741,8 @@ def section_html(rec, day, limit=25, summary=None):
         sm = (f'<p>So far (top {summary["top_n"]} per night, {summary["nights"]} nights): <b>{summary["hits"]}/{summary["picks"]}</b> hit '
               f'({_pct(summary["win_rate"])}), flat $1 P&amp;L at closing best price <b>{summary["pnl"]:+.2f}</b>'
               + (f', {summary["fallback_prices"]} not a true close' if summary.get('fallback_prices') else '') + '.</p>')
-    return (f'{CSS}<section class="ppl" aria-label="Paper log"><h4>Paper log · tonight · engine vs no-vig price</h4>{head}{note}'
-            f'{table}{sm}<p>Edge = engine % − fair % (median book implied × 0.86). Ranked by edge × confidence; confidence is '
+    return (f'{CSS}<section class="ppl" aria-label="Paper log"><h4>Paper log · tonight · chance to score vs fair price</h4>{head}{note}'
+            f'{table}{sm}<p>Chance to Score = the Playbook’s estimate of at least one goal. Edge = Chance to Score minus Fair (median book implied × 0.86). Ranked by edge × confidence; confidence is '
             f'lowered for fewer than {MIN_BOOKS} books, books disagreeing (20¢+ spread) or a price not updated in {STALE_MIN} min. '
             f'Closed = frozen at puck drop (closing price).</p><p>{_e(CAVEAT)}</p></section>')
 

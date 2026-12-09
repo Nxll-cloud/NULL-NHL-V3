@@ -8,7 +8,7 @@ Data (V6.8: PropLine, key PROPLINE_API_KEY, header X-API-Key; see propline_api_v
     call for every game, 30-min QuoteCache, and/or the uploaded CSV, per the Odds source setting). Default view =
     tonight's full slate (every game, including started or finished ones), Yes side of anytime goal, no line, mapped
     to a unique slate game (home_pricegap_v61). A Game selectbox (default "All games", one option per slate matchup
-    with start time ET, built from the schedule plus any odds rows) and an optional Team selectbox can narrow it to one
+    with start time ET, built from the schedule or date-scoped odds rows) and an optional Team selectbox can narrow it to one
     game; a "Pre-game only" filter can hide started games. Those are off the default.
   * Game lines (moneyline, puck line, total): fetched ONLY when a game-line market is selected, through the same
     QuoteCache (30 min healthy): ONE bulk PropLine call (markets=h2h,spreads,totals) = 1 request per refresh. Main
@@ -628,18 +628,25 @@ def _game_start(game):
     return elp.text(game.get('Start (UTC)') or game.get('start') or game.get('commence_time') or '')
 
 
-def _quote_games(quotes):
+def _quote_games(quotes, day=None):
     """Unique matchups taken from odds rows (home/away + commence_time), so the dropdown still fills when the schedule is empty."""
     out, seen = [], set()
     if not isinstance(quotes, pd.DataFrame) or quotes.empty:
         return out
     for q in quotes.to_dict('records'):
-        away = hpg._team(q.get('away_team') or q.get('Away') or q.get('away'))
-        home = hpg._team(q.get('home_team') or q.get('Home') or q.get('home'))
+        start = next((v for k in ('commence_time', 'Start (UTC)', 'start') if (v := elp.text(q.get(k)))), '')
+        if day is not None:
+            # Establish the slate date before deduplication: the same teams can meet again on another day.
+            at = elp.stamp(start) if start else None
+            quote_day = (at.tz_convert(elp.ET).date().isoformat() if at is not None
+                         else elp.text(q.get('game_date')) or elp.text(q.get('slate_date')))
+            if quote_day != str(day):
+                continue
+        away = next((team for k in ('away_team', 'Away', 'away') if (team := hpg._team(q.get(k)))), '')
+        home = next((team for k in ('home_team', 'Home', 'home') if (team := hpg._team(q.get(k)))), '')
         if not away or not home or (away, home) in seen:
             continue
         seen.add((away, home))
-        start = elp.text(q.get('commence_time') or q.get('Start (UTC)') or q.get('start') or '')
         key = elp.ident(q.get('event_id') or q.get('game_id') or q.get('Game ID')) or f'{away}@{home}'
         out.append({'away': away, 'home': home, 'start': start, 'key': key,
                     'game': {'Away': away, 'Home': home, 'Start (UTC)': start, 'Game ID': key}})
@@ -720,15 +727,16 @@ def game_key_for(games, choice, quotes=None):
     return ''
 
 
-def games_from_quotes(quotes):
+def games_from_quotes(quotes, day=None):
     """Schedule-shaped game dicts taken from odds rows (home/away + commence_time).
 
     Used when the saved slate snapshot is missing, so a working PropLine feed is not wiped
-    with "event not on this slate" / "No games on this slate".
+    with "event not on this slate" / "No games on this slate". When day is supplied,
+    an Eastern start date or explicit matching date is required.
     """
     return [{'Game ID': s['key'], 'Away': s['away'], 'Home': s['home'],
              'Start (UTC)': s.get('start') or '', 'Status': 'FUT'}
-            for s in _quote_games(quotes)]
+            for s in _quote_games(quotes, day)]
 
 
 def merge_slate_games(games, quotes=None):
@@ -848,7 +856,7 @@ def normalize(quotes, games, day, now=None, market_filter=MARKET_FILTERS[0]):
     # slate still filters out off-slate events (test_started_games_and_off_slate_events_are_excluded).
     slate = hpg._slate_games(games)
     if not slate:
-        slate = hpg._slate_games(games_from_quotes(quotes))
+        slate = hpg._slate_games(games_from_quotes(quotes, day))
     want_lines = LINE_FILTERS.get(market_filter, ())
     want_props = market_filter in (ANYTIME_GOAL, FIRST_GOAL, 'All player props', 'Everything')
     for q in quotes.to_dict('records'):

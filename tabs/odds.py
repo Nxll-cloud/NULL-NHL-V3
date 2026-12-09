@@ -177,7 +177,7 @@ with _obd_slot, safe_section('Multi-book odds board'):
     # V6.2: when the keyed feeds give no row for this market group, fall back to ESPN's free DraftKings prices (1 book,
     # labelled) and say why the multi-book feed is empty. Nothing changes when the keyed feeds have rows.
     if not _obd_games:
-        _obd_games=_obd.games_from_quotes(_obd_quotes)
+        _obd_games=_obd.games_from_quotes(_obd_quotes,np_day)
     _obd_pre=st.session_state.get('v61_obd_state')=='Pre-game only'
     _obd_primary_canon,_obd_primary_rep=_obd.normalize(_obd_quotes,_obd_games,np_day,market_filter=_obd_market)
     _obd_primary_reason=None if _obd_primary_canon else _obd.empty_reason(_obd_market,_np_source,bool(_np_key),_obd_fg_error if _obd_market==_obd.FIRST_GOAL else _np_live_error,_np_shared_error,
@@ -189,9 +189,7 @@ with _obd_slot, safe_section('Multi-book odds board'):
             espn_props=lambda:(np_espn_scorer_quotes(np_day,_obd_idx) or ([],[]))[0],espn_lines=lambda:np_espn_lines(np_day))
         _obd_notes=list(_obd_notes)+list(_obd_fb_notes)
         if not _obd_games:
-            _obd_games=_obd.games_from_quotes(_obd_quotes)
-    elif not _obd_games:
-        _obd_games=_obd.games_from_quotes(_obd_quotes)
+            _obd_games=_obd.games_from_quotes(_obd_quotes,np_day)
     _obd_canon,_obd_rep=_obd.normalize(_obd_quotes,_obd_games,np_day,market_filter=_obd_market)
     # Jersey numbers: same snapshot rankings + public NHL roster cache the Numbers tab already uses. No paid calls.
     _obd_rank=list((np_snapshot or {}).get('rankings') or [])
@@ -214,17 +212,17 @@ with _obd_slot, safe_section('Multi-book odds board'):
         _obd_all=_obd.restrict_books(_obd_all,_obd_pick)
     elif _obd_books_all:
         st.caption(f'Sportsbooks available: {_obd_books_all[0]} only.')
-    # Game + Team dropdowns (no free-text search). Built from the schedule plus odds rows, after quotes load
-    # so a missing snapshot still lists tonight's matchups. Team only sets the game; filtering is by game_key.
-    _obd.migrate_board_filters(st.session_state,_obd_games,_obd_quotes)
-    _obd_opts=_obd.game_choices(_obd_games,_obd_quotes)
-    _obd_topts=_obd.team_choices(_obd_games,_obd_quotes)
+    # Use the same slate as the board rows. Bulk odds can include other dates; do not append raw feed events.
+    # Team only sets the game; filtering is by game_key.
+    _obd.migrate_board_filters(st.session_state,_obd_games)
+    _obd_opts=_obd.game_choices(_obd_games)
+    _obd_topts=_obd.team_choices(_obd_games)
     _prev_g=st.session_state.get('v61_obd_game_committed',_obd.GAME_ALL)
     _prev_t=st.session_state.get('v61_obd_team_committed',_obd.TEAM_ALL)
     _cur_g=st.session_state.get('v61_obd_game',_obd.GAME_ALL)
     _cur_t=st.session_state.get('v61_obd_team',_obd.TEAM_ALL)
     _changed='team' if _cur_t!=_prev_t else 'game'
-    _cur_g,_cur_t=_obd.sync_game_and_team(_cur_g,_cur_t,_obd_games,_obd_quotes,changed=_changed)
+    _cur_g,_cur_t=_obd.sync_game_and_team(_cur_g,_cur_t,_obd_games,changed=_changed)
     if _cur_g not in _obd_opts: _cur_g=_obd.GAME_ALL
     if _cur_t not in _obd_topts: _cur_t=_obd.TEAM_ALL
     st.session_state['v61_obd_game']=_cur_g
@@ -240,7 +238,7 @@ with _obd_slot, safe_section('Multi-book odds board'):
     st.session_state['v61_obd_game_committed']=_obd_game
     st.session_state['v61_obd_team_committed']=_obd_team
     _obd_pre=_obd_state=='Pre-game only'
-    _obd_gkey=_obd.game_key_for(_obd_games,_obd_game,_obd_quotes)
+    _obd_gkey=_obd.game_key_for(_obd_games,_obd_game)
     _obd_scoped=_obd.filter_rows(_obd_all,'All','',game_key=_obd_gkey,pregame_only=_obd_pre)
     _obd_rows=_obd.filter_rows(_obd_all,_obd_flag,'',game_key=_obd_gkey,pregame_only=_obd_pre)
     _obd_n_game=sum(1 for r in _obd_all if r.get('game_key')==_obd_gkey) if _obd_gkey else None
