@@ -189,7 +189,7 @@ def update(root=ROOT, now=None):
             path.unlink()
 
 
-def home_html(rec):
+def section_html(rec):
     header = '<section class="sec"><div class="sh"><h3>Numbers Longshot Parlay</h3></div>'
     if not rec or rec.get('mode') != 'consensus-v1':
         return (header + '<p>No qualifying card. Each leg needs a Numbers match, three fresh book quotes, and consensus odds of +300 or longer. '

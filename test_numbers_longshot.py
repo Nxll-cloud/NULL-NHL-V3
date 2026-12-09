@@ -43,7 +43,7 @@ def test_frozen_consensus_card_and_pregame_guard(monkeypatch):
     assert all(x['tags'] and len(x['market']['books']) == 3 for x in data['picks'])
     assert n.build(day, slate, model, prices, (), (), now, preview=True)['frozen_at'] is None
     assert not n.build(day, slate, model, prices, (), (), start)
-    assert 'Wide disagreement' in n.home_html(data) and 'No combined sportsbook price' in n.home_html(data)
+    assert 'Wide disagreement' in n.section_html(data) and 'No combined sportsbook price' in n.section_html(data)
     prices['2'] = {'A':400}
     assert not n.build(day, slate, model, prices, (), (), now)
 
