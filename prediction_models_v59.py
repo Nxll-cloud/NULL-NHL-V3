@@ -661,14 +661,20 @@ def compact_picks_html(t, scored=(), record=None, *, drought=None):
     cols = []
     for sys in ('model', 'np', 'books'):
         rows = t[sys]['rows']
+        if sys == 'books':
+            book_rows = ''.join(f'<div class="pmr pm-books-row"><span class="nm"><b>{_e(r["name"])}</b></span>'
+                                f'<span class="st">{_e(r["stat"])}</span></div>' for r in rows[:TOP_N])
+            books_source = t[sys].get('source') or ''
+            source_note = '<p class="pmf">DraftKings-only feed</p>' if 'DraftKings' in books_source else ''
+            cols.append(f'<div class="pmc" style="--pc:{TONE[sys]}"><h3>{_e(LABEL[sys])}</h3>'
+                        f'<p class="pmk">{explanations[sys]}</p>{book_rows or "<p>No prices available.</p>"}{source_note}</div>')
+            continue
         rendered = [_row(r['rank'], r['name'], r['team'], pt.tag(r['pos']) if r.get('pos') else '',
                          r['stat'], r.get('layers'), int(r['pid']) in sc, scored_badge(record, r['pid']))
                     for r in rows]
         preview = ''.join(rendered[:3]) or '<p class="pmk">No ranking for this slate yet.</p>'
         tail = ''.join(rendered[3:])
         notes = f'<p class="pmf">{_e(t[sys]["source"])}</p>'
-        if sys == 'books':
-            notes += f'<p class="pmf">{_e(__import__("books_picks_v59").COVERAGE_NOTE)}</p>'
         more = (f'<details><summary>{f"See all {len(rows)} picks" if tail else "Source details"}</summary>'
                 f'{tail}{notes}</details>')
         cols.append(f'<div class="pmc" style="--pc:{TONE[sys]}"><h3>{_e(LABEL[sys])}</h3>'
@@ -678,6 +684,7 @@ def compact_picks_html(t, scored=(), record=None, *, drought=None):
     return CSS + """<style>
     .v55 .pm.pm-compact{grid-template-columns:repeat(3,minmax(0,1fr));align-items:start}
     .v55 .pm-compact .pmr .nm{flex-wrap:wrap}
+    .v55 .pm-compact .pm-books-row{grid-template-columns:minmax(0,1fr) auto}
     .v55 .pm-compact .pmr .nm b{white-space:normal;overflow:visible;overflow-wrap:anywhere}
     .v55 .pm-compact summary,.v55 .pm-watch summary,.v55 .mgm333-player summary{padding:10px 0;min-height:24px}
     .v55 .pm.pm-compact.pm-four{grid-template-columns:repeat(4,minmax(0,1fr))}

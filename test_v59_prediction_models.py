@@ -290,3 +290,13 @@ def test_mgm_slate_profile_is_on_predictions_while_history_stays_in_edgelab(app)
     assert 'BetMGM +333 · Slate Profile' in html(pred)
     assert 'BetMGM +333 · Slate Profile' not in html(edge)
     assert any(e.label == 'BetMGM +333 tracker' for e in edge.expander)
+
+
+def test_books_shows_full_list_without_odds_or_dropdown():
+    result = {k: {'source': 'PropLine', 'rows': []} for k in ('model', 'np', 'books')}
+    result['books']['rows'] = [{'name': f'Example Player {i:02}', 'stat': f'{20-i}%', 'layers': 'FanDuel +333'}
+                              for i in range(1, 11)]
+    html = pm.compact_picks_html(result).split('<h3>Books top picks</h3>', 1)[1]
+    assert html.count('class="pmr pm-books-row"') == 10
+    assert all(f'Example Player {i:02}' in html for i in range(1, 11))
+    assert '<details>' not in html and 'FanDuel' not in html and '>10%</span>' in html

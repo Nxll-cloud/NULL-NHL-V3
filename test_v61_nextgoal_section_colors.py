@@ -58,3 +58,15 @@ def test_all_themes_supply_adaptive_accents_without_mobile_geometry_changes(them
     assert '.ngnote.ng-last-confirmed' in css and '.ngnote.ng-current-candidates' in css
     assert 'ng-last-confirmed' not in (ROOT / 'assets/mobile.css').read_text()
     assert 'ng-current-candidates' not in (ROOT / 'assets/mobile.css').read_text()
+
+
+def test_strip_separates_full_name_forecast_from_confirmed_result():
+    item = {'phase': 'live', 'away': 'AAA', 'home': 'BBB', 'leader': {'name': 'A Long Surname', 'p_next': .25},
+            'last_scorer': {'name': 'B Confirmed', 'team': 'BBB', 'period': 1, 'secs': 22}}
+    html = ui.live_strip([item], jump=False)
+    assert '<small class="ls-pick"><strong>Projected next scorer</strong> A Long Surname · 25%' in html
+    assert '<small class="ls-confirmed">Last confirmed scorer: B Confirmed (BBB)' in html
+    inactive = ui.live_strip([dict(item, phase='final')], jump=False)
+    assert 'ls-pick' not in inactive and 'ls-confirmed' in inactive
+    warning = ui.live_strip([dict(item, feed_warning='await the feed')], jump=False)
+    assert 'ls-pick' not in warning and 'ls-confirmed' in warning

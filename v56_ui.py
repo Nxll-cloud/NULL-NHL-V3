@@ -149,12 +149,14 @@ def live_strip(items, jump=True):
         lead = it.get('leader') if it['phase'] == 'live' and not it.get('feed_warning') else None
         idle = {'final': 'final · no next goal', 'shootout': 'shootout · not modelled', 'pregame': 'pregame prior in tab'}.get(it['phase'], 'model pending')
         idle = 'awaiting synchronized feeds · no active pick' if it.get('feed_warning') and it['phase'] not in ('final', 'shootout') else idle
-        who = f'<small>next: {esc(lead["name"].split(" ")[-1])} {pct(lead["p_next"], 0)}</small>' if lead else f'<small>{idle}</small>'
+        who = (f'<small class="ls-pick"><strong>Projected next scorer</strong> '
+               f'{esc(lead["name"])} · {pct(lead["p_next"], 0)}</small>' if lead
+               else f'<small class="ls-idle">{esc(idle)}</small>')
         if 'last_scorer' in it:
             last = ('Last confirmed scorer: history unavailable' if it.get('history_available') is False else
                     last_scorer_text(it.get('last_scorer')))
-            who += f'<small>{esc(last)}</small>'
-            who += f'<small>PBP clock: {esc(it.get("pbp_clock") or "unavailable")} · {esc(fetched_label(it.get("pbp_fetched_at")))}</small>'
+            who += f'<small class="ls-confirmed">{esc(last)}</small>'
+            who += f'<small class="ls-timing">PBP clock: {esc(it.get("pbp_clock") or "unavailable")} · {esc(fetched_label(it.get("pbp_fetched_at")))}</small>'
         pulse = '<i class="pulse"></i>' if it['phase'] == 'live' else ''
         cells.append(f'<div class="ls {esc(it["phase"])}">{pulse}{v5.logo(it["away"], "tl")}<b>{esc(it.get("away_score"), "")}</b>'
                      f'<span>{esc(it.get("label"), "")}</span><b>{esc(it.get("home_score"), "")}</b>{v5.logo(it["home"], "tl")}{who}{vn.tag(it.get("venue"))}</div>')

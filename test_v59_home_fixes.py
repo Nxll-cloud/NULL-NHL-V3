@@ -12,7 +12,7 @@ def test_live_strip_is_one_accessible_tap_target():
     h = v56.live_strip(ITEMS)
     assert 'data-ngtab="Live Next Goal"' in h and 'role="link"' in h and 'tabindex="0"' in h
     assert 'aria-label="Open the Live Next Goal tab"' in h and 'class="lstrip"' in h
-    assert 'next: Xyz 15%' in h                       # data unchanged
+    assert 'Projected next scorer</strong> A1 Xyz · 15%' in h                       # data unchanged
     assert v56.live_strip([]) == ''
 
 
@@ -34,7 +34,7 @@ def test_strip_without_jump_has_no_tap_affordance_and_same_data():
     h = v56.live_strip(ITEMS, jump=False)
     for bad in ('data-ngtab', 'ngjump', 'role="link"', 'tabindex', 'aria-label="Open', 'tap to open'):
         assert bad not in h, bad
-    assert 'class="lstrip"' in h and 'next: Xyz 15%' in h and 'Live next goal' in h
+    assert 'class="lstrip"' in h and 'Projected next scorer</strong> A1 Xyz · 15%' in h and 'Live next goal' in h
     assert v56.live_strip([], jump=False) == ''
 
 
@@ -49,7 +49,7 @@ def test_strip_moved_from_home_to_live_next_goal_tab_below_banner():
     assert not any(l.startswith('st.') for l in code[2:i])                                           # nothing drawn before it
     assert code[i + 1].strip() == '_ng_strip_slot = st.empty()'
     assert 'with _ng_strip_slot.container():' in ng
-    assert 'v5.html_block(st,v56.live_strip(lstate.strip_items(_v56_results),jump=False))' in ng
+    assert 'v5.html_block(getattr(st, "_st", st),v56.live_strip(lstate.strip_items(_v56_results),jump=False))' in ng
     # V6.1: the live panel fragment never writes into the outer strip slot (white-page 'delta path' crash)
     frag = ng[ng.index('if force:  # V6.1'):ng.index('else:      # full script run')]
     assert '_ng_strip_slot.container()' not in frag and 'st.session_state[_ng_strip_key] = (np_day, res)' in frag
