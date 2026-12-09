@@ -307,3 +307,10 @@ def test_flag_off_hides_home_section(monkeypatch, tmp_path, fake_espn):
     at = run_app(monkeypatch, tmp_path, routes=fake_espn[0])
     assert 'v59-os' not in ' '.join(v for _, v in _flat(_tab(at, '🏠 Home')))
     assert 'Matchup targets' in ' '.join(v for _, v in _flat(_tab(at, '🏠 Home')))
+
+
+def test_projected_scorer_timestamp_shows_eastern_with_dst_and_date_rollover():
+    assert o._when('2026-12-09T11:06:00Z') == 'Dec 9, 6:06 AM ET'
+    assert o._when('2026-07-09T11:06:00Z') == 'Jul 9, 7:06 AM ET'
+    assert o._when('2026-12-09T01:06:00') == 'Dec 8, 8:06 PM ET'
+    assert o._when(None) == ''
