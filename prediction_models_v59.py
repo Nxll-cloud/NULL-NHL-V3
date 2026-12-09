@@ -655,6 +655,10 @@ def page_html(t, ns, scored=(), record=None, *, overlay=None):
 def challenger_column(experiment, rankings):
     import pandas as pd
     import pos_tag_v59 as pt
+    if not experiment or not experiment.get('rows'):
+        return {'title': 'Experimental Model', 'rows': [],
+                'description': 'Chance to Score · estimated chance of at least one goal',
+                'source': 'No experimental forecast available for this slate.'}
     pmap = pt.pos_map(pd.DataFrame(rankings or []))
     lines = [{'rank': i, 'pid': pid, 'name': name, 'team': team,
               'pos': pt.lookup(pmap, pid, team, name) or '', 'stat': _pct(p)}
