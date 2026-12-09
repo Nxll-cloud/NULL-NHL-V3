@@ -2,6 +2,7 @@
 from collections import Counter as _mc_counter
 
 import matchup_display as _mc_ui
+import pp_lineups as _mc_pp
 
 # ============================================================ V5.4 Matchup Center
 def _mc_set_query(key):
@@ -52,6 +53,7 @@ st.markdown(v5.tab_head('NULL’S PLAYBOOK · MATCHUP CENTER','Matchup Center','
     chips=[(f'📅 {np_day}','muted'),(f'{len(mc.slate_games(np_games))} games','odds')]),unsafe_allow_html=True)
 _mc_games = vn.fill(mc.slate_games(np_games), _v56_scores)   # V5.8: arena per game (real NHL venue only)
 _mc_keys = [g['key'] for g in _mc_games]
+_mc_pp_index = _mc_pp.load(np_day, _mc_games)
 if 'v54_mc_game' not in st.session_state and hasattr(st, 'query_params'):
     try:
         _qp = st.query_params.get('matchup')
@@ -116,7 +118,7 @@ if _mc_games:
         for _t,_goalie in _v.get('goalies',{}).items():
             if _goalie:
                 _detail[_t]=_mc_ui.threats(_goalie,_t,_v['threats'][_t],SEASON,
-                    h2h.coverage_label(SEASON,games=_d.get('games',0)),_v59_pmark(_goalie),_mc_meta)
+                    h2h.coverage_label(SEASON,games=_d.get('games',0)),_v59_pmark(_goalie),_mc_meta,_mc_pp_index,_g)
         _pair_summary=_slate_summary.set_index('Team').loc[list(_teams)].reset_index()
         _pair_grid=_mc_goalie_grid(_pair_summary,_slate_goalies,_detail,ranked=False)
         _score=_mc_scores.get(_g['key'])
@@ -126,7 +128,7 @@ if _mc_games:
         else:
             _banner=format_game_time(_g['start'])
         st.markdown(_mc_ui.game_card(_g,_banner,vn.label(_g.get('venue')),
-            _v,_pair_grid,_mc_meta),unsafe_allow_html=True)
+            _v,_pair_grid,_mc_meta,_mc_pp_index),unsafe_allow_html=True)
         if _g['key'] != _sel_key:
             st.button(f"Open {_teams[0]} at {_teams[1]} matchup details",
                 key=f'v54_mc_open_game_{_g["key"]}', on_click=_mc_open, args=(_g['key'],))
@@ -190,7 +192,7 @@ elif _game is not None:
         _mc_extra[_opp] = (ui.goalie_spotlight(_opp, pgk.match_stats(_s, _gk_rows), 'starter', _s, _s.get('fetched_at')) if _known else '')
         _mc_extra[_opp] += ui.goalie_spotlight(_opp, mc.leakiest_goalie(_gk_rows, _opp), 'leaky', starter_known=_known)
         _list = _targets.get(_team, [])
-        _cards = ''.join(_mc_ui.target_card(i, p, _team, SEASON, _mc_meta) for i,p in enumerate(_list,1))
+        _cards = ''.join(_mc_ui.target_card(i, p, _team, SEASON, _mc_meta, _mc_pp_index, _game) for i,p in enumerate(_list,1))
         if not _cards:
             _cards = '<p>Player targets appear once this slate’s rankings load.</p>' if not np_ready else '<p>No ranked players for this team.</p>'
         _target_panels.append('<section class="mc-target-side">'+_target_head+_cards+'</section>')
@@ -220,7 +222,7 @@ elif _game is not None:
             _v56_c=gboard.coverage_label(_v56_c,list(_v69_d.values()))
         for _t, _goalie in _v56_v['goalies'].items():
             if _goalie:
-                _mc_threat_html[_t]=_mc_ui.threats(_goalie,_t,_v56_v['threats'][_t],SEASON,_v56_c,_v59_pmark(_goalie),_mc_meta)
+                _mc_threat_html[_t]=_mc_ui.threats(_goalie,_t,_v56_v['threats'][_t],SEASON,_v56_c,_v59_pmark(_goalie),_mc_meta,_mc_pp_index,_game)
     st.markdown(ui.section('Goalies: Goals Allowed & Opposing Threats',
         'Team season totals · expand for the starter, season breakdown and opposing shooters','🧤','warn'),unsafe_allow_html=True)
     st.markdown(_mc_goalie_grid(gk.team_summary(_gk_rows,(_game['away'],_game['home'])),_gk_rows,_mc_threat_html,_mc_extra,ranked=False),unsafe_allow_html=True)

@@ -93,3 +93,21 @@ def test_lower_overlay_widgets_and_primary_views_still_interact(monkeypatch):
     assert not app.exception and any('Edmonton Oilers' in e.value for e in app.markdown)
     app.radio(key='v48_view').set_value('By Game').run()
     assert not app.exception and _game_board(app) == original
+
+
+def test_projected_pp_badge_does_not_change_numbers_picks(monkeypatch):
+    import pp_lineups
+    from datetime import datetime, timezone
+
+    baseline = _game_board(_app(monkeypatch))
+    game = {'Game ID': 2026020123, 'Away': 'EDM', 'Home': 'LAK', 'Start (UTC)': '2026-11-09T23:00:00Z'}
+    projections = pp_lineups.Projections([game], [
+        {'game_id': 2026020123, 'team': 'EDM', 'player_id': 8478402,
+         'unit': 1, 'updated_at': '2026-11-09T15:00:00Z', 'source': 'Test lineup'},
+    ], now=datetime(2026, 11, 9, 16, tzinfo=timezone.utc))
+    monkeypatch.setattr(pp_lineups, 'load', lambda *a: projections)
+    badges = _game_board(_app(monkeypatch))
+    assert badges.count('Projected PP1') == 1
+    assert 'Connor McDavid' in badges[:badges.index('Projected PP1')]
+    assert [badges.count(m) for m in ('TOP PICK', 'RUNNER-UP')] == [
+        baseline.count(m) for m in ('TOP PICK', 'RUNNER-UP')]

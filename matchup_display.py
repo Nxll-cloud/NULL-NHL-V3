@@ -22,7 +22,7 @@ def player_metadata(ranked):
             for r in ranked[cols].to_dict('records') if v5.pid_str(r.get('Player ID'))}
 
 
-def player_label(record, team, metadata):
+def player_label(record, team, metadata, pp=None, game=None):
     row = metadata.get((v5.team_code(team), v5.pid_str(record.get('player_id') or record.get('pid'))), {})
     number = jersey.norm(record.get('jersey'))
     if number is None:
@@ -30,16 +30,18 @@ def player_label(record, team, metadata):
     code = pos.code(record.get('position') or record.get('pos')) or pos.code(row.get('Position'))
     chips = (f'<span class="mc-number" aria-label="Jersey number {number}">#{number}</span>' if number is not None else '')
     chips += (f'<span class="mc-position" title="{pos.LABEL[code]}">{code}</span>' if code else '')
+    if pp and game:
+        chips += pp.badge(game, team, record.get("player_id") or record.get("pid"))
     return (f'<span class="mc-player-label"><b>{ui.esc(record.get("player") or record.get("name") or "")}</b>'
             + (f'<span class="mc-player-meta">{chips}</span>' if chips else '') + '</span>')
 
 
-def target_card(rank, record, team, season, metadata):
+def target_card(rank, record, team, season, metadata, pp=None, game=None):
     badges = ''.join(ui.badge(t, b) for t, b in record.get('badges', ()))
     srank = f"Stat rank #{record['stat_rank']}" if record.get('stat_rank') else 'Unranked'
     return (f'<div class="np-mt mc-target"><span class="np-trow-rank">{int(rank)}</span>'
             f'{ui.avatar(ui.mug_url(team, record.get("player_id"), season), "sm")}'
-            f'<div class="np-mt-info">{player_label(record, team, metadata)}'
+            f'<div class="np-mt-info">{player_label(record, team, metadata, pp, game)}'
             f'<small>Form {ui.format_form_pct(record.get("form"))} · {srank} · {int(record.get("matches") or 0)} matches</small>'
             f'<div class="np-lead-badges">{badges}</div></div></div>')
 
@@ -62,9 +64,9 @@ def goalie_card(summary, goalies, threat_html='', position=None, extra=''):
             f'<h4>Goalie vs opposing threats</h4><div class="v55 v55-app" data-theme="{v5.theme()}">{detail}</div></div></details>')
 
 
-def threats(goalie, team, shooters, season, coverage, pos_mark, metadata):
+def threats(goalie, team, shooters, season, coverage, pos_mark, metadata, pp=None, game=None):
     return v56.goalie_threats(goalie, team, shooters, season, coverage, pos_mark=pos_mark,
-                             shooter_label=lambda r: player_label(r, r.get('team'), metadata))
+                             shooter_label=lambda r: player_label(r, r.get('team'), metadata, pp, game))
 
 
 def game_top_threat(view):
@@ -86,7 +88,7 @@ def game_top_threat(view):
     return min(candidates, key=lambda x: x[:3])[-1] if candidates else None
 
 
-def game_card(game, time_label, venue_label, view, goalie_grid, metadata):
+def game_card(game, time_label, venue_label, view, goalie_grid, metadata, pp=None):
     """Always-visible ranking summary and team cards for one matchup only."""
     away, home = game['away'], game['home']
     heading = (f'{v5.logo(away, "lg")}<span>{v5.esc(away)} at {v5.esc(home)}</span>{v5.logo(home, "lg")}')
@@ -102,7 +104,7 @@ def game_card(game, time_label, venue_label, view, goalie_grid, metadata):
         h2h = pick.get('h2h') or {}
         if h2h.get('sog') and h2h.get('goals') is not None:
             evidence += f' · H2H: {int(h2h["goals"])} G on {int(h2h["sog"])} SOG'
-        lead = f'{player_label(pick, pick["team"], metadata)}<small>{evidence}</small>'
+        lead = f'{player_label(pick, pick["team"], metadata, pp, game)}<small>{evidence}</small>'
     else:
         lead = '<small>No ranked scoring threat available for this game.</small>'
     return (f'<section class="mc-game-card" data-mc-game="{v5.esc(game["key"])}">'

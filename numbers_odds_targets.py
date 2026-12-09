@@ -198,7 +198,7 @@ CSS = """<style>
 </style>"""
 
 
-def section_html(games, source=''):
+def section_html(games, source='', pp=None):
     e = lambda v: escape(_text(v))
     groups = []
     for game in games:
@@ -231,7 +231,8 @@ def section_html(games, source=''):
                              f'{e(d["long_book"])} {odds.price_label(d["long_price"])}'
                              f'{" · check line" if d["check_line"] else ""}')
             flag_html = ''.join(f'<small class="npo-flag">{flag}</small>' for flag in flags)
-            rows.append(f'<li><b>{e(r["player"])}{e(jersey)}</b>'
+            pp_tag = pp.badge(game, r.get("team"), r.get("player_id")) if pp else ""
+            rows.append(f'<li><b>{e(r["player"])}{e(jersey)}</b>{pp_tag}'
                         f'<span class="npo-chance">{e(model)}</span>'
                         f'<details class="npo-detail"><summary>Why this pick? Odds &amp; matchup</summary>'
                         f'<small>{e(matchup_note)}</small>'

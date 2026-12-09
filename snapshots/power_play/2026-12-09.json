@@ -1,0 +1,397 @@
+{
+  "day": "2026-12-09",
+  "players": [
+    {
+      "game_id": 2026020496,
+      "team": "DET",
+      "player_id": 8478042,
+      "unit": 1,
+      "updated_at": "2026-12-08T17:18:08Z",
+      "source": "Daily Faceoff"
+    },
+    {
+      "game_id": 2026020496,
+      "team": "DET",
+      "player_id": 8484471,
+      "unit": 1,
+      "updated_at": "2026-12-08T17:18:08Z",
+      "source": "Daily Faceoff"
+    },
+    {
+      "game_id": 2026020496,
+      "team": "DET",
+      "player_id": 8482078,
+      "unit": 1,
+      "updated_at": "2026-12-08T17:18:08Z",
+      "source": "Daily Faceoff"
+    },
+    {
+      "game_id": 2026020496,
+      "team": "DET",
+      "player_id": 8479337,
+      "unit": 1,
+      "updated_at": "2026-12-08T17:18:08Z",
+      "source": "Daily Faceoff"
+    },
+    {
+      "game_id": 2026020496,
+      "team": "DET",
+      "player_id": 8481542,
+      "unit": 1,
+      "updated_at": "2026-12-08T17:18:08Z",
+      "source": "Daily Faceoff"
+    },
+    {
+      "game_id": 2026020496,
+      "team": "DET",
+      "player_id": 8483464,
+      "unit": 2,
+      "updated_at": "2026-12-08T17:18:08Z",
+      "source": "Daily Faceoff"
+    },
+    {
+      "game_id": 2026020496,
+      "team": "DET",
+      "player_id": 8477456,
+      "unit": 2,
+      "updated_at": "2026-12-08T17:18:08Z",
+      "source": "Daily Faceoff"
+    },
+    {
+      "game_id": 2026020496,
+      "team": "DET",
+      "player_id": 8477429,
+      "unit": 2,
+      "updated_at": "2026-12-08T17:18:08Z",
+      "source": "Daily Faceoff"
+    },
+    {
+      "game_id": 2026020496,
+      "team": "DET",
+      "player_id": 8481523,
+      "unit": 2,
+      "updated_at": "2026-12-08T17:18:08Z",
+      "source": "Daily Faceoff"
+    },
+    {
+      "game_id": 2026020496,
+      "team": "DET",
+      "player_id": 8475753,
+      "unit": 2,
+      "updated_at": "2026-12-08T17:18:08Z",
+      "source": "Daily Faceoff"
+    },
+    {
+      "game_id": 2026020496,
+      "team": "NJD",
+      "player_id": 8478414,
+      "unit": 1,
+      "updated_at": "2026-12-08T14:46:55Z",
+      "source": "Daily Faceoff"
+    },
+    {
+      "game_id": 2026020496,
+      "team": "NJD",
+      "player_id": 8480002,
+      "unit": 1,
+      "updated_at": "2026-12-08T14:46:55Z",
+      "source": "Daily Faceoff"
+    },
+    {
+      "game_id": 2026020496,
+      "team": "NJD",
+      "player_id": 8477015,
+      "unit": 1,
+      "updated_at": "2026-12-08T14:46:55Z",
+      "source": "Daily Faceoff"
+    },
+    {
+      "game_id": 2026020496,
+      "team": "NJD",
+      "player_id": 8481559,
+      "unit": 1,
+      "updated_at": "2026-12-08T14:46:55Z",
+      "source": "Daily Faceoff"
+    },
+    {
+      "game_id": 2026020496,
+      "team": "NJD",
+      "player_id": 8482684,
+      "unit": 1,
+      "updated_at": "2026-12-08T14:46:55Z",
+      "source": "Daily Faceoff"
+    },
+    {
+      "game_id": 2026020496,
+      "team": "NJD",
+      "player_id": 8476474,
+      "unit": 2,
+      "updated_at": "2026-12-08T14:46:55Z",
+      "source": "Daily Faceoff"
+    },
+    {
+      "game_id": 2026020496,
+      "team": "NJD",
+      "player_id": 8478542,
+      "unit": 2,
+      "updated_at": "2026-12-08T14:46:55Z",
+      "source": "Daily Faceoff"
+    },
+    {
+      "game_id": 2026020496,
+      "team": "NJD",
+      "player_id": 8482146,
+      "unit": 2,
+      "updated_at": "2026-12-08T14:46:55Z",
+      "source": "Daily Faceoff"
+    },
+    {
+      "game_id": 2026020496,
+      "team": "NJD",
+      "player_id": 8481721,
+      "unit": 2,
+      "updated_at": "2026-12-08T14:46:55Z",
+      "source": "Daily Faceoff"
+    },
+    {
+      "game_id": 2026020496,
+      "team": "NJD",
+      "player_id": 8476462,
+      "unit": 2,
+      "updated_at": "2026-12-08T14:46:55Z",
+      "source": "Daily Faceoff"
+    },
+    {
+      "game_id": 2026020497,
+      "team": "TOR",
+      "player_id": 8480893,
+      "unit": 1,
+      "updated_at": "2026-12-08T17:16:49Z",
+      "source": "Daily Faceoff"
+    },
+    {
+      "game_id": 2026020497,
+      "team": "TOR",
+      "player_id": 8475166,
+      "unit": 1,
+      "updated_at": "2026-12-08T17:16:49Z",
+      "source": "Daily Faceoff"
+    },
+    {
+      "game_id": 2026020497,
+      "team": "TOR",
+      "player_id": 8477939,
+      "unit": 1,
+      "updated_at": "2026-12-08T17:16:49Z",
+      "source": "Daily Faceoff"
+    },
+    {
+      "game_id": 2026020497,
+      "team": "TOR",
+      "player_id": 8478178,
+      "unit": 1,
+      "updated_at": "2026-12-08T17:16:49Z",
+      "source": "Daily Faceoff"
+    },
+    {
+      "game_id": 2026020497,
+      "team": "TOR",
+      "player_id": 8479318,
+      "unit": 1,
+      "updated_at": "2026-12-08T17:16:49Z",
+      "source": "Daily Faceoff"
+    },
+    {
+      "game_id": 2026020497,
+      "team": "TOR",
+      "player_id": 8484158,
+      "unit": 2,
+      "updated_at": "2026-12-08T17:16:49Z",
+      "source": "Daily Faceoff"
+    },
+    {
+      "game_id": 2026020497,
+      "team": "TOR",
+      "player_id": 8477426,
+      "unit": 2,
+      "updated_at": "2026-12-08T17:16:49Z",
+      "source": "Daily Faceoff"
+    },
+    {
+      "game_id": 2026020497,
+      "team": "TOR",
+      "player_id": 8478458,
+      "unit": 2,
+      "updated_at": "2026-12-08T17:16:49Z",
+      "source": "Daily Faceoff"
+    },
+    {
+      "game_id": 2026020497,
+      "team": "TOR",
+      "player_id": 8476853,
+      "unit": 2,
+      "updated_at": "2026-12-08T17:16:49Z",
+      "source": "Daily Faceoff"
+    },
+    {
+      "game_id": 2026020497,
+      "team": "TOR",
+      "player_id": 8483565,
+      "unit": 2,
+      "updated_at": "2026-12-08T17:16:49Z",
+      "source": "Daily Faceoff"
+    },
+    {
+      "game_id": 2026020497,
+      "team": "DAL",
+      "player_id": 8482740,
+      "unit": 1,
+      "updated_at": "2026-12-08T17:49:39Z",
+      "source": "Daily Faceoff"
+    },
+    {
+      "game_id": 2026020497,
+      "team": "DAL",
+      "player_id": 8478449,
+      "unit": 1,
+      "updated_at": "2026-12-08T17:49:39Z",
+      "source": "Daily Faceoff"
+    },
+    {
+      "game_id": 2026020497,
+      "team": "DAL",
+      "player_id": 8478420,
+      "unit": 1,
+      "updated_at": "2026-12-08T17:49:39Z",
+      "source": "Daily Faceoff"
+    },
+    {
+      "game_id": 2026020497,
+      "team": "DAL",
+      "player_id": 8480036,
+      "unit": 1,
+      "updated_at": "2026-12-08T17:49:39Z",
+      "source": "Daily Faceoff"
+    },
+    {
+      "game_id": 2026020497,
+      "team": "DAL",
+      "player_id": 8480027,
+      "unit": 1,
+      "updated_at": "2026-12-08T17:49:39Z",
+      "source": "Daily Faceoff"
+    },
+    {
+      "game_id": 2026020497,
+      "team": "DAL",
+      "player_id": 8473994,
+      "unit": 2,
+      "updated_at": "2026-12-08T17:49:39Z",
+      "source": "Daily Faceoff"
+    },
+    {
+      "game_id": 2026020497,
+      "team": "DAL",
+      "player_id": 8484829,
+      "unit": 2,
+      "updated_at": "2026-12-08T17:49:39Z",
+      "source": "Daily Faceoff"
+    },
+    {
+      "game_id": 2026020497,
+      "team": "DAL",
+      "player_id": 8475794,
+      "unit": 2,
+      "updated_at": "2026-12-08T17:49:39Z",
+      "source": "Daily Faceoff"
+    },
+    {
+      "game_id": 2026020497,
+      "team": "DAL",
+      "player_id": 8481581,
+      "unit": 2,
+      "updated_at": "2026-12-08T17:49:39Z",
+      "source": "Daily Faceoff"
+    },
+    {
+      "game_id": 2026020497,
+      "team": "DAL",
+      "player_id": 8476902,
+      "unit": 2,
+      "updated_at": "2026-12-08T17:49:39Z",
+      "source": "Daily Faceoff"
+    },
+    {
+      "game_id": 2026020498,
+      "team": "SJS",
+      "player_id": 8486103,
+      "unit": 1,
+      "updated_at": "2026-12-08T19:40:25Z",
+      "source": "Daily Faceoff"
+    },
+    {
+      "game_id": 2026020498,
+      "team": "SJS",
+      "player_id": 8477505,
+      "unit": 1,
+      "updated_at": "2026-12-08T19:40:25Z",
+      "source": "Daily Faceoff"
+    },
+    {
+      "game_id": 2026020498,
+      "team": "SJS",
+      "player_id": 8475726,
+      "unit": 1,
+      "updated_at": "2026-12-08T19:40:25Z",
+      "source": "Daily Faceoff"
+    },
+    {
+      "game_id": 2026020498,
+      "team": "SJS",
+      "player_id": 8484801,
+      "unit": 1,
+      "updated_at": "2026-12-08T19:40:25Z",
+      "source": "Daily Faceoff"
+    },
+    {
+      "game_id": 2026020498,
+      "team": "SJS",
+      "player_id": 8484152,
+      "unit": 1,
+      "updated_at": "2026-12-08T19:40:25Z",
+      "source": "Daily Faceoff"
+    },
+    {
+      "game_id": 2026020498,
+      "team": "SJS",
+      "player_id": 8480748,
+      "unit": 2,
+      "updated_at": "2026-12-08T19:40:25Z",
+      "source": "Daily Faceoff"
+    },
+    {
+      "game_id": 2026020498,
+      "team": "SJS",
+      "player_id": 8485402,
+      "unit": 2,
+      "updated_at": "2026-12-08T19:40:25Z",
+      "source": "Daily Faceoff"
+    },
+    {
+      "game_id": 2026020498,
+      "team": "SJS",
+      "player_id": 8475200,
+      "unit": 2,
+      "updated_at": "2026-12-08T19:40:25Z",
+      "source": "Daily Faceoff"
+    },
+    {
+      "game_id": 2026020498,
+      "team": "SJS",
+      "player_id": 8484227,
+      "unit": 2,
+      "updated_at": "2026-12-08T19:40:25Z",
+      "source": "Daily Faceoff"
+    }
+  ]
+}

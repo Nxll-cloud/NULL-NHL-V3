@@ -6,6 +6,7 @@ Historical logs and the other models remain independent."""
 import prediction_models_v59 as pmv
 import firstgoal_v60 as fgv
 import numbers_odds_targets as _npo
+import pp_lineups as _pm_pp
 import scoring_drought_watch as _sdw
 import twogoal_v74 as tgw   # V7.4: Two-Goal Watch (heuristic, display only)
 
@@ -103,7 +104,8 @@ try:
                         books_rec=next((r for r in _pm_books if r.get('day') == np_day), None),
                         books_live=_pm_market, include_blend=False)
     _pm_overlay = _npo.section_html(_npo.build(globals().get('_nb_all'), globals().get('_games_num') or _pm_games,
-                                              globals().get('_v56_results'), _pm_market), _pm_market.get('source'))
+                                              globals().get('_v56_results'), _pm_market), _pm_market.get('source'),
+                                    pp=_pm_pp.load(np_day, _pm_games or globals().get('_games_num') or []))
     # V6.0: tonight's scorer record (scorers_tonight_v58), refreshed from the live play-by-play every run (25 s PBP cache,
     # 45 s watcher while a game is live) and never inside the 10-minute caches above; badges match by player ID.
     _pm_sc_rec = sctn.active(st.session_state, np_day)
