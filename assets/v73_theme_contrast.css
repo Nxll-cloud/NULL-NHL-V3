@@ -95,3 +95,36 @@ html:has(.v55-theme-flag[data-theme=contrast]) .stApp [data-testid="stTabs"] [ro
 html:has(.v55-theme-flag[data-theme=contrast]) .stApp .stTabs [aria-selected="true"] p{
  color:#000!important;background:#fff!important}
 /* ===== end V7.3 theme contrast layer ===== */
+
+/* Pair native control surfaces and text, including menus rendered outside .stApp. */
+html:has(.v55-theme-flag){
+ --control-bg:#121a2c;--control-ink:#f4f7ff;--control-line:#8393b7;
+ --control-active:#bdeeff;--control-active-ink:#101a30;--control-focus:#7eeaff}
+html:has(.v55-theme-flag[data-theme=light]){
+ --control-bg:#fff;--control-ink:#0b1226;--control-line:#586987;
+ --control-active:#d9efff;--control-active-ink:#0b2239;--control-focus:#005a91}
+html:has(.v55-theme-flag[data-theme=contrast]){
+ --control-bg:#000;--control-ink:#fff;--control-line:#fff;
+ --control-active:#fff;--control-active-ink:#000;--control-focus:#00f0ff}
+html:has(.v55-theme-flag) .st-key-v55_theme button[role="radio"]{
+ background:var(--control-bg)!important;color:var(--control-ink)!important;border-color:var(--control-line)!important;
+ min-height:44px;max-width:100%;white-space:normal}
+html:has(.v55-theme-flag) .st-key-v55_theme button[role="radio"] :is(p,span){color:inherit!important;white-space:normal}
+html:has(.v55-theme-flag) .st-key-v55_theme button[role="radio"]:is([aria-checked="true"],:hover){
+ background:var(--control-active)!important;color:var(--control-active-ink)!important}
+html:has(.v55-theme-flag) .st-key-v55_theme button[role="radio"]:focus-visible{
+ outline:2px solid var(--control-focus)!important;outline-offset:2px}
+html:has(.v55-theme-flag) .st-key-v55_theme [data-testid="stButtonGroup"]{flex-wrap:wrap;gap:4px}
+html:has(.v55-theme-flag) :is([data-testid="stSelectbox"],[data-testid="stMultiSelect"]) [role="group"][data-rac]:has(input[role="combobox"]){
+ background:var(--control-bg)!important;color:var(--control-ink)!important;border-color:var(--control-line)!important}
+html:has(.v55-theme-flag) :is([data-testid="stSelectbox"],[data-testid="stMultiSelect"]) input[role="combobox"]{
+ background:var(--control-bg)!important;color:var(--control-ink)!important;caret-color:var(--control-ink)}
+html:has(.v55-theme-flag) :is([data-testid="stSelectbox"],[data-testid="stMultiSelect"]) input[role="combobox"]::placeholder{color:var(--control-ink);opacity:.8}
+html:has(.v55-theme-flag) :is([data-testid="stSelectbox"],[data-testid="stMultiSelect"]) [role="group"][data-rac] > button{
+ background:var(--control-bg)!important;color:var(--control-ink)!important}
+html:has(.v55-theme-flag) [role="listbox"]{background:var(--control-bg)!important;color:var(--control-ink)!important}
+html:has(.v55-theme-flag) [role="listbox"] [role="option"]{
+ background:var(--control-bg)!important;color:var(--control-ink)!important}
+html:has(.v55-theme-flag) [role="listbox"] [role="option"] :is(div,p,span){color:inherit!important;background:transparent!important}
+html:has(.v55-theme-flag) [role="listbox"] [role="option"]:is([aria-selected="true"],[data-focused="true"],[data-hovered="true"],:hover){
+ background:var(--control-active)!important;color:var(--control-active-ink)!important}
