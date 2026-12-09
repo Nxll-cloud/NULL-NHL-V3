@@ -477,3 +477,11 @@
 /* PP projection badges stay in flow and never take player-name width. */
 .np-ppunit{display:inline-block;box-sizing:border-box;width:max-content;max-width:100%;padding:2px 6px;border:1px solid currentColor;border-radius:6px;color:var(--ink,inherit);font-size:.8125rem;font-weight:700;line-height:1.3;white-space:normal;overflow-wrap:anywhere}
 .npr-id > .np-ppunit{display:block;margin-top:3px}
+
+/* Price marker is separate from best/off colors and readable without color alone. */
+.v61-obd .obd-mgm333{display:inline-block;color:#f1dcff;background:#42245b;border:1px solid currentColor;border-radius:6px;padding:2px 6px;font:700 .8125rem/1.25 var(--fb);white-space:normal;overflow-wrap:anywhere}
+.v61-obd .obd-t td.obd-mgm333-price{outline:2px solid #cb99f2;outline-offset:-3px}
+.v55[data-theme=light] .v61-obd .obd-mgm333{color:#542378;background:#f2e4ff}
+.v55[data-theme=light] .v61-obd .obd-t td.obd-mgm333-price{outline-color:#672b8a}
+.v55[data-theme=contrast] .v61-obd .obd-mgm333{color:#fff;background:#000}
+.v55[data-theme=contrast] .v61-obd .obd-t td.obd-mgm333-price{outline-color:#fff}

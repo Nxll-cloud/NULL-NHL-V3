@@ -14,7 +14,7 @@ Books actually covered (see odds_scorers_v59 + app.py np_live_odds_cached):
     Bet, Pinnacle, Novig ... as PropLine posts them; Caesars, bet365 and Circa only on PropLine plans of $39/month+), and
     only when PROPLINE_API_KEY is in Streamlit secrets.
   * Otherwise ESPN's free public feed = DraftKings only (one book: "consensus" is then DraftKings' no-vig price).
-The workflow has no odds key, so frozen nights use the ESPN (DraftKings) source; the record says which.
+The workflow reuses the latest eligible Paper Log quotes, with an ESPN DraftKings fallback.
 
 Log: snapshots/accuracy_books/<day>.json, frozen pre-game by the nightly workflow (`books_picks_v59.py update`, the
 step right after the accuracy and blend freezes in precompute.yml), re-frozen at most every REFREEZE_MIN minutes until first puck drop,
@@ -134,10 +134,40 @@ def save(rec, root=None):
     return p
 
 
-def update(now=None, snap_root=None, root=None, acc_root=None, fetch=None, log=print):
-    """Freeze tonight pre-game (ESPN DraftKings via odds_scorers_v59.load; api_quotes=None, so never a PropLine
-    request), then score past frozen nights from the accuracy entry. ``fetch(day, idx)`` = odds_scorers espn_fetch
-    (tests inject one). Never raises."""
+def from_paper(day, paper, first_start, now):
+    """Reuse one coherent pregame PropLine scan; do not blend quotes from different times."""
+    import paper_log_v63 as pl
+    limit = min(now, first_start)
+    scans = [(acc._iso(at), at) for at, source in (paper or {}).get('scans') or []
+             if source == 'propline' and acc._iso(at) and acc._iso(at) <= limit and acc._iso(at) < first_start]
+    if not scans:
+        return None
+    _, stamp = max(scans)
+    quotes = []
+    for player in pl.expanded(paper):
+        if not player:
+            continue
+        close = player.get('close') or {}
+        if close.get('at') != stamp or close.get('source') != 'propline':
+            continue
+        game = (paper.get('games') or {}).get(player.get('gid')) or {}
+        if not game.get('home') or not game.get('away'):
+            continue
+        for book, price in (close.get('book_prices') or {}).items():
+            quotes.append({'pid': _pid(player['pid']), 'player': player['name'], 'team': player['team'],
+                           'position': player['pos'], 'game': f'{game["away"]} @ {game["home"]}',
+                           'book': book, 'american': price, 'updated': stamp})
+    data = oddsc._done({'day': day, 'source': 'PropLine · saved Paper Log scan'}, quotes)
+    return data if data['rows'] else None
+
+
+def _multi_source(record):
+    return bool(record and str(record.get('source') or '').startswith('PropLine')
+                and len(record.get('books') or ()) > 1)
+
+
+def update(now=None, snap_root=None, root=None, acc_root=None, fetch=None, log=print, paper_fetch=None):
+    """Reuse the pregame Paper Log scan, fall back to ESPN, and settle historic picks."""
     now = now or datetime.now(timezone.utc)
     snap_root = snap_root or acc.SNAP_DIR
     acc_root = acc_root or acc.LOG_DIR
@@ -148,17 +178,21 @@ def update(now=None, snap_root=None, root=None, acc_root=None, fetch=None, log=p
         fs = acc.first_start(snap) if snap else None
         cur = load(today, root)
         fresh = cur and acc._iso(cur['frozen_at']) and now - acc._iso(cur['frozen_at']) < timedelta(minutes=REFREEZE_MIN)
-        if snap and fs and now < fs and acc.is_pregame(snap) and snap.get('rankings') and not fresh:
-            data = oddsc.load(today, snap.get('games') or [], snap['rankings'], None, fetch, now)
-            if data.get('rows'):
+        if snap and fs and now < fs and acc.is_pregame(snap) and snap.get('rankings'):
+            if paper_fetch is None:
+                from paper_log_v63 import load as paper_fetch
+            data = from_paper(today, paper_fetch(today), fs, now)
+            if fresh and not (_multi_source(data) and not _multi_source(cur)):
+                data = None
+            elif not data and not _multi_source(cur):
+                data = oddsc.load(today, snap.get('games') or [], snap['rankings'], None, fetch, now)
+            if data and data.get('rows') and (not _multi_source(cur) or _multi_source(data)):
                 new = build(data, today, fs.isoformat(timespec='seconds'), now)
-                if not cur or [t[:6] for t in cur['top']] != [t[:6] for t in new['top']] or cur['source'] != new['source']:
+                if not cur or any(cur.get(k) != new.get(k) for k in ('top', 'rows', 'source', 'books')):
                     save(new, root)
                     done.append(f'froze {today} ({new["source"]})')
                 else:
                     done.append(f'{today} unchanged')
-            else:
-                done.append(f'{today}: no book prices ({"; ".join(data.get("warnings") or [])[:120]})')
     except Exception as exc:
         log(f'books: freeze skipped ({type(exc).__name__}: {exc})')
     for rec in load_all(root):
@@ -190,10 +224,12 @@ def prune(keep_days=KEEP_DAYS, today=None, root=None, dry_run=False):
     return out
 
 
-def tonight_rows(day, rec=None, live=None):
+def tonight_rows(day, rec=None, live=None, *, pregame=False):
     """-> {'source', 'rows': [{'rank','pid','name','team','pos','stat','layers'}]}: the frozen record for `day`, else
     the app's already-loaded _np_odds_scorers (no extra fetch), else empty."""
-    if rec and rec.get('day') == day and rec.get('top'):
+    if pregame and live and live.get('day') == day and _multi_source(live) and live.get('rows') and not _multi_source(rec):
+        src, items = f'current · {live.get("source")}', picks(live['rows'])
+    elif rec and rec.get('day') == day and rec.get('top'):
         src, items = f'frozen pre-game · {rec.get("source")}', [
             {'pid': t[0], 'player': t[1], 'team': t[2], 'position': t[3], 'consensus': t[4], 'n_books': t[5],
              'best': {'book': t[6], 'american': t[7]}, 'books': t[8]} for t in rec['top']]

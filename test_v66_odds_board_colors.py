@@ -62,7 +62,7 @@ def test_row_discrepancy_filter_uses_cell_marks():
 
 def test_defaults_and_html_hides_cents_column():
     assert ob.TIGHT_DEFAULT == 5 and ob.DISC_DEFAULT == 20 and ob.RED_DEFAULT == 40
-    assert ob.FLAG_FILTERS == ('All', 'Discrepancy', 'Tight only')
+    assert ob.FLAG_FILTERS == ('All', 'Discrepancy', 'Tight only', 'BetMGM +333')
     h = ob.table_html(
         [{'game_key': 'g', 'away': 'CAR', 'home': 'NYR', 'start': '2026-11-22T17:30:00Z', 'kind': 'prop',
           'market': 'Anytime goal', 'label': 'Artemi Panarin', 'order': 0,

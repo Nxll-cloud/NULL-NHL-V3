@@ -290,7 +290,7 @@ def test_css_responsive_narrow_and_wide_min_font_no_overflow():
 def test_tab_wires_section_behind_flag():
     src = (HERE / 'tabs' / 'predmodels.py').read_text()
     assert 'np_flags.show_two_goal_watch(st.secrets)' in src and 'tgw.section_html' in src and 'tgw.build' in src
-    assert src.index('show_two_goal_watch') > src.index('pmv.page_html(')
+    assert src.index('show_two_goal_watch') > src.index('pmv.compact_picks_html(')
 
 
 # ---- flag ----------------------------------------------------------------------------------------------------------------------

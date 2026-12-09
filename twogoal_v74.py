@@ -107,7 +107,13 @@ def parse_game_log(payload, day):
         if not d or d >= str(day) or gid in seen or goals < 0 or shots < 0:
             continue
         seen.add(gid)
-        out.append({'game_id': gid, 'date': d, 'goals': goals, 'shots': shots})
+        row = {'game_id': gid, 'date': d, 'goals': goals, 'shots': shots}
+        raw_toi = str(g.get('toi') or '')
+        if ':' in raw_toi:
+            minutes, seconds = raw_toi.split(':', 1)
+            if minutes.isdecimal() and seconds.isdecimal() and int(seconds) < 60:
+                row['toi_seconds'] = 60 * int(minutes) + int(seconds)
+        out.append(row)
     return sorted(out, key=lambda r: (r['date'], r['game_id']))
 
 

@@ -121,7 +121,8 @@ def market_title(market_filter):
     return MARKET_TITLES.get(market_filter, '')
 LINE_FILTERS = {'Moneyline': ('Moneyline',), 'Puck line': ('Puck line',), 'Total': ('Total',),
                 'All game lines': ('Moneyline', 'Puck line', 'Total'), 'Everything': ('Moneyline', 'Puck line', 'Total')}
-FLAG_FILTERS = ('All', 'Discrepancy', 'Tight only')
+MGM_333_FILTER = 'BetMGM +333'
+FLAG_FILTERS = ('All', 'Discrepancy', 'Tight only', MGM_333_FILTER)
 GAME_ALL = 'All games'
 TEAM_ALL = 'All teams'
 STATE_FILTERS = (GAME_ALL, 'Pre-game only')
@@ -1084,6 +1085,10 @@ def _row_has_disc(prices, disc=DISC_DEFAULT, red=RED_DEFAULT):
     return any(m in ('amber', 'red') for m in classify_books(prices, disc=disc, red=red).values())
 
 
+def is_mgm_333(row):
+    return row.get('kind') == 'prop' and (row.get('prices') or {}).get('BetMGM') == 333
+
+
 def filter_rows(rows, flag_filter='All', search='', game_key='', pregame_only=False):
     want_disc = flag_filter == 'Discrepancy'
     want_legacy_tight = flag_filter == 'Tight'   # paper-log / older callers: flag() with TIGHT_DEFAULT
@@ -1095,6 +1100,8 @@ def filter_rows(rows, flag_filter='All', search='', game_key='', pregame_only=Fa
         if pregame_only and r.get('state') != 'pre':
             continue
         if want_game and r.get('game_key') != want_game:
+            continue
+        if flag_filter == MGM_333_FILTER and not is_mgm_333(r):
             continue
         if want_disc and not _row_has_disc(r['prices']):
             continue
@@ -1531,6 +1538,7 @@ def table_html(rows, book_cols, tight=TIGHT_DEFAULT, disc=DISC_DEFAULT, empty=No
     spark_chip = f'<span class="obd-k obd-spark">{_sym("⚡")} Notable</span>' if interesting else ''
     cons_chip = f'<span class="obd-k obd-cons">{_sym("🎯")} Tightest consensus</span>'
     fav_chip = f'<span class="obd-k obd-fav">{_sym("⭐")} Shortest-priced favorite</span>'
+    mgm_chip = '<span class="obd-k obd-mgm333">BetMGM +333</span>' if (not empty and 'BetMGM' in book_cols and any(is_mgm_333(r) for r in rows or [])) else ''
     legend = (_lead('The full board', market).replace('class="obd-lead"', 'class="obd-lead obd-lead-board"') +
               '<p class="obd-leg-txt">Green = Best · Amber = Off · Red = Way off. '
               'A Tight badge means the books on that line agree closely. '
@@ -1540,7 +1548,7 @@ def table_html(rows, book_cols, tight=TIGHT_DEFAULT, disc=DISC_DEFAULT, empty=No
               'A best price stays green even when it is far from the others.</p>'
               '<div class="obd-leg"><span class="obd-k best">Best</span><span class="obd-k amber">Off</span>'
               '<span class="obd-k red">Way off</span><span class="obd-k tight">Tight</span>'
-              + cons_chip + fav_chip + spark_chip +
+              + cons_chip + fav_chip + spark_chip + mgm_chip +
               '<span class="obd-k na">— no price</span></div>')
     keys = {r.get('game_key') for r in (rows or []) if r.get('game_key')}
     if len(keys) == 1:
@@ -1567,6 +1575,7 @@ def table_html(rows, book_cols, tight=TIGHT_DEFAULT, disc=DISC_DEFAULT, empty=No
                            f'<small>{e(_time(r["start"]))}</small></th><td colspan="{ncol - 1}"></td></tr>')
             marks = classify_books(r['prices'], disc=disc, red=red)
             cells = []
+            mgm_match = 'BetMGM' in book_cols and is_mgm_333(r)
             for b in book_cols:
                 if b not in r['prices']:
                     cells.append('<td class="obd-na">—</td>')
@@ -1576,6 +1585,8 @@ def table_html(rows, book_cols, tight=TIGHT_DEFAULT, disc=DISC_DEFAULT, empty=No
                 label = _MARK_LABEL.get(mark, '')
                 badge = f'<span class="obd-mark">{e(label)}</span>' if label else ''
                 cls = mark or 'obd-px'
+                if mgm_match and b == 'BetMGM':
+                    cls += ' obd-mgm333-price'
                 cells.append(f'<td class="{cls}" title="{title}">{e(_p(r["prices"][b]))}{badge}</td>')
             is_tight = is_tight_cluster(r['prices'])
             row_cls = ' '.join(c for c in (
@@ -1594,7 +1605,8 @@ def table_html(rows, book_cols, tight=TIGHT_DEFAULT, disc=DISC_DEFAULT, empty=No
             # Fixed order next to the name: jersey, then 🎯, ⭐, ⚡. Tight and Best stay in the flags row underneath.
             rowmarks = f'<span class="obd-rowmarks">{cons_html}{fav_html}{spark_html}</span>' if (cons_html or fav_html or spark_html) else ''
             row_cls = ' '.join(c for c in (row_cls, 'notable' if is_spark else '') if c)
-            flags = f'<span class="obd-flags">{tight_html}{best_html}</span>' if (tight_html or best_html) else ''
+            mgm_html = '<span class="obd-mgm333">BetMGM +333</span>' if mgm_match else ''
+            flags = f'<span class="obd-flags">{mgm_html}{tight_html}{best_html}</span>' if (mgm_html or tight_html or best_html) else ''
             jn = r.get('jersey')
             jn_html = f'<span class="obd-jn">#{e(jn)}</span>' if jn is not None else ''
             trs.append(f'<tr class="obd-r {e(row_cls)}"><th class="obd-s" scope="row"><span class="obd-l"><span class="obd-name">{e(r["label"])}</span>{jn_html}{rowmarks}</span>'

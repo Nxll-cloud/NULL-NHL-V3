@@ -110,46 +110,64 @@ try:
     # 45 s watcher while a game is live) and never inside the 10-minute caches above; badges match by player ID.
     _pm_sc_rec = sctn.active(st.session_state, np_day)
     _pm_scored = [int(p) for p in ((_pm_sc_rec or {}).get('players') or {})]
-    v5.html_block(st, pmv.summary_html(_pm_ns, systems=_npo.VISIBLE_SYSTEMS))
-    st.markdown(v5.sec_head(f'Tonight’s top 10 · {pmv.acc.short_day(np_day)}',
-                            'Model = goal chance · NP = statistical rank (Form %) · Books = estimated no-vig consensus'),
-                unsafe_allow_html=True)
-    # Rendered with the plain streamlit module: the badges are placed by ID here, so the page-wide name pass must not add its own.
-    v5.html_block(getattr(st, '_st', st), pmv.page_html(_pm_t, _pm_ns, _pm_scored, _pm_sc_rec, overlay=_pm_overlay))
     try:
         _pm_due_games = _pm_games or globals().get('_games_num') or []
         _tg_context, _tg_pool, _tg_data, _tg_errors = _tg_inputs(np_day, _pm_rows, _pm_due_games)
         _sdw_groups = _sdw.build(_pm_rows, _tg_data, _pm_due_games)
-        v5.html_block(getattr(st, '_st', st), _sdw.section_html(_sdw_groups, len(_tg_data), len(_tg_pool)))
-    except Exception as _sdw_exc:
+        _pm_drought = _sdw.compact_html(_sdw_groups, bool(_tg_data))
+    except Exception:
         _tg_context, _tg_pool, _tg_data, _tg_errors = {}, (), {}, []
-        st.caption('Scoring Drought Watch unavailable: ' + type(_sdw_exc).__name__)
-    # V7.4: Two-Goal Watch - separate heuristic section (feature flag FEATURE_TWO_GOAL_WATCH, default on); never breaks the tab.
-    if np_flags.show_two_goal_watch(st.secrets):
-        try:
-            st.markdown(v5.sec_head('Two-Goal Watch', 'Heuristic watch list for a 2+ goal night · volume, PP role, 2-goal games, '
-                                    'last 3, vs tonight’s goalie'), unsafe_allow_html=True)
-            v5.html_block(getattr(st, '_st', st), _tg_render(np_day, _pm_rows, _tg_context, _tg_pool, _tg_data, _tg_errors))
-        except Exception as _tg_exc:
-            st.caption('Two-Goal Watch unavailable: ' + type(_tg_exc).__name__)
-    # V6.0: First Goal - a SEPARATE board (not a fifth SYSTEMS column; no effect on Model/NP/Blend/Books math or logs).
-    st.markdown(v5.sec_head('First goal · separate market board', 'Who scores the first goal of each game · '
-                            'median implied % across books (market reference, not a calibrated prediction)'), unsafe_allow_html=True)
-    _fg_recs = fgv.load_all()
-    _fg_src, _fg_rows = fgv.tonight_board(np_day, next((r for r in _fg_recs if r.get('day') == np_day), None), globals().get('_np_firstgoal'))
-    v5.html_block(getattr(st, '_st', st), fgv.section_html(_fg_src, _fg_rows, _fg_recs, _pm_scored, globals().get('_np_firstgoal_error') or ''))
-    st.markdown(v5.sec_head('Model accuracy · detailed record',
-                            'The Model column’s full scoring for the last completed slate: every scorer, ranks, trend'),
+        _pm_drought = _sdw.compact_html([], False)
+    st.markdown(v5.sec_head(f'Tonight’s scoring picks · {pmv.acc.short_day(np_day)}', ''),
                 unsafe_allow_html=True)
-    v5.html_block(st, _pm_card(pmv.acc.eastern_yesterday().isoformat(), _pm_sig()))
-    st.markdown(v5.sec_head('Night by night', f'Top-10 hits for each system over the last {pmv.TREND_N} nights'), unsafe_allow_html=True)
-    _pm_skip = pmv.skipped_days(_pm_ns, np_day)
-    v5.html_block(st, pmv.CSS + '<section class="pms" aria-label="Night by night">' + (pmv.nights_table(_pm_ns, systems=_npo.VISIBLE_SYSTEMS) or '<p>No scored night yet.</p>')
-                  + (f'<p class="pmf">Skipped {len(_pm_skip)} night{"s" if len(_pm_skip) != 1 else ""} with no clean pre-game snapshot '
-                     f'({pmv._e(", ".join(pmv.acc.short_day(d) for d in _pm_skip))}).</p>' if _pm_skip else '')
-                  + '<p class="pmf">Saved = the Home accuracy card’s own frozen pre-game entry. Rebuilt = recomputed after the night '
-                    'from the latest pre-game slate snapshot (no starters / injuries at freeze time), never a live freeze. Books nights are '
-                    'only the ones frozen pre-game by the workflow (no odds were saved before its log started).</p></section>')
+    v5.html_block(getattr(st, '_st', st), pmv.compact_picks_html(_pm_t, _pm_scored, _pm_sc_rec, drought=_pm_drought))
+    try:
+        import mgm_333_history as _pm_mgm
+        _pm_mgm_now = datetime.now(timezone.utc)
+        _pm_mgm_games = globals().get('_games_num') or _pm_games
+        _pm_mgm_countries, _pm_mgm_stories = _pm_mgm.cached_slate_context(np_day, _pm_market)
+        _pm_mgm_ranked = globals().get('_nb_ranked')
+        _pm_mgm_rows = (_pm_mgm_ranked.to_dict('records') if isinstance(_pm_mgm_ranked, pd.DataFrame)
+                        and st.session_state.get('signals_day') == np_day else _pm_rows)
+        _pm_mgm_numbers = (_pm_mgm.numbers_context(_pm_mgm_rows, _pm_mgm_games, np_day, globals().get('_num_daily') or ())
+                           if any((r.get('books') or {}).get('BetMGM') == _pm_mgm.TARGET for r in _pm_market.get('rows') or ()) else {})
+        _pm_mgm_profile = _pm_mgm.slate_profile(_pm_market, _pm_mgm_games, _pm_mgm_now,
+                                               _pm_mgm_countries, _pm_mgm_stories, _pm_mgm_numbers,
+                                               logs=_tg_data, ctx=_tg_context,
+                                               pp=_pm_pp.load(np_day, _pm_mgm_games, now=_pm_mgm_now))
+        v5.html_block(getattr(st, '_st', st), _pm_mgm.section_html(_pm_mgm_profile))
+    except (ValueError, TypeError, KeyError, AttributeError):
+        st.caption('The BetMGM +333 Slate Profile is unavailable for this slate.')
+    v5.html_block(getattr(st, '_st', st), _pm_overlay)
+    st.markdown(v5.sec_head('More ways to read the slate', ''), unsafe_allow_html=True)
+    if np_flags.show_two_goal_watch(st.secrets):
+        with st.expander('Two-Goal Watch'):
+            try:
+                v5.html_block(getattr(st, '_st', st), _tg_render(np_day, _pm_rows, _tg_context, _tg_pool, _tg_data, _tg_errors))
+            except Exception:
+                st.caption('Two-Goal Watch unavailable for this slate.')
+    with st.expander('First-Goal Watch'):
+        st.markdown(v5.sec_head('First goal · separate market board', 'Market-implied chances, not model projections'),
+                    unsafe_allow_html=True)
+        _fg_recs = fgv.load_all()
+        _fg_record = next((r for r in _fg_recs if r.get('day') == np_day), None)
+        _fg_src, _fg_rows = fgv.tonight_board(np_day, _fg_record, globals().get('_np_firstgoal'))
+        _fg_firsts = fgv.settled_firsts(globals().get('_v56_pbp'), _fg_record, demo=bool((_pm_sc_rec or {}).get('demo')))
+        v5.html_block(getattr(st, '_st', st), fgv.section_html(_fg_src, _fg_rows, _fg_recs, _fg_firsts,
+                                                             globals().get('_np_firstgoal_error') or ''))
+    with st.expander('Model history'):
+        v5.html_block(st, pmv.summary_html(_pm_ns, systems=_npo.VISIBLE_SYSTEMS))
+        st.markdown(v5.sec_head('Model accuracy · detailed record', ''), unsafe_allow_html=True)
+        v5.html_block(st, _pm_card(pmv.acc.eastern_yesterday().isoformat(), _pm_sig()))
+        st.markdown(v5.sec_head('Night by night', f'Top-10 hits for each system over the last {pmv.TREND_N} nights'),
+                    unsafe_allow_html=True)
+        _pm_skip = pmv.skipped_days(_pm_ns, np_day)
+        v5.html_block(st, pmv.CSS + '<section class="pms" aria-label="Night by night">'
+                      + (pmv.nights_table(_pm_ns, systems=_npo.VISIBLE_SYSTEMS) or '<p>No scored night yet.</p>')
+                      + (f'<p class="pmf">{len(_pm_skip)} nights had no clean pregame snapshot.</p>' if _pm_skip else '')
+                      + '<p class="pmf">Saved = frozen pregame entry. Rebuilt = recomputed from a pregame snapshot. '
+                        'Books only includes nights frozen pregame by the workflow.</p></section>')
+
 except Exception as _pm_exc:  # never break the app
     st.markdown(v5.empty_state('Prediction models unavailable', f'{type(_pm_exc).__name__}: the frozen logs could not be read.'),
                 unsafe_allow_html=True)

@@ -57,15 +57,18 @@ class Projections:
             seen.add(key)
             self.labels[key] = unit, stamp, row['source']
 
-    def badge(self, game, team, pid):
+    def assignment(self, game, team, pid):
         gid = _key(game)
         if gid is None:
             gid = self.by_pair.get(_pair(game))
             if gid and _start(game) and _start(game) != _start(self.games[gid]):
-                return ''
+                return None
         elif _pair(game) != (None, None) and _pair(game) != _pair(self.games.get(gid, {})):
-            return ''
-        found = self.labels.get((gid, team, _id(pid)))
+            return None
+        return self.labels.get((gid, team, _id(pid)))
+
+    def badge(self, game, team, pid):
+        found = self.assignment(game, team, pid)
         if not found:
             return ''
         unit, stamp, source = found

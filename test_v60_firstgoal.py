@@ -121,3 +121,17 @@ def test_frozen_board_rows_have_all_v1_columns():
     rec = fg.build(_data(), '2026-10-30')
     src, rows = fg.tonight_board('2026-10-30', rec)
     assert src.startswith('frozen') and all(v is not None for v in fg.table_rows(rows)[0].values())
+
+
+def test_badge_only_for_official_first_goal_in_same_game():
+    g = {'state': 'OFF', 'away': 'BOS', 'home': 'NYR',
+         'events': [{'kind': 'goal', 'period': 2, 'secs': 10, 'shooter': 22},
+                    {'kind': 'goal', 'period': 1, 'secs': 25, 'shooter': 11}]}
+    firsts = fg.settled_firsts({1: g, 2: dict(g, state='LIVE', away='TOR')})
+    assert firsts == {'BOS @ NYR': 11}
+    assert fg.settled_firsts({1: g}, demo=True) == {}
+    quote = {'median_pct': 10., 'best_odds': 900, 'best_book': 'Sample', 'books': 1}
+    h = fg.section_html('test', [dict(quote, player='First', pid=11, game='BOS @ NYR'),
+                                 dict(quote, player='Later', pid=22, game='BOS @ NYR'),
+                                 dict(quote, player='Wrong matchup', pid=11, game='TOR @ NYR')], firsts=firsts)
+    assert h.count('Scored first') == 1 and '<b>First</b> · Scored first' in h

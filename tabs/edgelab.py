@@ -48,6 +48,33 @@ try:
             st.caption('No settled pregame prices in the 30 days before this slate.')
 except (KeyError, TypeError, ValueError):
     st.caption('Scoring by Odds Range is unavailable for this slate.')
+with st.expander('BetMGM +333 tracker'):
+    import mgm_333_history as _m333
+    st.markdown('**Historical results · previous 30 days**')
+    _m333_stats = _m333.summarize(np_day)
+    if _m333_stats['days']:
+        _m333_rows = []
+        for _m333_label, _m333_group in [('Exact +333', 'exact'), ('+300 to +365, excluding +333', 'nearby')]:
+            _m333_hits, _m333_n = _m333_stats['counts'][_m333_group]
+            _m333_rows.append({'BetMGM anytime-goal price': _m333_label,
+                               'Scored / played': f'{_m333_hits} / {_m333_n}',
+                               'Scored %': f'{_m333_hits / _m333_n:.0%}' if _m333_n else '—'})
+        st.table(pd.DataFrame(_m333_rows).set_index('BetMGM anytime-goal price'))
+    else:
+        st.caption('No settled pregame BetMGM quotes were saved in the 30 days before this slate. '
+                   'DraftKings-only logs do not count as BetMGM coverage.')
+    st.caption('Historical comparison uses the last saved pregame quotes and official results. '
+               'Missing quotes and players who did not play are excluded. Does not change projections.')
+    if _m333_stats['selected_players']:
+        st.markdown('**Selected slate · settled +333 players**')
+        st.write(', '.join(_m333_stats['selected_players']))
+        for _m333_title, _m333_items in [('Positions', 'positions'), ('Matchups', 'matchups')]:
+            if _m333_stats[_m333_items]:
+                st.caption(f"{_m333_title}: " + ', '.join(
+                    f"{label} ({n})" for label, n in sorted(_m333_stats[_m333_items].items())))
+    else:
+        st.caption('No settled +333 entries for the selected slate yet. Open the Odds tab for current quotes.')
+
 # V6.3 paper log (t251u): read-only view of snapshots/paper/<day>.json written by the slate workflow. Separate from the
 # engine list above (nothing here changes it); no stakes, no bet placement, no numerology.
 import paper_log_v63 as _ag_pl

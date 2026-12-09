@@ -258,6 +258,6 @@ def test_card_lives_on_prediction_models_not_home():
     assert 'accuracy_v58' not in src and 'home_html' not in src and 'npacc' not in src
     assert "_v5_state['longshot_html']=longshot.pair_html(" in src and "_v5_state['longshot_html']+=" not in src
     pm = (HERE / 'tabs' / 'predmodels.py').read_text()
-    assert pm.count('pmv.acc.home_html()') == 1 and pm.index('pmv.page_html(') < pm.index('v5.html_block(st, _pm_card(') < pm.index("'Night by night'")
+    assert pm.count('pmv.acc.home_html()') == 1 and pm.index('pmv.compact_picks_html(') < pm.index('v5.html_block(st, _pm_card(') < pm.index("'Night by night'")
     wf = (HERE / '.github' / 'workflows' / 'precompute.yml').read_text()
     assert 'python accuracy_v58.py update' in wf and wf.index('accuracy_v58') < wf.index('git add -f -A snapshots/')

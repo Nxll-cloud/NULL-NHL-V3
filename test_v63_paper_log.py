@@ -366,7 +366,7 @@ def test_workflow_step_and_edgelab_view_wired():
     wf = (ROOT / '.github' / 'workflows' / 'precompute.yml').read_text()
     assert 'python paper_log_v63.py update || echo "paper log update skipped"' in wf
     assert 'python paper_log_v63.py prune --keep-days 180 || echo' in wf
-    assert wf.index('firstgoal_v60.py update') < wf.index('paper_log_v63.py update') < wf.index('Commit updated snapshots')
+    assert wf.index('paper_log_v63.py update') < wf.index('books_picks_v59.py update') < wf.index('Commit updated snapshots')
     seg = wf[wf.index('Paper log (V6.8'):wf.index('paper_log_v63.py update')]
     assert 'PROPLINE_API_KEY: ${{ secrets.PROPLINE_API_KEY }}' in seg and 'ODDS_API_KEY' not in seg
     assert '7 16 * * *' in wf and '7 20 * * *' in wf and '37 23 * * *' in wf

@@ -248,6 +248,8 @@ with _obd_slot, safe_section('Multi-book odds board'):
                                                         _obd_rep,_obd_games,lines_error=_obd_lerr,n_rows_unfiltered=len(_obd_all) or _obd_n_built,
                                                         pregame_only=_obd_pre,game_key=_obd_gkey,n_game_rows=_obd_n_game,
                                                         game_label=_obd_game if _obd_gkey else '')
+    if _obd_flag == _obd.MGM_333_FILTER and not _obd_rows and _obd_scoped:
+        _obd_empty=('No exact BetMGM +333 player quotes','None in the current market and filters. Make sure BetMGM is selected under Sportsbooks.')
     _obd_d=sum(1 for r in (_obd_rows or _obd_all) if _obd._row_has_disc(r['prices']))
     _obd_note=(f'{len(_obd_rows)} of {len(_obd_all)} lines · {_obd_d} with a discrepanc{"y" if _obd_d==1 else "ies"}'+(' · '+'; '.join(_obd_notes) if _obd_notes else '')
                +(f' · {st.session_state["v61_odds_failover"]}' if st.session_state.get('v61_odds_failover') else '')) if _obd_all else ''
