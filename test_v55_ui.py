@@ -119,6 +119,18 @@ def test_render_home_empty_is_safe():
     assert isinstance(out2, str)
 
 
+def test_home_parlays_share_a_grid_in_order_and_do_not_wrap_unrelated_cards():
+    from pathlib import Path
+    standard = '<section class="sec npp"><h3>Top four-leg parlay</h3></section>'
+    numbers = '<section class="sec npp"><h3>Numbers Longshot Parlay</h3></section>'
+    out = v5.render_home({'parlay_html': standard, 'numbers_longshot_html': numbers}, NOW)
+    assert f'aria-label="Home parlays">{standard}{numbers}</div>' in out
+    assert 'class="home-parlays"' not in v5.render_home({'parlay_html': standard}, NOW)
+    css = (Path(v5.__file__).parent / 'assets' / 'responsive.css').read_text()
+    assert 'display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;' in css
+    assert '.v55 .home-parlays .npp-grid{grid-template-columns:minmax(0,1fr)!important}' in css
+
+
 def test_escaping():
     out = v5.tab_head('<k>', '<script>x</script>', '<b>', chips=[('<i>', 'muted')])
     assert '<script>x' not in out and '&lt;script&gt;' in out
