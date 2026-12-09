@@ -652,6 +652,19 @@ def page_html(t, ns, scored=(), record=None, *, overlay=None):
     return f'{CSS}<div class="pm">{"".join(cols)}</div>'
 
 
+def challenger_column(experiment, rankings):
+    import pandas as pd
+    import pos_tag_v59 as pt
+    pmap = pt.pos_map(pd.DataFrame(rankings or []))
+    lines = [{'rank': i, 'pid': pid, 'name': name, 'team': team,
+              'pos': pt.lookup(pmap, pid, team, name) or '', 'stat': _pct(p)}
+             for i, (pid, name, team, p) in enumerate(experiment['rows'][:TOP_N], 1)]
+    return {'title': 'Experimental Model', 'rows': lines,
+            'description': 'Estimated chance of at least one goal · priced players only',
+            'source': (f'{experiment["source"]} · weight fitted on {experiment["n_slates"]} earlier slates. '
+                       'Not yet proven more accurate.')}
+
+
 def compact_picks_html(t, scored=(), record=None, *, drought=None):
     """All ten picks stay visible in the same three existing orders."""
     import pos_tag_v59 as pt
@@ -674,8 +687,8 @@ def compact_picks_html(t, scored=(), record=None, *, drought=None):
                     for r in rows]
         preview = ''.join(rendered[:TOP_N]) or '<p class="pmk">No ranking for this slate yet.</p>'
         notes = f'<p class="pmf">{_e(t[sys]["source"])}</p>'
-        cols.append(f'<div class="pmc" style="--pc:{TONE[sys]}"><h3>{_e(LABEL[sys])}</h3>'
-                    f'<p class="pmk">{explanations[sys]}</p>{live_html(rows, record)}{preview}{notes}</div>')
+        cols.append(f'<div class="pmc" style="--pc:{TONE[sys]}"><h3>{_e(t[sys].get("title", LABEL[sys]))}</h3>'
+                    f'<p class="pmk">{_e(t[sys].get("description", explanations[sys]))}</p>{live_html(rows, record)}{preview}{notes}</div>')
     return CSS + """<style>
     .v55 .pm-layout{container:pm-layout / inline-size;min-width:0}
     .v55 .pm.pm-compact{grid-template-columns:repeat(3,minmax(0,1fr));align-items:start;min-width:0}
