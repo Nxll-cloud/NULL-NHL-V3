@@ -288,8 +288,10 @@ def test_home_section_directly_above_matchup_targets(monkeypatch, tmp_path, fake
     for above in ('Leaders', 'parlay'):
         assert above.lower() in home[:i].lower()  # the rest of Home stays above, unmoved
     odds = _odds_scorers_block(at)
-    first = re.search(r'<li class="os-r">.*?</li>', between).group(0)
-    assert first.split('<div class="os-id">', 1)[1] in ' '.join(v for _, v in _flat(_tab(at, '⚡ Odds')))  # full prices remain reachable
+    assert 'class="os-bk"' not in between and '<small>best ' not in between
+    assert fake_espn[1][0]['player'] in between and re.search(r'<b>\d+%</b>', between)
+    all_odds = ' '.join(v for _, v in _flat(_tab(at, '⚡ Odds')))
+    assert 'class="os-bk"' in all_odds  # full prices remain reachable
     assert 'class="os-bk"' not in odds
 
 
