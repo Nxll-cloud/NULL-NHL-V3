@@ -210,6 +210,14 @@ _NAME_VARIANTS = {
     'brandt clark': 'brandt clarke',
     'brandt brandt clark': 'brandt clarke',
     'brandt brandt clarke': 'brandt clarke',
+    'jake trouba': 'jacob trouba',
+    'jake truba': 'jacob trouba',
+    'jacob truba': 'jacob trouba',
+    'theodore blueger': 'teddy blueger',
+    'theodores blueger': 'teddy blueger',
+    'teodors blugers': 'teddy blueger',
+    'teodors blueger': 'teddy blueger',
+    'nicholas paul': 'nick paul',
     'dmitry voronkov': 'dmitri voronkov',
     'janis moser': 'jj moser',
     'janis jerome moser': 'jj moser',
@@ -226,6 +234,7 @@ _NAME_VARIANTS = {
 }
 _CANONICAL_NAMES = {
     'brandt clarke': 'Brandt Clarke',
+    'jacob trouba': 'Jacob Trouba', 'teddy blueger': 'Teddy Blueger', 'nick paul': 'Nick Paul',
     'dmitri voronkov': 'Dmitri Voronkov', 'jj moser': 'J.J. Moser',
     'anton silaev': 'Anton Silaev', 'arseny gritsyuk': 'Arseny Gritsyuk',
     'aliaksei protas': 'Aliaksei Protas', 'elias nils pettersson': 'Elias Nils Pettersson',
