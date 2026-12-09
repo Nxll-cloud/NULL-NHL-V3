@@ -134,7 +134,7 @@ try:
             if _nl_prices:
                 _nl_card = _nl.build(np_day, np_snapshot, _nl_model, _nl_prices,
                                      _nl.acc.load_all(), _nl.bp.load_all(), _nl_now, preview=True)
-    _v5_state['numbers_longshot_html'] = _nl.section_html(_nl_card)
+    _v5_state['numbers_longshot_html'] = _nl.section_html(_nl_card, (np_snapshot or {}).get("games") or ())
 except (KeyError, ValueError, TypeError, OSError, IndexError):
     _v5_state['numbers_longshot_html'] = _nl.section_html(None)
 # V5.8: Top long shot candidate (price-free): band-limited model chance x upside signals, never a parlay leg.

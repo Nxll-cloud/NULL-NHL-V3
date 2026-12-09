@@ -43,7 +43,16 @@ def test_frozen_consensus_card_and_pregame_guard(monkeypatch):
     assert all(x['tags'] and len(x['market']['books']) == 3 for x in data['picks'])
     assert n.build(day, slate, model, prices, (), (), now, preview=True)['frozen_at'] is None
     assert not n.build(day, slate, model, prices, (), (), start)
-    assert 'Wide disagreement' in n.section_html(data) and 'No combined sportsbook price' in n.section_html(data)
+    html = n.section_html(data, slate['games'])
+    assert html.count('<article class="npp-leg npt-leg') == 4
+    assert 'npp-grid' in html and 'AAA @ BBB' in html and 'BBB vs AAA' in html
+    assert 'Consensus +300' in html and 'Chance to score' in html and 'D 4' in html
+    assert 'Wide disagreement' not in html and '3 books' not in html
+    preview = n.section_html(dict(data, frozen_at=None))
+    assert 'Live preview · not saved' in preview
+    settled = n.section_html(dict(data, results={'1': 1, '2': 0, '3': 'void', '4': 1}))
+    assert '2 of 4 legs hit' in settled and 'Did not play' in settled
+    assert 'No qualifying four-leg card' in n.section_html(None)
     prices['2'] = {'A':-3233,'B':400,'C':410}
     assert not n.build(day, slate, model, prices, (), (), now)
     prices['2'] = {'A':400}
