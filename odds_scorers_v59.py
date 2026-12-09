@@ -560,15 +560,18 @@ def _when(iso):
     return f"{t:%b} {t.day}, {t.hour % 12 or 12}:{t.minute:02d} {t:%p} ET"
 
 
-def _row(i, r):
+def _row(i, r, *, show_books=True):
     import position_badge_v59 as pb
     e = _html.escape
     books = ' '.join(f'<span class="os-b{" best" if b == r["best"]["book"] else ""}" title="{e(b)}: implied {r["implied"][b] * 100:.1f}%">'
-                     f'{e(BOOK_SHORT.get(b, b))} {e(price_label(a))}</span>' for b, a in r['books'].items())
+                     f'{e(BOOK_SHORT.get(b, b))} {e(price_label(a))}</span>' for b, a in r['books'].items()) if show_books else ''
+    book_row = f'<div class="os-bk">{books}</div>' if show_books else ''
+    best = (f'<small>best {e(price_label(r["best"]["american"]))} {e(BOOK_SHORT.get(r["best"]["book"], r["best"]["book"]))}</small>'
+            if show_books else '')
     return (f'<li class="os-r"><span class="os-i">{i}</span><div class="os-id"><b>{e(r["player"])}{pb.goalie_badge(r.get("position"))}</b>'
-            f'<small>{e(r["team"] or "—")} · {e(r["game"] or "game ?")}</small><div class="os-bk">{books}</div></div>'
+            f'<small>{e(r["team"] or "—")} · {e(r["game"] or "game ?")}</small>{book_row}</div>'
             f'<div class="os-p" title="Raw implied (median) {r["raw_consensus"] * 100:.1f}% · mean no-vig {r["mean"] * 100:.1f}%">'
-            f'<b>{r["consensus"] * 100:.0f}%</b><small>best {e(price_label(r["best"]["american"]))} {e(BOOK_SHORT.get(r["best"]["book"], r["best"]["book"]))}</small></div></li>')
+            f'<b>{r["consensus"] * 100:.0f}%</b>{best}</div></li>')
 
 
 def _source_label(data):
@@ -591,9 +594,9 @@ def compact_html(data):
             f'<ol aria-label="Top estimated anytime goal chances">{items}</ol></section>')
 
 
-def section_html(data, limit=10, per_game=True, hint='', heading='Projected scorers (odds)', *, show_explainer=True):
+def section_html(data, limit=10, per_game=True, hint='', heading='Projected scorers (odds)', *, show_explainer=True, show_books=True):
     """Projected scorers (odds) card. ``limit`` slate-wide rows; ``per_game`` adds tap-to-open per-game lists (Odds tab).
-    Home uses limit=5, per_game=False with explanatory copy hidden. Same columns everywhere."""
+    Home hides book-by-book prices and explanatory copy."""
     e = _html.escape
     intro = ('<p>Anytime-goal prices from sportsbooks → no-vig chance · market view only, not the model</p>'
              if show_explainer else '')
@@ -607,12 +610,12 @@ def section_html(data, limit=10, per_game=True, hint='', heading='Projected scor
     src = e(_source_label(data))
     meta = (f'<p class="os-src"><span class="os-tag">{src}</span> prices updated {e(_when(data["updated"]) or "—")} · '
             f'fetched {e(_when(data["fetched_at"]))}</p>')
-    top = ''.join(_row(i, r) for i, r in enumerate(rank(rows, limit), 1)) if limit != 0 else ''
+    top = ''.join(_row(i, r, show_books=show_books) for i, r in enumerate(rank(rows, limit), 1)) if limit != 0 else ''
     games = ''
     if per_game:
         for g, rs in by_game(rows).items():
             games += (f'<details class="os-g"><summary>{e(g or "Unmatched game")} <small>{len(rs)} players</small></summary>'
-                      f'<ol class="os-l">{"".join(_row(i, r) for i, r in enumerate(rs, 1))}</ol></details>')
+                      f'<ol class="os-l">{"".join(_row(i, r, show_books=show_books) for i, r in enumerate(rs, 1))}</ol></details>')
     hint_html = f'<p class="os-hint">{e(hint)}</p>' if hint else ''
     note = f'<p class="os-note">{e(METHOD_NOTE)}</p>' if show_explainer else ''
     return f'<section class="sec v59-os">{head}{meta}<ol class="os-l">{top}</ol>{games}{hint_html}{note}</section>'
