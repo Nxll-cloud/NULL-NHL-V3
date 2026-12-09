@@ -679,18 +679,24 @@ def compact_picks_html(t, scored=(), record=None, *, drought=None):
                 f'{tail}{notes}</details>')
         cols.append(f'<div class="pmc" style="--pc:{TONE[sys]}"><h3>{_e(LABEL[sys])}</h3>'
                     f'<p class="pmk">{explanations[sys]}</p>{live_html(rows, record)}{preview}{more}</div>')
-    if drought:
-        cols.append(drought)
     return CSS + """<style>
-    .v55 .pm.pm-compact{grid-template-columns:repeat(3,minmax(0,1fr));align-items:start}
+    .v55 .pm-layout{container:pm-layout / inline-size;min-width:0}
+    .v55 .pm.pm-compact{grid-template-columns:repeat(3,minmax(0,1fr));align-items:start;min-width:0}
     .v55 .pm-compact .pmr .nm{flex-wrap:wrap}
     .v55 .pm-compact .pm-books-row{grid-template-columns:minmax(0,1fr) auto}
     .v55 .pm-compact .pmr .nm b{white-space:normal;overflow:visible;overflow-wrap:anywhere}
+    .v55 .pm-compact .pmr .st{white-space:normal;min-width:0}
     .v55 .pm-compact summary,.v55 .pm-watch summary,.v55 .mgm333-player summary{padding:10px 0;min-height:24px}
-    .v55 .pm.pm-compact.pm-four{grid-template-columns:repeat(4,minmax(0,1fr))}
-    @media(max-width:1140px){.v55 .pm.pm-compact.pm-four{grid-template-columns:repeat(2,minmax(0,1fr))}}
-    @media(max-width:730px){.v55 .pm.pm-compact,.v55 .pm.pm-compact.pm-four{grid-template-columns:minmax(0,1fr)}}
-    </style><div class="pm pm-compact""" + (' pm-four' if drought else '') + '">' + ''.join(cols) + '</div>'
+    .v55 .pm-layout .pm-drought{margin-top:12px}
+    .v55 .pm-layout .pm-scroll-hint{display:none;color:var(--mut);font-size:.8rem;margin:4px 0}
+    @container pm-layout (max-width:680px){
+      .v55 .pm.pm-compact{grid-template-columns:repeat(3,minmax(14rem,72cqi));overflow-x:auto;padding:3px 2px 10px;scroll-snap-type:x proximity}
+      .v55 .pm.pm-compact .pmc{scroll-snap-align:start}
+      .v55 .pm-layout .pm-scroll-hint{display:block}
+    }
+    </style><div class="pm-layout"><p class="pm-scroll-hint">Swipe or scroll sideways to compare all three tables.</p>
+    <div class="pm pm-compact" role="region" aria-label="Three side-by-side scoring tables" tabindex="0">""" + ''.join(cols) + '</div>' + (drought or '') + '</div>'
+
 
 
 if __name__ == '__main__':

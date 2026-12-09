@@ -121,6 +121,9 @@ try:
     st.markdown(v5.sec_head(f'Tonight’s scoring picks · {pmv.acc.short_day(np_day)}', ''),
                 unsafe_allow_html=True)
     v5.html_block(getattr(st, '_st', st), pmv.compact_picks_html(_pm_t, _pm_scored, _pm_sc_rec, drought=_pm_drought))
+    import first_goal_prediction as _fgp
+    _fgp_games = _pm_games or globals().get('_games_num') or []
+    v5.html_block(getattr(st, '_st', st), _fgp.section_html(np_day, _fgp.load(np_day), _fgp.load_all(), games=_fgp_games))
     try:
         import mgm_333_history as _pm_mgm
         _pm_mgm_now = datetime.now(timezone.utc)
@@ -160,9 +163,6 @@ try:
                 v5.html_block(getattr(st, '_st', st), _tg_render(np_day, _pm_rows, _tg_context, _tg_pool, _tg_data, _tg_errors))
             except Exception:
                 st.caption('Two-Goal Watch unavailable for this slate.')
-    import first_goal_prediction as _fgp
-    _fgp_games = _pm_games or globals().get('_games_num') or []
-    v5.html_block(getattr(st, '_st', st), _fgp.section_html(np_day, _fgp.load(np_day), _fgp.load_all(), games=_fgp_games))
     with st.expander('Sportsbook first-goal prices'):
         st.markdown(v5.sec_head('First goal · separate market board', 'Market-implied chances, not model projections'),
                     unsafe_allow_html=True)
