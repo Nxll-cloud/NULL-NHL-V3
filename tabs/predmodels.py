@@ -160,7 +160,10 @@ try:
                 v5.html_block(getattr(st, '_st', st), _tg_render(np_day, _pm_rows, _tg_context, _tg_pool, _tg_data, _tg_errors))
             except Exception:
                 st.caption('Two-Goal Watch unavailable for this slate.')
-    with st.expander('First-Goal Watch'):
+    import first_goal_prediction as _fgp
+    _fgp_games = _pm_games or globals().get('_games_num') or []
+    v5.html_block(getattr(st, '_st', st), _fgp.section_html(np_day, _fgp.load(np_day), _fgp.load_all(), games=_fgp_games))
+    with st.expander('Sportsbook first-goal prices'):
         st.markdown(v5.sec_head('First goal · separate market board', 'Market-implied chances, not model projections'),
                     unsafe_allow_html=True)
         _fg_recs = fgv.load_all()
