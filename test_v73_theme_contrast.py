@@ -202,3 +202,24 @@ def test_slate_date_field_and_calendar_pair_native_control_colors():
             assert paired['background'] == 'var(--control-bg)!important'
             assert paired['color'] == 'var(--control-ink)!important'
         assert '[role="spinbutton"]' in css
+
+
+def test_tab_scroll_arrows_share_the_active_tab_bar_colors():
+    css = v5.design_css('light')
+    for target in ('stTabsScrollLeft', 'stTabsScrollRight'):
+        rule = last_rule_decls(css, f'[data-testid="{target}"]', 'background')
+        assert rule['color'] == 'var(--bar-fg)!important'
+        assert 'var(--bar-bg)' in rule['background']
+    assert '--tab-fade:to right' in css and '--tab-fade:to left' in css
+
+
+@pytest.mark.parametrize('theme,background', [('light', '#f4f8ff'), ('contrast', '#000000')])
+def test_tab_hero_and_chips_pair_their_own_theme_colors(theme, background):
+    css = v5.design_css(theme)
+    scope = f'.v55[data-theme="{theme}"] .th'
+    colors = last_rule_decls(css, scope, '--hero-fg')
+    for token in ('--hero-fg', '--hero-kicker', '--hero-muted'):
+        fg = resolve(colors[token], {})
+        assert contrast_ratio(fg, background) >= AA
+    chips = last_rule_decls(css, scope + ' .cats .chip', 'background')
+    assert contrast_ratio(resolve(chips['color'], {}), resolve(chips['background'], {})) >= AA

@@ -338,6 +338,22 @@ def test_section_html_empty_and_rows_no_staking_language():
         assert bad not in low, bad
 
 
+def test_paper_log_compact_cards_keep_all_values_and_accessible_columns():
+    rec = _rec(DAY, {'1': ['Long Skater Name', 'BOS', 'C', 0.40, None, None,
+                          [0, 0.20, 300, 'FD', 2, 30, 90, 'fds'], 1]})
+    h = pl.section_html(rec, DAY)
+    assert '<table role="table" aria-label="Paper log players">' in h
+    assert '@container (max-width:48em)' in h and 'grid-template-columns:repeat(2,minmax(0,1fr))' in h
+    assert h.count('role="columnheader"') == h.count('role="cell"') == 7
+    for label in ('Engine', 'Fair', 'Edge pp', 'Best price', 'Flags'):
+        assert f'<th scope="col" role="columnheader">{label}</th>' in h
+        assert f'<span class="ppl-label" aria-hidden="true">{label}</span>' in h
+    assert 'hide-sm' not in h
+    for value in ('Long Skater Name', 'Scored', '40.0%', '20.0%', '+20.0', '+300',
+                  'FanDuel', '&lt;3 books', 'Books disagree', 'Stale price'):
+        assert value in h
+
+
 def test_module_has_no_betting_or_numerology_code():
     src = (ROOT / 'paper_log_v63.py').read_text().lower()
     src = src[src.index('from __future__'):]           # code only (the docstring states what is NOT here)

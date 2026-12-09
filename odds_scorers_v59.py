@@ -28,6 +28,7 @@ import statistics
 import unicodedata
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 
 FAIR_FACTOR = 0.86
 METHOD_NOTE = ('No-vig % = implied chance × 0.86 (fixed margin; the anytime market only posts “Yes” prices, so a '
@@ -552,7 +553,11 @@ def _when(iso):
         t = datetime.fromisoformat(str(iso).replace('Z', '+00:00'))
     except ValueError:
         return ''
-    return t.astimezone(timezone.utc).strftime('%b %d · %H:%M UTC')
+    # Provider timestamps are UTC when they omit an offset.
+    if t.tzinfo is None:
+        t = t.replace(tzinfo=timezone.utc)
+    t = t.astimezone(ZoneInfo('America/New_York'))
+    return f"{t:%b} {t.day}, {t.hour % 12 or 12}:{t.minute:02d} {t:%p} ET"
 
 
 def _row(i, r):

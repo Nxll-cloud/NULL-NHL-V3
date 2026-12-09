@@ -59,7 +59,7 @@ def goalie_card(summary, goalies, threat_html='', position=None, extra=''):
             f'<small>{ui.esc(team)} · {tag}</small></span><span class="mc-goalie-totals"><b>{ga} GA</b><b>{gaa} GAA</b></span>'
             f'<span class="mc-disclosure-arrow" aria-hidden="true">›</span></summary>'
             f'<div class="mc-goalie-detail"><h4>Season goals allowed by goalie</h4>{rows}{extra}'
-            f'<h4>Goalie vs opposing threats</h4><div class="v55" data-theme="{v5.theme()}">{detail}</div></div></details>')
+            f'<h4>Goalie vs opposing threats</h4><div class="v55 v55-app" data-theme="{v5.theme()}">{detail}</div></div></details>')
 
 
 def threats(goalie, team, shooters, season, coverage, pos_mark, metadata):
