@@ -6,7 +6,7 @@
 }
 /* Section spacing belongs to the grid, not one of its two children. */
 .v55 .home-parlays > .npp{min-width:0;margin-top:0;overflow-wrap:anywhere}
-.v55 .home-parlays .npp .sh h3{display:block;font-size:clamp(1.15rem,3cqi,2.3rem);line-height:1.15}
+.v55 .home-parlays .npp .sh h3{display:block;font-size:1.35rem;font-size:clamp(1.15rem,3cqi,2.3rem);line-height:1.15}
 .v55 .home-parlays .npp .sh h3 .npp-ov{display:table;margin:5px 0 0}
 .v55 .home-parlays .npp .sh h3 .npp-ov,
 .v55 .home-parlays .npp-st,.v55 .home-parlays .npt-j,.v55 .home-parlays .npsc,
@@ -14,10 +14,19 @@
 .v55 .home-parlays .npt-c,.v55 .home-parlays .npp .chip{
   max-width:100%;min-width:0;box-sizing:border-box;white-space:normal;overflow-wrap:anywhere;line-height:1.25
 }
-.v55 .home-parlays .npp-top,.v55 .home-parlays .npp-p{flex-wrap:wrap}
+/* Never subdivide the two main columns: each player gets a full-width row. */
 .v55 .home-parlays .npp-grid{grid-template-columns:minmax(0,1fr)!important}
-@container home-parlays (min-width:1060px){
-  .v55 .home-parlays .npp-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+.v55 .home-parlays .npp-top{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 8px}
+.v55 .home-parlays .npp-top .npp-id,.v55 .home-parlays .npp-top .npp-st{grid-column:1 / -1}
+.v55 .home-parlays .npp-top .npp-st{justify-self:start;margin:0}
+.v55 .home-parlays .npp-name,.v55 .home-parlays .npp-name .npt-nm{
+  white-space:normal;word-break:normal;overflow-wrap:anywhere
+}
+.v55 .home-parlays .npp-p{flex-wrap:wrap}
+@container home-parlays (min-width:681px){
+  .v55 .home-parlays .npp-top{grid-template-columns:auto auto minmax(0,1fr) auto;gap:8px 10px}
+  .v55 .home-parlays .npp-top .npp-id,.v55 .home-parlays .npp-top .npp-st{grid-column:auto}
+  .v55 .home-parlays .npp-top .npp-st{max-width:7rem}
 }
 @container home-parlays (max-width:680px){
   .v55 .home-parlays .sh{gap:4px;margin-bottom:9px}
@@ -26,10 +35,9 @@
     padding:8px;gap:6px;border-radius:12px
   }
   .v55 .home-parlays .npp-grid{gap:7px}
-  .v55 .home-parlays .npp-top{display:grid;grid-template-columns:22px minmax(0,1fr);gap:4px 6px}
+  .v55 .home-parlays .npp-top{grid-template-columns:22px minmax(0,1fr);gap:4px 6px}
   .v55 .home-parlays .npp-top .npp-n{width:22px;height:22px}
   .v55 .home-parlays .npp-top .npp-lg{width:24px;height:24px}
-  .v55 .home-parlays .npp-id,.v55 .home-parlays .npp-st{grid-column:1 / -1}
   .v55 .home-parlays .npp-st{justify-self:start;padding:3px 6px}
   .v55 .home-parlays .npp .sh h3 .npp-ov{padding:3px 6px}
   .v55 .home-parlays .npp-p{gap:3px 7px}
