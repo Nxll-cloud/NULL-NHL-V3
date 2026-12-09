@@ -155,6 +155,19 @@
 
 .v55 .ngp-wrap .ngr.ng-current{box-shadow:inset 3px 0 0 var(--neon);background:color-mix(in srgb,var(--neon) 7%,transparent)}
 
+/* Game strip: separate forecast from recorded results, with explicit labels and readable theme ink. */
+.v55 .lstrip{grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr))}
+.v55 .ls{min-width:0}
+.v55 .ls :is(.ls-pick,.ls-confirmed,.ls-idle,.ls-timing){
+  min-width:0;white-space:normal;overflow-wrap:anywhere;color:var(--ink);line-height:1.35
+}
+.v55 .ls :is(.ls-pick,.ls-confirmed){box-sizing:border-box;border-left:3px solid;padding:4px 7px;border-radius:4px}
+.v55 .ls .ls-pick{border-color:var(--neon);background:color-mix(in srgb,var(--neon) 12%,transparent)}
+.v55 .ls .ls-pick strong{display:block;color:var(--ink)}
+.v55 .ls .ls-confirmed{border-color:var(--neon2);background:color-mix(in srgb,var(--neon2) 9%,transparent)}
+.v55 .ls .ls-timing{color:var(--mut)}
+@media(forced-colors:active){.v55 .ls .ls-pick{border-left:4px double CanvasText}.v55 .ls .ls-confirmed{border-left:2px solid CanvasText}}
+
 /* Next-goal panel: history (violet) versus current candidates (cyan); no geometry changes. */
 .v55 .ngp-wrap .ngnote.ng-last-confirmed{--ng-section-accent:var(--neon2)}
 .v55 .ngp-wrap .ngnote.ng-current-candidates{--ng-section-accent:var(--neon)}

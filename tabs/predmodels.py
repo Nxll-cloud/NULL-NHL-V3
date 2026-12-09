@@ -125,15 +125,29 @@ try:
         import mgm_333_history as _pm_mgm
         _pm_mgm_now = datetime.now(timezone.utc)
         _pm_mgm_games = globals().get('_games_num') or _pm_games
-        _pm_mgm_countries, _pm_mgm_stories = _pm_mgm.cached_slate_context(np_day, _pm_market)
         _pm_mgm_ranked = globals().get('_nb_ranked')
         _pm_mgm_rows = (_pm_mgm_ranked.to_dict('records') if isinstance(_pm_mgm_ranked, pd.DataFrame)
                         and st.session_state.get('signals_day') == np_day else _pm_rows)
-        _pm_mgm_numbers = (_pm_mgm.numbers_context(_pm_mgm_rows, _pm_mgm_games, np_day, globals().get('_num_daily') or ())
-                           if any((r.get('books') or {}).get('BetMGM') == _pm_mgm.TARGET for r in _pm_market.get('rows') or ()) else {})
-        _pm_mgm_profile = _pm_mgm.slate_profile(_pm_market, _pm_mgm_games, _pm_mgm_now,
+        _pm_mgm_board = globals().get('_obd_market')
+        _pm_mgm_quotes = globals().get('_obd_quotes') if _pm_mgm_board in ('Anytime goal (Yes)', 'All player props', 'Everything') else globals().get('_np_shared_quotes')
+        _pm_mgm_first = globals().get('_obd_quotes') if _pm_mgm_board == 'First goal scorer (Yes)' else None
+        if _pm_mgm_first is None and globals().get('_np_source') in ('Automatic API', 'Combine both'):
+            _pm_mgm_first = (globals().get('_np_firstgoal') or {}).get('frame')
+        _pm_mgm_market, _pm_mgm_games = _pm_mgm.board_market(
+            _pm_mgm_quotes, globals().get('_obd_games') or _pm_mgm_games, np_day,
+            _pm_mgm_rows, _pm_mgm_now, _pm_mgm_first)
+        try:
+            _pm_mgm_countries, _pm_mgm_stories = _pm_mgm.cached_slate_context(np_day, _pm_mgm_market)
+        except (ValueError, TypeError, KeyError, AttributeError):
+            _pm_mgm_countries, _pm_mgm_stories = {}, ()
+        try:
+            _pm_mgm_numbers = (_pm_mgm.numbers_context(_pm_mgm_rows, _pm_mgm_games, np_day, globals().get('_num_daily') or ())
+                               if _pm_mgm_market['rows'] else {})
+        except (ValueError, TypeError, KeyError, AttributeError):
+            _pm_mgm_numbers = {}
+        _pm_mgm_profile = _pm_mgm.slate_profile(_pm_mgm_market, _pm_mgm_games, _pm_mgm_now,
                                                _pm_mgm_countries, _pm_mgm_stories, _pm_mgm_numbers,
-                                               logs=_tg_data, ctx=_tg_context,
+                                               logs=_tg_data, ctx=_tg_context, include_started=True,
                                                pp=_pm_pp.load(np_day, _pm_mgm_games, now=_pm_mgm_now))
         v5.html_block(getattr(st, '_st', st), _pm_mgm.section_html(_pm_mgm_profile))
     except (ValueError, TypeError, KeyError, AttributeError):

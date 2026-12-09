@@ -19,13 +19,13 @@ def _ng_strip_rows():
 
 
 def _ng_strip_body():
-    v5.html_block(st,v56.live_strip(lstate.strip_items(_ng_strip_rows()),jump=False))
+    v5.html_block(getattr(st, "_st", st),v56.live_strip(lstate.strip_items(_ng_strip_rows()),jump=False))
 
 
 if _v56_results:  # one replaceable strip, refreshed from the same data as the panels
     _ng_strip_slot = st.empty()
     with _ng_strip_slot.container():
-        v5.html_block(st,v56.live_strip(lstate.strip_items(_v56_results),jump=False))
+        v5.html_block(getattr(st, "_st", st),v56.live_strip(lstate.strip_items(_v56_results),jump=False))
 else:
     _ng_strip_slot = None
 _ng_c1,_ng_c2,_ng_c3,_ng_c4=st.columns([2,2,2,1])
@@ -65,7 +65,7 @@ def _ng_panels(force=False):
             st.session_state[_ng_strip_key] = (np_day, res)
         else:      # full script run (no fragment): replace the strip in place, as before
             with _ng_strip_slot.container():
-                v5.html_block(st, v56.live_strip(lstate.strip_items(res), jump=False))
+                v5.html_block(getattr(st, "_st", st), v56.live_strip(lstate.strip_items(res), jump=False))
     want = {'All': None, 'Live': 'live', 'Pregame': 'pregame', 'Final': 'final'}.get(_ng_filter or 'All')
     shown = 0
     for r in sorted(res, key=lambda r: {'live': 0, 'shootout': 1, 'pregame': 2, 'final': 3}.get(r['result'].get('display_phase',r['result']['phase']), 9)):

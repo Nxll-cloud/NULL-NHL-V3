@@ -108,3 +108,25 @@ def test_profiles_books_hockey_and_numbers_in_one_responsive_card():
                      '&lt;Test Player&gt;', 'do not change projections'):
         assert expected in html
     assert '<Test Player>' not in html
+
+
+def test_profile_uses_same_board_market_and_keeps_started_quotes_labeled():
+    from datetime import datetime
+    import pandas as pd
+    from mgm_333_history import board_market, section_html, slate_profile
+    day = '2026-12-09'
+    start = day + 'T18:00:00Z'
+    now = datetime.fromisoformat(day+'T20:00:00+00:00')
+    g = {'Away': 'BOS', 'Home': 'NYR', 'Game ID': 1, 'Start (UTC)': start}
+    base = {'commence_time': start, 'home_team': 'New York Rangers', 'away_team': 'Boston Bruins',
+            'event_id': 'game', 'player': 'A Player', 'team': 'BOS', 'market': 'player_goal_scorer_anytime',
+            'american_odds': '+333', 'sportsbook': 'BetMGM', 'selection': 'yes', 'line': '',
+            'updated_at': day+'T17:30:00Z'}
+    one = pd.DataFrame([base, dict(base, player='Not a match', sportsbook='DraftKings')])
+    first = pd.DataFrame([dict(base, market='player_goal_scorer_first')])
+    odds, schedule = board_market(one, [g], day, now=now, first_quotes=first)
+    assert len(odds['rows']) == 2
+    profile = slate_profile(odds, schedule, now, include_started=True)
+    assert len(profile['rows']) == 1 and profile['rows'][0]['Started']
+    assert profile['rows'][0]['Markets'] == ['Anytime goal', 'First goal']
+    assert 'Started; board quote may be stale' in section_html(profile)

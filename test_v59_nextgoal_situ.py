@@ -82,10 +82,10 @@ def test_next_goal_tab_matches_matchup_center_with_layer_on(on):
 def test_live_strip_leader_matches_next_goal_tab(on):
     # V5.9: the live strip moved from Home to the top of the Live Next Goal tab
     home = _html(on, 'nextgoal')
-    lead = re.search(r'<div class="ls live">.*?<small>next: (\S+) ([\d.]+%)</small>', home, re.S)
+    lead = re.search(r'<div class="ls live">.*?<small class="ls-pick"><strong>Projected next scorer</strong> (.*?) · ([\d.]+%)</small>', home, re.S)
     assert lead, 'Live Next Goal tab live strip shows the live game leader'
     (name, team), p = next(iter(panel(on, 'nextgoal', 'UTA @ SEA').items()))
-    assert name.split(' ')[-1] == html.unescape(lead.group(1))
+    assert name == html.unescape(lead.group(1))
     # same number at two display precisions (tab 1 dp, strip 0 dp): compare within rounding, not round(round(x))
     assert abs(float(p.rstrip('%')) - float(lead.group(2).rstrip('%'))) <= 0.55
 
