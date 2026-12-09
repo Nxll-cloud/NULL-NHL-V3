@@ -32,7 +32,9 @@ Store: snapshots/paper/<day>.json (upserted every run, compact arrays; column na
 """
 from __future__ import annotations
 
+import base64
 import json
+import zlib
 import os
 import re
 import sys
@@ -140,6 +142,10 @@ def expand(rec, pid):
                 d['flags'] = [_CODE_FLAG[c] for c in d['flags'] or '' if c in _CODE_FLAG]
                 d['book'] = (rec.get('books') or {}).get(d['book'], d['book'])
             p[k] = d
+    if p.get('close'):
+        stored = (rec.get('book_prices') or {}).get(str(pid)) or {}
+        p['close']['book_prices'] = {(rec.get('books') or {}).get(code, code): price
+                                     for code, price in stored.items()}
     return p
 
 
@@ -302,6 +308,7 @@ def merge(rec, games, eng, prices, source, now, injured=None):
     prices = odds_scorers_v59.aggregate rows (matched by NHL id)."""
     gmeta = rec.setdefault('games', {})
     players = rec.setdefault('players', {})
+    book_prices = rec.setdefault('book_prices', {})
     live = {}
     for gid, g in games.items():
         m = gmeta.get(gid)
@@ -326,6 +333,7 @@ def merge(rec, games, eng, prices, source, now, injured=None):
         k = str(pid)
         if injured and is_injured(r['name'], r['team'], injured):
             players.pop(k, None)
+            book_prices.pop(k, None)
             continue
         row = players.get(k) or [r['name'], r['team'], r.get('pos') or '', None, None, None, None, None]
         row[P['eng']], row[P['mdl']] = _r(r['p']), _r(r.get('mp'))
@@ -334,6 +342,9 @@ def merge(rec, games, eng, prices, source, now, injured=None):
             o, c = obs(rec, pr, scan_i, now)
             row[P['open']] = row[P['open']] or o
             row[P['close']] = c     # latest pre-start observation; frozen once the game starts (close_started)
+            book_prices[k] = {book_code(rec, book): odds
+                              for book, raw in (pr.get('books') or {}).items()
+                              if (odds := oddsc.parse_american(raw)) is not None}
         players[k] = row
     rec['updated_at'] = _z(now)
     return rec
@@ -378,8 +389,21 @@ def settle(rec, score_payload, box_fn=None):
     return done
 
 
+def _json(rec):
+    return json.dumps(rec, separators=(',', ':'), ensure_ascii=False, allow_nan=False)
+
+
+def _packed(rec):
+    # Keeping this delta compact preserves the workflow's per-file size limit.
+    payload = dict(rec)
+    quotes = payload.pop('book_prices', None)
+    if quotes:
+        payload['book_prices_z1'] = base64.b64encode(zlib.compress(_json(quotes).encode('utf-8'),9)).decode('ascii')
+    return _json(payload)
+
+
 def compact_size(rec):
-    return len(json.dumps(rec, separators=(',', ':'), ensure_ascii=False).encode('utf-8'))
+    return len(_packed(rec).encode('utf-8'))
 
 
 def path_for(day, root=None):
@@ -390,8 +414,17 @@ def path_for(day, root=None):
 def load(day, root=None):
     try:
         r = json.loads(path_for(day, root).read_text(encoding='utf-8'))
-        return r if isinstance(r, dict) and r.get('schema') == SCHEMA and r.get('day') == day else None
-    except (OSError, ValueError):
+        if not isinstance(r, dict) or r.get('schema') != SCHEMA or r.get('day') != day:
+            return None
+        packed = r.pop('book_prices_z1', None)
+        if packed:
+            decoded = zlib.decompressobj().decompress(base64.b64decode(packed, validate=True), max_length=2_000_000)
+            quote_map = json.loads(decoded)
+            if not isinstance(quote_map, dict) or any(not isinstance(v, dict) for v in quote_map.values()):
+                return None
+            r['book_prices'] = quote_map
+        return r
+    except (OSError, TypeError, ValueError, zlib.error):
         return None
 
 
@@ -412,13 +445,15 @@ def save(rec, root=None):
             row[P['open']] = None
         if compact_size(rec) > MAX_BYTES:
             rec['players'] = {k: row for k, row in rec['players'].items() if row[P['close']]}
+            if rec.get('book_prices'):
+                rec['book_prices'] = {k: q for k, q in rec['book_prices'].items() if k in rec['players']}
         rec['trimmed'] = True
         if compact_size(rec) > MAX_BYTES:
             raise ValueError('paper record too large')
     p = path_for(rec['day'], root)
     p.parent.mkdir(parents=True, exist_ok=True)
     tmp = p.with_suffix('.tmp')
-    tmp.write_text(json.dumps(rec, separators=(',', ':'), ensure_ascii=False, allow_nan=False), encoding='utf-8')
+    tmp.write_text(_packed(rec), encoding='utf-8')
     os.replace(tmp, p)
     return p
 

@@ -192,3 +192,13 @@ def test_contrast_selected_tab_is_dark_on_white():
     fg = resolve(found.get('color'), stapp_vars(css), found.get('color'))
     assert fg in ('#000', '#000000'), found
     assert contrast_ratio('#000000', '#ffffff') >= AA
+
+
+def test_slate_date_field_and_calendar_pair_native_control_colors():
+    for theme in v5.THEMES.values():
+        css = v5.design_css(theme)
+        for selector in ('[data-testid="stDateInputField"]', '[data-testid="stDateInputCalendar"]'):
+            paired = last_rule_decls(css, selector, 'border-color')
+            assert paired['background'] == 'var(--control-bg)!important'
+            assert paired['color'] == 'var(--control-ink)!important'
+        assert '[role="spinbutton"]' in css

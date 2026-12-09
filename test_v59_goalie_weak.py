@@ -151,7 +151,7 @@ def test_home_markers_render_on_matchup_rows():
     assert asked == [(8481519, 'MTL')]                         # only the listed starter; MTL's 'unknown' starter -> no lookup
     assert stat['marked'] == 1 and stat['team'] == 0 and stat['checked'] == 3
     html = v5.matchup_section(state)
-    assert html.count('class="gwk"') == 1 and 'vs G</i> <b>Knight</b> <b>· 3 G / 14 SOG</b>' in html and html.count('class="gwr"') == 1 and 'class="gwk-l"' in html
+    assert html.count('class="gwk"') == 1 and 'vs G</i> <b>Knight</b> <b>· 3 G / 14 SOG</b>' in html and html.count('class="gwr"') == 1 and 'class="gwk-l"' not in html
     assert html.index('Cole Caufield') < html.index('class="gwk"') < html.index('Nick Suzuki')
 
 

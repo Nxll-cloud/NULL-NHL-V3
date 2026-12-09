@@ -589,10 +589,7 @@ def leaders_row(data):
     else:
         et, eb = (data.get('odds_empty') or (None, None))[:2]
         cards.append(player_card(season, 'Price-gap leader', 'odds', None, '', '', '', empty_title=et, empty_body=eb))
-    n = 1 + sum(1 for p in P.values() if p and pid_str(p.get('player_id')) == lead_id) if lead else 0
-    lede = (f'<b>{esc(lead.get("player"))}</b> leads {n} of 8 categories and is featured above; the rest are tonight’s other distinct names.'
-            if lead else 'Leaders appear when this slate’s rankings load. Empty categories stay empty.')
-    return f'''<section class="sec"><div class="sh"><h3>Leaders &amp; intelligence</h3><p>Four Leaders + Player Intelligence, merged by player. {lede}</p></div>
+    return f'''<section class="sec"><div class="sh"><h3>Leaders &amp; intelligence</h3></div>
 <div class="prow np-intel-row">{"".join(cards)}</div></section>'''
 
 
@@ -665,8 +662,7 @@ def matchup_section(data, title=None, limit=5):
 {'<span class="chip leak">▲ Faces the leakier goalie (by GAA)</span>' if t == weak else ''}{gw.team_chip(og.get('weak_team'))}</div>
 <div class="gcs">{goalie_card(season, opp, og, "starter")}{goalie_card(season, opp, og, "leaky")}</div><ol class="tl">{rows}</ol></div>''')
     head = title or f'Matchup targets · {esc(fg["away"])} @ {esc(fg["home"])}{vn.tag(fg.get("venue"))}'
-    gw_note = gw.legend(data)   # V5.9: one-line basis for the 'vs G' pills, only when one is shown
-    return f'''<section class="sec mc"><div class="sh"><h3>{head}</h3><p>Both rosters ranked by Form % · bars are Form % (0–100) · strips are the last 10 games (heat = shots, number = goals) · none of this is a probability{gw_note}</p></div>
+    return f'''<section class="sec mc"><div class="sh"><h3>{head}</h3></div>
 <div class="mgrid">{"".join(cols)}</div></section>'''
 
 

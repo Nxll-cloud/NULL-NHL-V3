@@ -196,9 +196,7 @@ def _card(c, lens, scored, record):
 
 def pair_html(pp, scored_ids=(), record=None):
     """Two labelled long-shot options (audit P1.6). pp = picks() output (or None when rankings are not built)."""
-    head = ('<div class="sh"><h3>Top long shot candidates</h3><p>Two separate options outside the favourites (model chance '
-            f'{P_FLOOR * 100:.0f}–{P_CAP * 100:.0f}%, below the slate’s top quartile) · not parlay legs · '
-            'the Gematria / Numbers pick is not a model pick</p></div>')
+    head = '<div class="sh"><h3>Top long shot candidates</h3></div>'
     if not pp or not (pp.get('model') or pp.get('numbers')):
         return (f'<section class="sec nls">{head}<div class="npp-empty"><b>No qualifying long shot tonight</b><p>Nobody is in the long-shot band yet '
                 '(or rankings are not built for this slate).</p></div></section>')

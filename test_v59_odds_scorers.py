@@ -282,7 +282,9 @@ def test_home_section_directly_above_matchup_targets(monkeypatch, tmp_path, fake
     i, j = home.index('v59-os'), home.index('Matchup targets')
     between = home[i:j]
     assert between.count('<section') == 1          # nothing else sits between it and Matchup targets
-    assert between.count('class="os-r"') == 5 and '⚡ Odds tab' in between and '<details' not in between
+    assert between.count('class="os-r"') == 5 and '⚡ Odds tab' not in between and '<details' not in between
+    assert 'market view only, not the model' not in between and 'class="os-note"' not in between
+    assert 'class="os-note"' in ' '.join(v for _, v in _flat(_tab(at, '⚡ Odds')))
     for above in ('Leaders', 'parlay'):
         assert above.lower() in home[:i].lower()  # the rest of Home stays above, unmoved
     odds = _odds_scorers_block(at)
