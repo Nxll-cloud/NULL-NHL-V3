@@ -150,14 +150,14 @@ if _trk_conn is not None and np_ready and np_day>=np_eastern_today().isoformat()
         st.session_state['v54_trk_status']={'status':'error','error':str(_trk_exc)}
 if xgm.attribution(_v56_results): st.caption(xgm.attribution(_v56_results)+' (model chances use shot quality; non-commercial use, see MoneyPuck terms).')  # V5.9 credit
 st.markdown(ui.day_banner(np_day,num_universal_day(np_day)),unsafe_allow_html=True)
-st.markdown(ui.section('Strongest gematria alignments','Top ten symbolic matches across the slate · D = day, T = team, A = arena','🔮','gem'),unsafe_allow_html=True)
+st.markdown(ui.section('Strongest gematria alignments','D = day · T = team · A = arena','🔮','gem'),unsafe_allow_html=True)
 _gem_cards=[ui.gem_card(_i,_p['player'],_p['team'],_p.get('player_id',''),_p['matches'],_p['form'],len(_p['day']),len(_p['team_matches']),len(_p['arena_matches']),season=SEASON)
             for _i,_p in enumerate(home_gematria_shortlist(_home_targets,10),1)]
 if _gem_cards: st.markdown('<div class="np-hscroll">'+''.join(_gem_cards)+'</div>',unsafe_allow_html=True)
-else: st.info('Player gematria rankings will appear when this slate’s roster rankings are available.')
-st.caption('Gematria matches are numerical coincidences, not evidence of a higher likelihood of scoring.')
+else: st.info('Gematria rankings aren’t available for this slate yet.')
+st.caption('Symbolic matches, not scoring predictions.')
 if _home_targets:
-    st.markdown(ui.section('Player targets by matchup','Both teams are grouped under each game · expand for the top numerical matches per roster','🎯','team'),unsafe_allow_html=True)
+    st.markdown(ui.section('Player targets by matchup','Top numbers matches by team','🎯','team'),unsafe_allow_html=True)
     for _match in _home_targets:
         _g=_match['game'];_away=_g['away'];_home=_g['home']
         with st.expander(f'{_away}  vs  {_home} · {format_game_time(_g.get("start"))}{vn.label(_g.get("arena"))}'):
@@ -170,7 +170,7 @@ if _home_targets:
                     st.markdown(''.join(_rows),unsafe_allow_html=True)
 if not np_ready:
     if np_games:
-        st.info('⏳ Automatically loading the full NHL slate. This may take a few minutes on first load.')
+        st.info('Loading the full slate. First load can take a few minutes.')
 else:
     try:
         np_view=assign_statistical_ranks(np_ranked.copy())
@@ -180,7 +180,7 @@ else:
     if np_view is not None:
         np_view=merge_history(np_view, st.session_state.get('history_v38') if st.session_state.get('history_v38_day')==np_day else None)
         np_view=merge_multi_history(np_view, st.session_state.get('history_v386') if st.session_state.get('history_v386_day')==np_day else None)
-        st.markdown(ui.section('Top statistical candidates','Ranked by the V3.2 adjusted index · shown as Form %','⚡','stat'),unsafe_allow_html=True)
+        st.markdown(ui.section('Top statistical candidates','','⚡','stat'),unsafe_allow_html=True)
         np_cards=[]
         for _,r in np_view.sort_values('Statistical rank').head(8).iterrows():
             t=r.get('Team','');rank=int(r.get('Statistical rank',0))
@@ -188,7 +188,7 @@ else:
                             f'<b>{ui.esc(r.get("Player",""))}</b><small>{ui.logo(t,16)} {ui.esc(t)} · Rank #{rank}</small>'
                             f'<div class="np-feature-score">{ui.format_form_pct(r.get("V3.2 Adjusted Index"))}<span> FORM %</span></div></div>')
         st.markdown('<div class="np-feature-scroll">'+''.join(np_cards)+'</div>',unsafe_allow_html=True)
-        st.markdown(ui.section('Statistical leaderboard','Top ten · Form % = share of the 100-point form benchmark (clipped at 100%)','📊','stat'),unsafe_allow_html=True)
+        st.markdown(ui.section('Statistical leaderboard','Form % rates recent play. It is not a scoring chance.','📊','stat'),unsafe_allow_html=True)
         # V5.8: track record (badges, ±5% adjustment toggle, rings) lives only in the Track Record tab.
         _board_src=np_view.sort_values('Statistical rank')
         np_cols=[c for c in ['Statistical rank','Player','Team','V3.2 Adjusted Index','Shots/G L5'] if c in _board_src]
@@ -198,24 +198,24 @@ else:
         _cfg.update(ui.form_pct_config(st,progress=True))
         st.dataframe(_board,hide_index=True,use_container_width=True,column_config=_cfg)
         # V5.3.1: historical coverage is shown in Research only, never on Home.
-st.markdown(ui.section('Sportsbook price intelligence','Best available anytime-goal prices across books','📈','odds'),unsafe_allow_html=True)
+st.markdown(ui.section('Sportsbook price intelligence','Largest payout gaps','📈','odds'),unsafe_allow_html=True)
 if not _hpg_disc.empty:
-    st.caption(f"{len(_hpg_clean):,} pre-game quotes for this slate · {_hpg_clean['sportsbook'].nunique()} sportsbooks · {len(_hpg_disc)} comparable props")
+    st.caption(f"{len(_hpg_clean):,} pregame quotes · {_hpg_clean['sportsbook'].nunique()} sportsbooks · {len(_hpg_disc)} comparable props")
     _np_home_best=_hpg_disc.assign(_gap=pd.to_numeric(_hpg_disc['decimal_price_improvement_pct'],errors='coerce')).sort_values('_gap',ascending=False,na_position='last').head(3)
     _rows=[]
     for _,_np_o in _np_home_best.iterrows():
         _rows.append(f'<div class="np-orow"><div><b>{ui.esc(_np_o["player"])}</b><br/><small>{ui.esc(_np_o["best_sportsbook"])} · +{ui.fmt_num(_np_o["_gap"])}% payout gap</small></div><strong>{ui.esc(price_label(_np_o["best_odds"]))}</strong></div>')
     st.markdown(''.join(_rows),unsafe_allow_html=True)
-    st.caption('Open Odds for full comparisons. Prices are not verified player identities or scoring probabilities.')
+    st.caption('Payout gap, not scoring chance. See Odds for full comparisons.')
 elif _np_live_error:
     import home_price_intel_v67 as _hpi
     st.markdown(_hpi.feed_error_html(_np_live_error,_np_feed_status),unsafe_allow_html=True)
 elif _np_shared_error:
     st.warning(f'Odds validation issue: {_np_shared_error}')
 elif not _np_shared_discrepancies.empty:
-    st.info('No pre-game price gaps for this slate’s unstarted games (only the Yes side of anytime goal counts). Odds lists every event.')
+    st.info('No comparable pregame price gaps. See Odds for the full board.')
 elif _np_key and _np_source != 'Uploaded CSV':
-    st.info('PropLine connected, but no comparable goal-scorer quotes are currently available. Check Odds for coverage details.')
+    st.info('No comparable scorer prices from PropLine yet. See Odds for coverage.')
 else:
     st.info('No odds feed configured for this source. Add PROPLINE_API_KEY to Streamlit Secrets or upload a CSV in Odds.')
 st.markdown(ui.footer("NULL’S PLAYBOOK · HOME · MATCHUP CENTER · ODDS · RESEARCH · NUMBERS · TRACK RECORD"),unsafe_allow_html=True)
