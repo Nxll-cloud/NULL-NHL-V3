@@ -103,7 +103,7 @@ def test_tight_badge_marks_every_close_cluster_and_is_scoped_by_game():
 
 def test_tight_only_filter_uses_cluster_rule_not_the_five_cent_flag():
     rows = _rows()
-    assert ob.FLAG_FILTERS == ('All', 'Discrepancy', 'Tight only')
+    assert ob.FLAG_FILTERS == ('All', 'Discrepancy', 'Tight only', 'BetMGM +333')
     # New UI filter: only the 3+ book probability cluster (Panarin), not the 2-book 2¢ line.
     assert [r['label'] for r in ob.filter_rows(rows, 'Tight only')] == ['Artemi Panarin']
     # Game scope still applies.

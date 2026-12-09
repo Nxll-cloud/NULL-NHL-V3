@@ -74,3 +74,22 @@ def section_html(groups, available, pool_size):
             f'<p class="pmk">At least {MIN_DROUGHT} appearances without a goal and {MIN_SHOTS}+ shots on goal in the last {WINDOW}. '
             f'Game logs available for {available}/{pool_size} skaters in the shot/role shortlist. '
             f'Shots are evidence of volume, not shot quality. A drought does not increase the scoring probability.</p>{body}</section>')
+
+def compact_html(groups, available):
+    """Descriptive volume beside the three prediction views. Keep all qualifying players accessible."""
+    rows = [p for _, _, players in groups for p in players]
+    rows.sort(key=lambda p: (-p['shots'], -p['drought'], p['player']))
+    def row(p):
+        return (f'<div class="pmr sdw-row"><span class="nm"><b>{escape(p["player"])}</b>'
+                f'<small>{escape(p["team"])}</small></span>'
+                f'<span class="st">{p["drought"]} games · {p["shots"]} SOG</span></div>')
+    preview = ''.join(row(p) for p in rows[:3])
+    if not preview:
+        preview = '<p class="pmk">' + ('No players met the thresholds.' if available else 'Recent shot logs unavailable.') + '</p>'
+    tail = ''.join(row(p) for p in rows[3:])
+    more = f'<details><summary>See all {len(rows)} players</summary>{tail}</details>' if tail else ''
+    return ('<style>.v55 .pmr.sdw-row{grid-template-columns:minmax(0,1fr) auto}'
+            '.v55 .pmr.sdw-row .st{white-space:normal}</style>'
+            '<div class="pmc pm-drought" style="--pc:var(--warn)"><h3>Scoring Drought Watch</h3>'
+            '<p class="pmk">Games without a goal · shots on goal in last five</p>'
+            + preview + more + '</div>')

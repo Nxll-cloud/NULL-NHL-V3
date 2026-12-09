@@ -281,3 +281,12 @@ def test_odds_history_is_in_edgelab_not_predictions(app):
     assert any(x.value == label for x in edge.get('subheader'))
     assert any('anytime-goal model' in x.label for x in edge.expander)
     assert any('Paper log · tonight' in x.value for x in edge.get('html'))
+
+
+def test_mgm_slate_profile_is_on_predictions_while_history_stays_in_edgelab(app):
+    pred = next(t for t in app.tabs if t.label == '🧠 Prediction Models')
+    edge = next(t for t in app.tabs if t.label == '🧪 EdgeLab')
+    html = lambda tab: ' '.join(x.value for x in tab.get('html'))
+    assert 'BetMGM +333 · Slate Profile' in html(pred)
+    assert 'BetMGM +333 · Slate Profile' not in html(edge)
+    assert any(e.label == 'BetMGM +333 tracker' for e in edge.expander)

@@ -612,7 +612,8 @@ def tonight(day, rankings, games, entry=None, rec=None, cands=None, layers=None,
             bsrc = f'computed now · w = {BLEND_W} ({BLEND_KIND})'
         out['blend'] = {'source': bsrc, 'rows': brows}
     import books_picks_v59 as bp
-    bt = bp.tonight_rows(day, books_rec, books_live)
+    start = acc.first_start({'games': games})
+    bt = bp.tonight_rows(day, books_rec, books_live, pregame=bool(start and datetime.now(timezone.utc) < start))
     for r in bt['rows']:
         r['pos'] = pt.lookup(pmap, r['pid'], r['team'], r['name']) or r['pos']
     out['books'] = bt
@@ -649,6 +650,40 @@ def page_html(t, ns, scored=(), record=None, *, overlay=None):
         extra = f'<p class="pmf">{_e(__import__("books_picks_v59").COVERAGE_NOTE)}</p>' if s == 'books' else ''
         cols.append(column_html(s, rows, ns, f'{SUBS[s]} · {t[s]["source"]}', extra, live_html(t[s]['rows'], record)))
     return f'{CSS}<div class="pm">{"".join(cols)}</div>'
+
+
+def compact_picks_html(t, scored=(), record=None, *, drought=None):
+    """Same three existing orders, with the first three rows open and the rest one tap away."""
+    import pos_tag_v59 as pt
+    sc = {int(x) for x in scored or ()} | {int(p) for p in ((record or {}).get('players') or {})}
+    explanations = {'model': 'Playbook chance of 1+ goal', 'np': 'Form rank, not scoring chance',
+                    'books': 'Estimated chance from sportsbook prices'}
+    cols = []
+    for sys in ('model', 'np', 'books'):
+        rows = t[sys]['rows']
+        rendered = [_row(r['rank'], r['name'], r['team'], pt.tag(r['pos']) if r.get('pos') else '',
+                         r['stat'], r.get('layers'), int(r['pid']) in sc, scored_badge(record, r['pid']))
+                    for r in rows]
+        preview = ''.join(rendered[:3]) or '<p class="pmk">No ranking for this slate yet.</p>'
+        tail = ''.join(rendered[3:])
+        notes = f'<p class="pmf">{_e(t[sys]["source"])}</p>'
+        if sys == 'books':
+            notes += f'<p class="pmf">{_e(__import__("books_picks_v59").COVERAGE_NOTE)}</p>'
+        more = (f'<details><summary>{f"See all {len(rows)} picks" if tail else "Source details"}</summary>'
+                f'{tail}{notes}</details>')
+        cols.append(f'<div class="pmc" style="--pc:{TONE[sys]}"><h3>{_e(LABEL[sys])}</h3>'
+                    f'<p class="pmk">{explanations[sys]}</p>{live_html(rows, record)}{preview}{more}</div>')
+    if drought:
+        cols.append(drought)
+    return CSS + """<style>
+    .v55 .pm.pm-compact{grid-template-columns:repeat(3,minmax(0,1fr));align-items:start}
+    .v55 .pm-compact .pmr .nm{flex-wrap:wrap}
+    .v55 .pm-compact .pmr .nm b{white-space:normal;overflow:visible;overflow-wrap:anywhere}
+    .v55 .pm-compact summary,.v55 .pm-watch summary,.v55 .mgm333-player summary{padding:10px 0;min-height:24px}
+    .v55 .pm.pm-compact.pm-four{grid-template-columns:repeat(4,minmax(0,1fr))}
+    @media(max-width:1140px){.v55 .pm.pm-compact.pm-four{grid-template-columns:repeat(2,minmax(0,1fr))}}
+    @media(max-width:730px){.v55 .pm.pm-compact,.v55 .pm.pm-compact.pm-four{grid-template-columns:minmax(0,1fr)}}
+    </style><div class="pm pm-compact""" + (' pm-four' if drought else '') + '">' + ''.join(cols) + '</div>'
 
 
 if __name__ == '__main__':

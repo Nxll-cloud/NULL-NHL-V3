@@ -80,7 +80,7 @@ def test_prune_locked_and_saved_log_valid():
     with pytest.raises(ValueError):
         bp.prune(root=ROOT)
     for r in bp.load_all(SNAP / 'accuracy_books'):
-        assert bp.verify(r) and r['source'] in (oddsc.SOURCE_ESPN, oddsc.SOURCE_API) and r['demo'] is False
+        assert bp.verify(r) and (r['source'] == oddsc.SOURCE_ESPN or r['source'].startswith('PropLine')) and r['demo'] is False
         assert (SNAP / 'accuracy_books' / f'{r["day"]}.json').stat().st_size < 100 * 1024
 
 
@@ -106,3 +106,28 @@ def test_tab_column_and_nights_include_books():
     assert bp.tonight_rows('2026-10-24', None, _data('2026-10-23'))['rows'] == []       # another day's prices: nothing
     page = pm.page_html({s: (tr if s == 'books' else {'source': 'x', 'rows': []}) for s in pm.SYSTEMS}, ns)
     assert page.count('class="pmc"') == 4 and 'Books top picks' in page and 'B Two' in page
+
+
+def test_freeze_uses_coherent_pregame_paper_scan_and_all_available_books():
+    day = '2026-10-24'
+    now = datetime.fromisoformat(day+'T19:00:00+00:00')
+    first = datetime.fromisoformat(day+'T22:00:00+00:00')
+    rec = {'day': day,
+           'games': {'1': {'home': 'HHH', 'away': 'AAA', 'start': first.isoformat()}},
+           'scans': [[day+'T18:00:00+00:00', 'propline'], [day+'T19:30:00+00:00', 'propline']],
+           'books': {'DK': 'DraftKings', 'FD': 'FanDuel', 'MGM': 'BetMGM'},
+           'players': {'1': ['A One', 'AAA', 'D', None, None, None, [0, .21, 333, 'MGM', 3, 20, 0, ''], None],
+                       '2': ['B Two', 'HHH', 'C', None, None, None, [1, .21, 333, 'MGM', 3, 20, 0, ''], None]},
+           'book_prices': {'1': {'DK': 333, 'FD': 250, 'MGM': 300}, '2': {'DK': 220, 'FD': 200}}}
+    data = bp.from_paper(day, rec, first, now)
+    assert [r['player'] for r in data['rows']] == ['A One']
+    assert set(data['books']) == {'DraftKings', 'FanDuel', 'BetMGM'}
+    assert data['rows'][0]['consensus'] == pytest.approx(.86 * 100 / 400)
+
+
+def test_multibook_current_feed_upgrades_dk_only_before_puck_drop():
+    dk_data = {**_data(), 'books': ['DraftKings'], 'rows': oddsc.aggregate(_quotes()[:1])}
+    frozen = bp.build(dk_data, '2026-10-24')
+    multi = {**_data(), 'source': 'PropLine'}
+    assert bp.tonight_rows('2026-10-24', frozen, multi, pregame=True)['source'] == 'current · PropLine'
+    assert 'DraftKings' in bp.tonight_rows('2026-10-24', frozen, multi)['source']

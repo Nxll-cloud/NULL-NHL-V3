@@ -346,10 +346,27 @@ CSS = ('<style>.v55 .fg{border:1px solid rgba(255,196,0,.35);border-radius:14px;
        '.v55 .fg .fgw{color:#ffb020;font-size:.85em;margin:6px 0}.v55 .fg .fgx{font-size:.85em}</style>')
 
 
-def section_html(source, rows, recs=(), scored=(), status='', n=TOP_N):
+def settled_firsts(pbp, frozen=None, *, demo=False):
+    """Only official final games; key by matchup so a badge cannot cross games."""
+    if demo:
+        return {}
+    out = dict(((frozen or {}).get('results') or {}).get('firsts') or {})
+    for game in (pbp or {}).values():
+        if game.get('state') not in acc.FINAL or not game.get('away') or not game.get('home'):
+            continue
+        goals = [e for e in game.get('events') or [] if e.get('kind') == 'goal' and e.get('ptype') != 'SO']
+        if goals:
+            first = min(goals, key=lambda e: (e.get('period') or 0, e.get('secs') or 0, e.get('eid') or 0))
+            pid = first.get('shooter')
+            if pid:
+                out[f'{game["away"]} @ {game["home"]}'] = pid
+    return out
+
+
+def section_html(source, rows, recs=(), firsts=None, status='', n=TOP_N):
     """First Goal card (shared by Prediction Models and Research)."""
-    scored = {int(s) for s in scored or ()}
-    body = ''.join(f'<li><b>{_e(r["player"])}</b>{" 🚨" if r.get("pid") in scored else ""} <span class="fgs">{_e(r.get("game"))}</span>'
+    firsts = firsts or {}
+    body = ''.join(f'<li><b>{_e(r["player"])}</b>{" · Scored first" if r.get("pid") and r.get("pid") == firsts.get(r.get("game")) else ""} <span class="fgs">{_e(r.get("game"))}</span>'
                    f' · {r["median_pct"]:.1f}% · best {_e(oddsc.price_label(r["best_odds"]))} {_e(r["best_book"])}'
                    f' · {r["books"]} book{"s" if r["books"] != 1 else ""}</li>' for r in rows[:n])
     if not body:

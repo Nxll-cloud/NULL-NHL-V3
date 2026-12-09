@@ -100,7 +100,7 @@ def test_real_frozen_lists_badge_scorers_and_leave_frozen_data_unchanged():
 def test_tab_reads_live_record_outside_long_caches_and_bypasses_name_pass():
     src = (ROOT / 'tabs' / 'predmodels.py').read_text()
     assert '_pm_sc_rec = sctn.active(st.session_state, np_day)' in src
-    assert "v5.html_block(getattr(st, '_st', st), pmv.page_html(_pm_t, _pm_ns, _pm_scored, _pm_sc_rec, overlay=_pm_overlay))" in src
+    assert "v5.html_block(getattr(st, '_st', st), pmv.compact_picks_html(_pm_t, _pm_scored, _pm_sc_rec, drought=_pm_drought))" in src
     cached = re.findall(r'@st\.cache_data\([^)]*\)\ndef (\w+)\(([^)]*)\):\n((?:    .*\n|\n)*?)(?=\n\S|@)', src)
     assert cached and not any('sctn' in body or 'STATE_KEY' in body for _, _, body in cached)
 
