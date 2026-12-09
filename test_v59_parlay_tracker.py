@@ -132,6 +132,8 @@ def test_two_of_four_status_and_busted_state():
     assert (sm['hit'], sm['pending'], sm['dead'], sm['overall'], sm['text']) == (2, 2, 0, 'live', '2 of 4 legs hit')
     html = pt.section_html(data, s, {})
     assert '2 of 4 legs hit' in html and '2 pending' in html and '0 dead' in html and 'Some sportsbooks count' in html
+    assert 'Combined model chance' not in html and 'assumes independence' not in html
+    assert html.count('<span class="lbl">Model chance</span>') == 4
     assert all(copy not in html for copy in ('Live tracker', 'Follows the model', 'ⓘ Regulation only'))
     g2f = _game('2026020167', 'TBL', 'COL', [_ev(1, 31, 'COL', 1, 400)], period=3, state='OFF', secs_remaining=0)
     s2 = pt.states(data, {'2026020166': g1, '2026020167': g2f}, res)
