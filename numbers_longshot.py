@@ -45,6 +45,7 @@ def select(pool):
 
 
 MIN_BOOKS = 3
+MAX_SPREAD = .30
 
 
 def market_summary(prices):
@@ -135,7 +136,7 @@ def build(day, snapshot, model, prices, models, markets, now, *, preview=False, 
             if not row or row[paper.P['team']] != team:
                 continue
         market = market_summary(prices.get(key, {}))
-        if not market or market['raw'] > odds.implied(MIN_PRICE):
+        if not market or market['raw'] > odds.implied(MIN_PRICE) or market['spread'] >= MAX_SPREAD:
             continue
         # Experimental rule: reduce market influence by half when the middle half spans >=5 pp.
         # The full range is still shown, while one rogue quote cannot move the median or the IQR alone in a deep market.
@@ -213,7 +214,7 @@ def section_html(rec):
     return (header + f'<p>{state} · {games} games · at least one goal (OT counts)</p><ol>'
             + ''.join(out) + '</ol>'
             + '<p>Numbers matches filter the list without boosting the percentages. Consensus is based on the middle book price; '
-              'wide disagreement gets less weight. No combined sportsbook price or ticket is implied.</p></section>')
+              'wide disagreement gets less weight and extreme gaps need a line check. No combined sportsbook price or ticket is implied.</p></section>')
 
 
 def history(root=ROOT, through=None):
