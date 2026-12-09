@@ -2,14 +2,11 @@
 
 import html as _np_html
 if np_snapshot is not None:
-    st.caption('🟢 Saved rankings updated: '+str(np_snapshot['updated_at'])[:19].replace('T',' ')+' UTC · '+str(len(np_snapshot['rankings']))+' players · auto slate snapshots, 30-minute updates')
     if np_snapshot.get('errors'):
         st.caption(f'⚠️ {len(np_snapshot["errors"])} data retrieval warnings in saved snapshot')
 else:
     st.warning('No scheduled snapshot for this date yet. Live fallback may take 30 seconds or longer. Run the GitHub workflow to precompute it.')
 history_status(np_day, quiet=True)  # V5.3.1: Home never shows history/coverage status
-if st.session_state.get('v42_last_rank') and st.session_state.get('signals_day')==np_day:
-    st.caption('Rankings last updated: '+st.session_state['v42_last_rank']['at'].astimezone(ZoneInfo('America/New_York')).strftime('%b %-d, %-I:%M %p ET'))
 try:
     np_games=np_snapshot['games'] if np_snapshot is not None else schedule_cached(np_day)
 except (requests.RequestException, ValueError, KeyError, TypeError) as np_err:
@@ -133,7 +130,7 @@ _ls_edge={x['pid'] for _r in _v56_results for x in (eflags.edges_for_game(_r['re
 _ls_picks=longshot.picks(parlay.candidates(_v56_results,_v56_rows,_pl_out,_pl_scored),[l['pid'] for l in _pl_data.get('legs') or []],
     longshot.gem_threats(_home_targets),_pl_story,longshot.game_jumps(_v56_results),_ls_edge) if _v56_rows else None
 _v5_state['longshot_html']=longshot.pair_html(_ls_picks,_pl_scored,record=_pl_rec)
-_v5_state['odds_scorers_html']=(oddsc.section_html(_np_odds_scorers,limit=5,per_game=False,hint='Full list, every book and each game: ⚡ Odds tab')
+_v5_state['odds_scorers_html']=(oddsc.section_html(_np_odds_scorers,limit=5,per_game=False,show_explainer=False)
                                 if _np_odds_scorers is not None else '')  # V5.9: directly above Matchup targets (same data as the Odds tab)
 # V5.9: the Model accuracy card moved to the 🧠 Prediction Models tab (all accuracy tracking in one place).
 v5.html_block(st,v5.render_home(_v5_state,datetime.now(timezone.utc)))
