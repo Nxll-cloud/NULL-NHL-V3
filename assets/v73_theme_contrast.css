@@ -147,3 +147,13 @@ html:has(.v55-theme-flag) [data-testid="stDateInputCalendar"] :is(button,[role="
 html:has(.v55-theme-flag) [data-testid="stDateInputField"]:focus-within,
 html:has(.v55-theme-flag) [data-testid="stDateInputCalendar"] button:focus-visible{
  outline:2px solid var(--control-focus)!important;outline-offset:1px}
+
+/* Streamlit's overflow controls otherwise keep its base theme's dark fade. */
+.stApp [data-testid="stTabs"] :is([data-testid="stTabsScrollLeft"],[data-testid="stTabsScrollRight"]){
+ color:var(--bar-fg)!important;--tab-fade:to left;
+ background:linear-gradient(var(--tab-fade),transparent,var(--bar-bg) 40%)!important}
+.stApp [data-testid="stTabs"] [data-testid="stTabsScrollRight"]{--tab-fade:to right}
+.stApp [data-testid="stTabs"] :is([data-testid="stTabsScrollLeft"],[data-testid="stTabsScrollRight"]) :is(span,svg){
+ color:inherit!important}
+.stApp [data-testid="stTabs"] :is([data-testid="stTabsScrollLeft"],[data-testid="stTabsScrollRight"]):focus-visible{
+ outline:2px solid var(--control-focus)!important;outline-offset:-2px}
