@@ -23,8 +23,6 @@ import math
 DEFAULT_LEGS = 4
 MIN_LEGS = 2          # V5.8: smallest pick shown on a tiny slate (one leg per team)
 WORDS = {2: 'two', 3: 'three', 4: 'four'}
-NOTE = ('Combined model chance = product of the four leg chances (assumes the legs are independent; one leg per game '
-        'by default to limit correlation). Model estimates, uncalibrated - not a probability guarantee and not betting advice.')
 RG_LINE = 'For entertainment and research only. Never stake more than you can afford to lose. 21+ · Problem gambling? Call 1-800-GAMBLER.'
 
 
@@ -185,15 +183,14 @@ def section_html(data, statuses, chips_by_pid, empty_reason='', scored=None):
     import v55_ui as v5
     import venue_v58 as vn
     legs = (data or {}).get('legs') or []
-    head = '<div class="sh"><h3>Top four-leg parlay {badge}</h3><p>The four anytime-goal picks with the best combined model chance · {guard}</p></div>'
+    head = '<div class="sh"><h3>Top four-leg parlay {badge}</h3><p>{guard}</p></div>'
     guard = {'game': 'one leg per game', 'team': 'fewer than four eligible games, so one leg per team (same-game legs are correlated)', None: 'no correlation guard'}.get((data or {}).get('per', 'game'), 'one leg per game')
     if legs and (data or {}).get('short'):   # V5.8 small slate: say plainly that this is not a four-leg pick
         n = len(legs)
         w = WORDS.get(n, str(n))
         head = (f'<div class="sh"><h3>Top {w}-leg parlay {{badge}}</h3><p>Only {n} teams still have eligible skaters on this slate, '
-                f'so this is a {w}-leg pick (not four) with the best combined model chance · {{guard}}</p></div>')
+                f'so this is a {w}-leg pick (not four) · {{guard}}</p></div>')
         guard = 'one leg per team (same-game legs are correlated)'
-    note = NOTE if len(legs) in (0, 4) else NOTE.replace('the four leg chances', f'the {WORDS.get(len(legs), len(legs))} leg chances')
     if not legs:
         body = (f'<div class="npp-empty"><b>No parlay pick yet</b><p>{v5.esc(empty_reason or "Needs this slate’s rankings and at least two teams with eligible (not finished, not scored, not ruled out) skaters.")}</p></div>')
         return f'<section class="sec npp">{head.format(badge="", guard=guard)}{body}</section>'
@@ -211,8 +208,6 @@ def section_html(data, statuses, chips_by_pid, empty_reason='', scored=None):
 <span class="npp-st s-{s}" title="Leg status">{sic} {stxt}</span></div>
 <div class="npp-p"><span class="lbl">Model chance</span><strong>{l['p'] * 100:.1f}%</strong></div>
 <div class="cats">{v5.chips(chips_by_pid.get(l['pid'], []))}</div></article>''')
-    after = ' · built after puck drop from games not yet started' if data.get('built_after_start') else ''
     return (f'<section class="sec npp">{head.format(badge=badge, guard=guard)}'
-            f'<div class="npp-sum"><span class="lbl">Combined model chance</span><strong>{data["joint"] * 100:.1f}%</strong>'
-            f'<small>{v5.esc(note)}{v5.esc(after, "")}</small></div><div class="npp-grid">{"".join(cards)}</div>'
+            f'<div class="npp-grid">{"".join(cards)}</div>'
             f'<p class="npp-rg">{v5.esc(RG_LINE)}</p></section>')

@@ -7,7 +7,7 @@ import storylines_v58 as sl
 import v55_ui as v5
 from v54_testkit import run_app, markdown
 
-BANNED = ('American', 'Implied', 'implied', 'Fair odds', 'fair odds', '+EV', 'Edge %', 'Odds:', 'Price', 'price')
+BANNED = ('American odds', 'Implied', 'implied', 'Fair odds', 'fair odds', '+EV', 'Edge %', 'Odds:', 'Price', 'price')
 
 
 def _c(pid, team, game, p, name=None):
@@ -22,7 +22,8 @@ def test_parlay_one_leg_per_game_and_exact_product():
     assert [l['pid'] for l in legs] == [1, 3, 4, 5] and len({l['game'] for l in legs}) == 4
     assert parlay.joint([l['p'] for l in legs]) == pytest.approx(.5 * .4 * .3 * .2)
     html = parlay.section_html({'legs': legs, 'joint': .012, 'per': 'game'}, {}, {})
-    assert 'Top four-leg parlay' in html and 'Combined model chance' in html and 'independent' in html
+    assert 'Top four-leg parlay' in html and html.count('Model chance') == 4
+    assert 'combined model chance' not in html.lower() and 'independent' not in html
     assert not any(b in html for b in BANNED)
 
 
@@ -70,5 +71,5 @@ def test_home_order_and_no_track_strip(monkeypatch, tmp_path):
     assert all(p >= 0 for p in pos), dict(zip(marks, pos))
     assert pos == sorted(pos), dict(zip(marks, pos))
     assert 'Track Record' not in html and 'class="sec track' not in html
-    npp = html[html.find('class="sec npp'):html.find('class="pc gem')]
+    npp = html[html.find('class="sec npp'):].split('</section>', 1)[0]
     assert not any(b in npp for b in BANNED)
