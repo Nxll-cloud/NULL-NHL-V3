@@ -126,7 +126,8 @@ def test_home_parlays_share_a_grid_in_order_and_do_not_wrap_unrelated_cards():
     out = v5.render_home({'parlay_html': standard, 'numbers_longshot_html': numbers}, NOW)
     assert f'aria-label="Home parlays">{standard}{numbers}</div>' in out
     assert 'class="home-parlays"' not in v5.render_home({'parlay_html': standard}, NOW)
-    css = (Path(v5.__file__).parent / 'assets' / 'responsive.css').read_text()
+    css = (Path(v5.__file__).parent / 'assets' / 'home_parlays.css').read_text()
+    assert css in v5.design_css('dark')
     assert 'display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;' in css
     assert '.v55 .home-parlays .npp-grid{grid-template-columns:minmax(0,1fr)!important}' in css
 
