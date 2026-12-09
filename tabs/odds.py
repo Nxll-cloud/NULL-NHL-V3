@@ -208,8 +208,9 @@ with _obd_slot, safe_section('Multi-book odds board'):
     _obd_books_all=_obd.books(_obd_all)
     _obd_n_built=len(_obd_all)
     if len(_obd_books_all)>1:
-        _obd_pick=st.multiselect(f'Sportsbooks ({len(_obd_books_all)} available)',_obd_books_all,default=_obd_books_all,
-                                 key='v63_obd_books_'+_obd.key_id('|'.join(_obd_books_all)),help='Every book returned by the odds feeds. Remove books to narrow the board.')
+        with st.expander(f'Sportsbooks ({len(_obd_books_all)} available)', expanded=False):
+            _obd_pick=st.multiselect(f'Sportsbooks ({len(_obd_books_all)} available)',_obd_books_all,default=_obd_books_all,
+                                     key='v63_obd_books_'+_obd.key_id('|'.join(_obd_books_all)),label_visibility='collapsed',help='Every book returned by the odds feeds. Remove books to narrow the board.')
         _obd_all=_obd.restrict_books(_obd_all,_obd_pick)
     elif _obd_books_all:
         st.caption(f'Sportsbooks available: {_obd_books_all[0]} only.')
