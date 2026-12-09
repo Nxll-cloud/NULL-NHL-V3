@@ -641,19 +641,39 @@ def _et(iso):
     return t.astimezone(acc.ET).strftime('%-I:%M %p ET') if t else '—'
 
 
-CSS = ('<style>.v55 .ppl{margin:10px 0;padding:12px 14px;border-radius:18px;border:1px solid color-mix(in srgb,#38e1ff 34%,transparent);'
-       'background:linear-gradient(135deg,rgba(56,225,255,.06),rgba(61,255,168,.04));min-width:0;overflow-wrap:anywhere}'
-       '.v55 .ppl h4{margin:4px 0;color:var(--ink);font:800 .82rem var(--fd);letter-spacing:.08em;text-transform:uppercase}'
-       '.v55 .ppl p{margin:4px 0;color:var(--mut);font-size:.8rem;line-height:1.45}.v55 .ppl b{color:var(--ink)}'
-       '.v55 .ppl .spk{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}'
-       '.v55 .ppl .spk span{padding:3px 9px;border-radius:999px;font-size:.72rem;color:var(--ink);border:1px solid var(--line);background:rgba(255,255,255,.03)}'
-       '.v55 .ppl .sps{width:100%;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}'
-       '.v55 .ppl table{width:100%;border-collapse:collapse;font-size:.8rem;color:var(--ink);font-variant-numeric:tabular-nums}'
-       '.v55 .ppl th{padding:4px 5px;text-align:left;color:var(--mut);font:700 .7rem var(--fb);letter-spacing:.05em;text-transform:uppercase;border-bottom:1px solid var(--line)}'
-       '.v55 .ppl td{padding:5px;border-bottom:1px solid var(--line);vertical-align:top}.v55 .ppl td.n{text-align:right;white-space:nowrap}'
-       '.v55 .ppl td small{display:block;color:var(--dim);font-size:.68rem}.v55 .ppl .pos{color:#3dffa8;font-weight:800}.v55 .ppl .neg{color:var(--mut)}'
-       '.v55 .ppl .fl{display:inline-block;margin:0 3px 2px 0;padding:1px 6px;border-radius:999px;font-size:.66rem;color:#ffd37a;border:1px solid rgba(255,211,122,.45)}'
-       '@media (max-width:420px){.v55 .ppl{padding:10px}.v55 .ppl th,.v55 .ppl td{padding:4px 3px}.v55 .ppl .hide-sm{display:none}}</style>')
+CSS = """<style>
+.v55 .ppl{margin:10px 0;padding:12px 14px;border-radius:18px;border:1px solid var(--line);
+ background:var(--bg2);min-width:0;overflow-wrap:anywhere;container-type:inline-size}
+.v55 .ppl h4{margin:4px 0;color:var(--ink);font:800 .95rem var(--fd);letter-spacing:.06em;text-transform:uppercase}
+.v55 .ppl p{margin:6px 0;color:var(--mut);font-size:.85rem;line-height:1.5}
+.v55 .ppl b{color:var(--ink)}
+.v55 .ppl .spk{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.v55 .ppl .spk span{padding:3px 9px;border-radius:999px;font-size:.8rem;color:var(--ink);border:1px solid var(--line);max-width:100%;box-sizing:border-box}
+.v55 .ppl .sps{width:100%;max-width:100%;overflow-x:auto}
+.v55 .ppl table{width:100%;border-collapse:collapse;font-size:.875rem;color:var(--ink);font-variant-numeric:tabular-nums}
+.v55 .ppl th{padding:6px;text-align:left;color:var(--mut);font:700 .78rem var(--fb);border-bottom:1px solid var(--line)}
+.v55 .ppl td{padding:6px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
+.v55 .ppl td.n{text-align:right}
+.v55 .ppl td small{display:block;color:var(--mut);font-size:.8rem}
+.v55 .ppl .pos{color:var(--ok);font-weight:800}
+.v55[data-theme=light] .ppl .pos{color:#046a48}
+.v55 .ppl .neg{color:var(--mut)}
+.v55 .ppl .fl{display:inline-block;margin:0 3px 2px 0;padding:1px 6px;border-radius:999px;font-size:.8rem;
+ color:var(--ink);border:1px solid var(--line);max-width:100%;box-sizing:border-box}
+.v55 .ppl .ppl-label{display:none}
+@container (max-width:48em){
+ .v55 .ppl table,.v55 .ppl tbody{display:block}
+ .v55 .ppl thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+ .v55 .ppl tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 10px;
+   position:relative;margin:0 0 8px;padding:10px;border:1px solid var(--line);border-radius:12px}
+ .v55 .ppl td,.v55 .ppl td.n{min-width:0;padding:0;border:0;text-align:left}
+ .v55 .ppl .ppl-label{display:block;color:var(--mut);font-size:.78rem;font-weight:600}
+ .v55 .ppl td.ppl-player{grid-column:1/-1;padding-right:3rem;padding-bottom:4px}
+ .v55 .ppl td.ppl-rank{position:absolute;top:10px;right:10px;color:var(--mut)}
+ .v55 .ppl td.ppl-rank::before{content:"#"}
+ .v55 .ppl td.ppl-flags{grid-column:1/-1}
+}
+</style>"""
 
 
 def _legacy_note(text):
@@ -696,15 +716,25 @@ def section_html(rec, day, limit=25, summary=None):
             f'<span><b>{unpriced}</b> without a price</span></div>')
     note = f'<p>{_e(_legacy_note(rec["last_note"]))}</p>' if rec.get('last_note') else ''
 
+    def cell(label, value, cls=''):
+        hint = f'<span class="ppl-label" aria-hidden="true">{label}</span>' if label else ''
+        return f'<td role="cell" class="{cls}">{hint}{value}</td>'
+
     def tr(i, r):
         cls = 'pos' if r['edge'] > 0 else 'neg'
         fl = ''.join(f'<span class="fl">{_e(FLAG_LABEL.get(f, f))}</span>' for f in r['flags']) or '—'
-        return (f'<tr><td class="n">{i}</td><td><b>{_e(r["player"])}</b><small>{_e(r["pos"])} · {_e(r["team"])} · {_e(r["status"])}</small></td>'
-                f'<td class="n">{_pct(r["engine"])}</td><td class="n">{_pct(r["fair"])}</td>'
-                f'<td class="n {cls}">{"+" if r["edge"] > 0 else ""}{100 * r["edge"]:.1f}<small>conf {r["conf"]:.2f}</small></td>'
-                f'<td class="hide-sm">{fl}</td><td class="n">{_e(oddsc.price_label(r["odds"]))}<small>{_e(r["book"])} · {r["n_books"]} bk</small></td></tr>')
-    table = ('<div class="sps"><table><thead><tr><th>#</th><th>Player</th><th>Engine</th><th>Fair</th><th>Edge pp</th>'
-             '<th class="hide-sm">Flags</th><th>Best price</th></tr></thead><tbody>'
+        player = f'<b>{_e(r["player"])}</b><small>{_e(r["pos"])} · {_e(r["team"])} · {_e(r["status"])}</small>'
+        edge = f'{"+" if r["edge"] > 0 else ""}{100 * r["edge"]:.1f}<small>conf {r["conf"]:.2f}</small>'
+        best = f'{_e(oddsc.price_label(r["odds"]))}<small>{_e(r["book"])} · {r["n_books"]} bk</small>'
+        return ('<tr role="row">' + cell('', i, 'n ppl-rank') + cell('', player, 'ppl-player')
+                + cell('Engine', _pct(r['engine']), 'n') + cell('Fair', _pct(r['fair']), 'n')
+                + cell('Edge pp', edge, f'n {cls}') + cell('Best price', best, 'n')
+                + cell('Flags', fl, 'ppl-flags') + '</tr>')
+
+    columns = ''.join(f'<th scope="col" role="columnheader">{label}</th>'
+                      for label in ('#', 'Player', 'Engine', 'Fair', 'Edge pp', 'Best price', 'Flags'))
+    table = ('<div class="sps"><table role="table" aria-label="Paper log players"><thead role="rowgroup">'
+             f'<tr role="row">{columns}</tr></thead><tbody role="rowgroup">'
              + ''.join(tr(i, r) for i, r in enumerate(rows, 1)) + '</tbody></table></div>') if rows else '<p>No priced skaters logged yet.</p>'
     sm = ''
     if summary and summary.get('picks'):
