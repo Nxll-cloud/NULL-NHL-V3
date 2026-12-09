@@ -130,6 +130,8 @@ def test_home_parlays_share_a_grid_in_order_and_do_not_wrap_unrelated_cards():
     assert css in v5.design_css('dark')
     assert 'display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;' in css
     assert '.v55 .home-parlays .npp-grid{grid-template-columns:minmax(0,1fr)!important}' in css
+    assert css.count('.home-parlays .npp-grid{grid-template-columns:') == 1
+    assert '.npp-name .npt-nm' in css and 'word-break:normal;overflow-wrap:anywhere' in css
 
 
 def test_escaping():
