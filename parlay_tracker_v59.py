@@ -276,11 +276,8 @@ def section_html(data, st_by_pid, chips_by_pid, empty_reason='', scored=None):
         dead = [l for l in legs if ((st_by_pid or {}).get(l['pid']) or {}).get('status') == 'dead']
         extra = ('<div class="npt-bust" role="status"><b>Parlay busted</b><span>'
                  + esc(' · '.join(f'{l["name"]}: {(st_by_pid[l["pid"]] or {}).get("note", "")}' for l in dead)) + '</span></div>')
-    note = (f'Combined model chance = product of the four leg chances (assumes independence; the top four may share a game, '
-            f'so it can overstate). Model estimates, uncalibrated - not betting advice.')
     source_hint = f' title="{esc(data.get("source_label"))}"' if data.get("source") == "fallback" else ""
     return (f'<section class="sec npp npt pt-{ov}"><div class="sh"><h3{source_hint}>Top four-leg parlay <span class="npp-ov npt-ov s-{ov}">{bic} {btxt}</span></h3></div>'
             f'<div class="npp-sum npt-sum"><strong class="npt-hit">{sm["text"]}</strong><span class="npt-cs">{counts}</span>'
-            f'<span class="npt-j"><span class="lbl">Combined model chance</span> <b>{data["joint"] * 100:.1f}%</b></span>'
-            f'<small>{esc(note)}</small></div>{extra}<div class="npp-grid">{"".join(cards)}</div>'
+            f'</div>{extra}<div class="npp-grid">{"".join(cards)}</div>'
             f'<p class="npp-rg">{esc(parlay.RG_LINE)}</p></section>')
