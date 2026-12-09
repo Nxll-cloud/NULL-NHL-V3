@@ -105,8 +105,7 @@ try:
                         books_rec=_pm_book_entry, books_live=_pm_market, include_blend=False)
     import anytime_challenger as _pm_challenger
     _pm_experiment = _pm_challenger.forecast(_pm_entry, _pm_book_entry, _pm_accs, _pm_books)
-    if _pm_experiment and st.toggle('Compare with the experimental anytime-goal forecast', key='pm_anytime_challenger'):
-        _pm_t['model'] = pmv.challenger_column(_pm_experiment, _pm_rows)
+    _pm_t['model'] = pmv.challenger_column(_pm_experiment, _pm_rows)
     _pm_overlay = _npo.section_html(_npo.build(globals().get('_nb_all'), globals().get('_games_num') or _pm_games,
                                               globals().get('_v56_results'), _pm_market), _pm_market.get('source'),
                                     pp=_pm_pp.load(np_day, _pm_games or globals().get('_games_num') or []))

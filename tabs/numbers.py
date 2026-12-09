@@ -66,7 +66,7 @@ with _num_primary:
         # V5.6: 'By Game' (default) groups every ranked player under his game with a documented threat score (numboard_v56).
         _num_ctl=st.container(border=True)
         with _num_ctl:
-            _num_view=st.radio('Explore',['By Game','Games','Player Targets','Team Numbers','Arena Numbers','Player Matches','Insights'],horizontal=True,key='v48_view')
+            _num_view=st.selectbox('Explore',['By Game','Games','Player Targets','Team Numbers','Arena Numbers','Player Matches','Insights'],key='v48_view')
             if _num_view=='By Game' and _nb_ok:
                 _nb_c1,_nb_c2=st.columns(2)
                 with _nb_c1: _nb_limit=st.selectbox('Players per game',[8,15,'All'],key='v56_nb_limit')

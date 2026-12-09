@@ -89,9 +89,9 @@ def test_lower_overlay_widgets_and_primary_views_still_interact(monkeypatch):
     next(t for t in app.toggle if t.label.startswith('Show Life Path')).set_value(False).run()
     next(t for t in app.toggle if label(t)).set_value(False).run()
     assert not app.exception and _game_board(app) == original
-    app.radio(key='v48_view').set_value('Team Numbers').run()
+    app.selectbox(key='v48_view').set_value('Team Numbers').run()
     assert not app.exception and any('Edmonton Oilers' in e.value for e in app.markdown)
-    app.radio(key='v48_view').set_value('By Game').run()
+    app.selectbox(key='v48_view').set_value('By Game').run()
     assert not app.exception and _game_board(app) == original
 
 
