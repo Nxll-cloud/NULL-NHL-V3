@@ -236,6 +236,8 @@ def test_tab_renders_with_four_sections_and_summary(app):
     txt = ' '.join([m.value for m in tab.markdown] + [h.value for h in tab.get('html')])
     assert 'Prediction Models' in txt and ('Which system' in txt or 'scored night' in txt)
     assert txt.count('class="pmc"') == 3 and 'Books top picks' in txt and 'Model' in txt and 'NP leaderboard' in txt
+    assert 'Experimental Model' in txt and 'Chance to Score' in txt
+    assert all(w.key != "pm_anytime_challenger" for w in at.toggle)
     assert 'Numbers + Odds targets' in txt and 'EXPERIMENTAL' not in txt
     assert 'aria-label="Anytime goal tonight"' not in txt and 'Most likely to score' not in txt   # V6.2: engine lives on EdgeLab
     assert 'Numbers points are symbolic, not scoring probabilities' in txt
