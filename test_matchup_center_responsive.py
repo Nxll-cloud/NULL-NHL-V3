@@ -1,4 +1,6 @@
+import sys
 from html.parser import HTMLParser
+from types import SimpleNamespace
 
 import pandas as pd
 
@@ -35,6 +37,7 @@ def test_goals_allowed_summary_is_team_total_and_details_are_closed():
     rendered = display.goalie_card(summary, rows, '<span>Actual Opposing Shooter</span>')
     cards = Cards(rendered)
     assert len(cards.cards) == 1 and 'open' not in cards.cards[0]
+    assert '<div class="v55 v55-app" data-theme=' in rendered
     summary_text = ' '.join(cards.summary)
     for x in ('Vancouver Canucks', 'Leaky Opportunity', '133 GA', '4.19 GAA'):
         assert x in summary_text
@@ -57,7 +60,9 @@ def test_player_badges_use_source_identity_not_name_and_never_guess():
 
 
 def test_real_app_matchup_game_uses_collapsed_cards_and_full_player_name(monkeypatch, tmp_path):
-    at = run_app(monkeypatch, tmp_path, session={'v54_mc_game': '2026020154'})
+    monkeypatch.setitem(sys.modules, '_np_module_mtimes', SimpleNamespace(seen={}, last=0))
+    at = run_app(monkeypatch, tmp_path)
+    at.button(key='v54_mc_open_game_2026020154').click().run()
     assert not at.exception
     blocks = [x.value for x in at.tabs[1].markdown]
     page = ' '.join(blocks)
@@ -84,6 +89,7 @@ def test_top_game_threat_is_single_best_rank_not_per_goalie_or_by_name():
 
 def test_slate_cards_remain_game_grouped_after_opening_matchup(monkeypatch, tmp_path):
     from v54_testkit import slate
+    monkeypatch.setitem(sys.modules, '_np_module_mtimes', SimpleNamespace(seen={}, last=0))
     games = slate()['games']
     at = run_app(monkeypatch, tmp_path)
     assert not at.exception
