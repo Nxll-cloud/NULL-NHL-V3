@@ -2,9 +2,10 @@
    Adapt the contents to the space available without clipping or shrinking body text. */
 .v55 .home-parlays{
   display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;
-  gap:clamp(8px,2vw,22px);min-width:0;container:home-parlays / inline-size
+  gap:clamp(8px,2vw,22px);min-width:0;margin-top:clamp(18px,4vw,40px);container:home-parlays / inline-size
 }
-.v55 .home-parlays > .npp{min-width:0;overflow-wrap:anywhere}
+/* Section spacing belongs to the grid, not one of its two children. */
+.v55 .home-parlays > .npp{min-width:0;margin-top:0;overflow-wrap:anywhere}
 .v55 .home-parlays .npp .sh h3{display:block;font-size:clamp(1.15rem,3cqi,2.3rem);line-height:1.15}
 .v55 .home-parlays .npp .sh h3 .npp-ov{display:table;margin:5px 0 0}
 .v55 .home-parlays .npp .sh h3 .npp-ov,
