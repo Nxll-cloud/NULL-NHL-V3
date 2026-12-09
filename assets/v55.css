@@ -299,3 +299,25 @@
 /* iteration 4: mid-width nav */
 @media(max-width:1380px) and (min-width:761px){.v55 .nav{gap:16px;padding:12px 24px}.v55 .tabs button{padding:9px 10px;font-size:.86rem}.v55 .tabs button em{display:none}
  .v55 .navr .live{font-size:.72rem;letter-spacing:.1em}.v55 .feature{grid-template-columns:230px 1.2fr .9fr 1fr}.v55 .bigmug{width:250px;height:250px}}
+
+/* Home featured shot trend: the form score and chart no longer fight for width. */
+.v55 .feature:has(.ftrend){grid-template-columns:minmax(120px, .7fr) minmax(0, 1.2fr) minmax(0, .65fr)}
+.v55 .feature .fbody,.v55 .feature .fnum,.v55 .feature .ftrend{min-width:0;overflow-wrap:anywhere}
+.v55 .feature .ftrend{grid-column:2/-1;color:var(--ink);container-type:inline-size;container-name:featured-trend}
+.v55 .feature .ftrend .spark{width:100%;max-width:100%;height:clamp(55px,9vw,100px);object-fit:contain}
+.v55 .ftrend-key{display:block;font-size:13px;line-height:1.4;color:var(--ink);margin-bottom:6px}
+.v55 .ftrend-games{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:4px;list-style:none;margin:0;padding:0}
+.v55 .ftrend-games li{min-width:0;overflow-wrap:anywhere;text-align:center;padding:4px 1px;border:1px solid var(--line);border-radius:5px;background:var(--glass2);color:var(--ink);font-size:13px;line-height:1.25}
+.v55 .ftrend-games li b,.v55 .ftrend-games li span{display:block;color:inherit;font-size:inherit}
+.v55 .ftrend-games li.scored{border-color:var(--neon);font-weight:700}
+.v55 .ftrend-games abbr{text-decoration:none}
+@container featured-trend (max-width:540px){.v55 .ftrend-games{grid-template-columns:repeat(5,minmax(0,1fr))}}
+@media(max-width:760px){
+ .v55 .feature:has(.ftrend){grid-template-columns:minmax(84px, .48fr) minmax(0,1fr)}
+ .v55 .feature .ftrend{grid-column:1/-1}
+ .v55 .feature .fmeta{flex-wrap:wrap}
+}
+.v55 .fnum-focus .mega{font-size:clamp(2.9rem,5vw,5.2rem);line-height:1}
+.v55 .fnum-secondary,.v55 .fnum-look,.v55 .fnum-missing{font-size:13px;line-height:1.4;color:var(--ink);overflow-wrap:anywhere;margin-top:5px}
+.v55 .fnum-form{font-weight:800}
+.v55 .fnum-look{border-inline-start:2px solid var(--neon);padding-inline-start:7px}
