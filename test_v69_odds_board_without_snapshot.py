@@ -5,6 +5,8 @@ only read np_snapshot['games']. With no snapshot for the day, every quote was dr
 'event not on this slate' and the board showed 'No games on this slate'.
 """
 from test_v68_propline import DAY, GAMES, K, NOW, R, S, slate
+import pandas as pd
+
 import odds_api_v45 as oa
 import odds_board_v61 as ob
 
@@ -42,6 +44,27 @@ def test_odds_tab_falls_back_to_schedule_then_quotes():
     # Snapshot first, then the same schedule_cached fallback Home already uses, then quote-derived games.
     snap = src.index("_obd_games=(np_snapshot or {}).get('games') or []")
     sched = src.index('schedule_cached(np_day)', snap)
-    derived = src.index('_obd.games_from_quotes(_obd_quotes)', sched)
+    derived = src.index('_obd.games_from_quotes(_obd_quotes,np_day)', sched)
     assert snap < sched < derived
     assert "safe_section('Multi-book odds board')" in src
+
+
+def test_quote_only_slate_uses_eastern_date_before_deduplicating_games():
+    f, _ = oa.fetch_odds(K, session=S(R(slate())))
+    # A repeat matchup on the previous ET date must not supply today's event ID.
+    previous = f.assign(event_id='previous', commence_time='2026-12-07T00:30:00Z')
+    late = f.assign(event_id='late', away_team='Los Angeles Kings', home_team='San Jose Sharks',
+                    commence_time='2026-12-08T03:30:00Z')
+    tomorrow = f.assign(event_id='tomorrow', away_team='Boston Bruins', home_team='Buffalo Sabres',
+                        commence_time='2026-12-08T23:00:00Z')
+    undated = f.assign(event_id='undated', away_team='Dallas Stars', home_team='Colorado Avalanche',
+                       commence_time=None)
+    explicit = undated.assign(event_id='explicit', game_date=DAY)
+    combined = pd.concat([previous, tomorrow, undated, f, late], ignore_index=True)
+    games = ob.games_from_quotes(combined, DAY)
+    assert [g['Game ID'] for g in games] == ['pl-1', 'late']
+    assert ob.game_choices(games) == [ob.GAME_ALL, 'CAR @ NYR · 7:00 PM ET', 'LAK @ SJS · 10:30 PM ET']
+    assert [g['Game ID'] for g in ob.games_from_quotes(explicit, DAY)] == ['explicit']
+    canon, report = ob.normalize(combined, [], DAY, now=NOW)
+    assert {row['game_key'] for row in ob.build_rows(canon)} == {'pl-1', 'late'}
+    assert report['excluded']['event not on this slate date'] == len(previous) + len(tomorrow)

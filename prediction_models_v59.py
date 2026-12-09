@@ -653,7 +653,7 @@ def page_html(t, ns, scored=(), record=None, *, overlay=None):
 
 
 def compact_picks_html(t, scored=(), record=None, *, drought=None):
-    """Same three existing orders, with the first three rows open and the rest one tap away."""
+    """All ten picks stay visible in the same three existing orders."""
     import pos_tag_v59 as pt
     sc = {int(x) for x in scored or ()} | {int(p) for p in ((record or {}).get('players') or {})}
     explanations = {'model': 'Playbook chance of 1+ goal', 'np': 'Form rank, not scoring chance',
@@ -672,13 +672,10 @@ def compact_picks_html(t, scored=(), record=None, *, drought=None):
         rendered = [_row(r['rank'], r['name'], r['team'], pt.tag(r['pos']) if r.get('pos') else '',
                          r['stat'], r.get('layers'), int(r['pid']) in sc, scored_badge(record, r['pid']))
                     for r in rows]
-        preview = ''.join(rendered[:3]) or '<p class="pmk">No ranking for this slate yet.</p>'
-        tail = ''.join(rendered[3:])
+        preview = ''.join(rendered[:TOP_N]) or '<p class="pmk">No ranking for this slate yet.</p>'
         notes = f'<p class="pmf">{_e(t[sys]["source"])}</p>'
-        more = (f'<details><summary>{f"See all {len(rows)} picks" if tail else "Source details"}</summary>'
-                f'{tail}{notes}</details>')
         cols.append(f'<div class="pmc" style="--pc:{TONE[sys]}"><h3>{_e(LABEL[sys])}</h3>'
-                    f'<p class="pmk">{explanations[sys]}</p>{live_html(rows, record)}{preview}{more}</div>')
+                    f'<p class="pmk">{explanations[sys]}</p>{live_html(rows, record)}{preview}{notes}</div>')
     return CSS + """<style>
     .v55 .pm-layout{container:pm-layout / inline-size;min-width:0}
     .v55 .pm.pm-compact{grid-template-columns:repeat(3,minmax(0,1fr));align-items:start;min-width:0}

@@ -345,7 +345,7 @@ def test_paper_log_compact_cards_keep_all_values_and_accessible_columns():
     assert '<table role="table" aria-label="Paper log players">' in h
     assert '@container (max-width:48em)' in h and 'grid-template-columns:repeat(2,minmax(0,1fr))' in h
     assert h.count('role="columnheader"') == h.count('role="cell"') == 7
-    for label in ('Engine', 'Fair', 'Edge pp', 'Best price', 'Flags'):
+    for label in ('Chance to Score', 'Fair', 'Edge pp', 'Best price', 'Flags'):
         assert f'<th scope="col" role="columnheader">{label}</th>' in h
         assert f'<span class="ppl-label" aria-hidden="true">{label}</span>' in h
     assert 'hide-sm' not in h

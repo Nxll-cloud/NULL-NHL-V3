@@ -313,3 +313,9 @@ def test_drought_then_first_goal_is_visible_before_other_sections(app):
     assert page.index('Scoring Drought Watch</h3>') < page.index('First Goal Predictions</h3>') < page.index('BetMGM +333 · Slate Profile</h3>')
     assert 'Three side-by-side scoring tables' in page and 'scroll sideways' in page
     assert 'overflow-x:auto' in page and 'minmax(14rem,72cqi)' in page
+
+def test_model_and_np_show_ten_without_dropdown():
+    rows = [{'rank': i, 'name': f'Player {i:02}', 'team': 'BOS', 'stat': f'{i}%', 'pid': i} for i in range(1, 11)]
+    result = {k: {'source': 'test', 'rows': rows} for k in ('model', 'np', 'books')}
+    h = pm.compact_picks_html(result)
+    assert '<details>' not in h and h.count('>Player 10') == 3
