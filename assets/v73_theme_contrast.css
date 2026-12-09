@@ -157,3 +157,19 @@ html:has(.v55-theme-flag) [data-testid="stDateInputCalendar"] button:focus-visib
  color:inherit!important}
 .stApp [data-testid="stTabs"] :is([data-testid="stTabsScrollLeft"],[data-testid="stTabsScrollRight"]):focus-visible{
  outline:2px solid var(--control-focus)!important;outline-offset:-2px}
+
+/* Page banners follow Light and High contrast; Home's feature cards keep their own treatment. */
+.stApp .v55[data-theme="light"] .th{
+ --hero-bg:#f4f8ff;--hero-fg:#0b1226;--hero-muted:#344561;--hero-kicker:#005589;
+ background:linear-gradient(125deg,color-mix(in srgb,var(--pa) 10%,#f4f8ff),#f4f8ff 52%,color-mix(in srgb,var(--pb) 10%,#f4f8ff))!important;
+ background-color:var(--hero-bg)!important;border-color:#c5d4e8}
+.stApp .v55[data-theme="light"] .th .th-beam{display:none}
+.stApp .v55[data-theme="light"] .th .cats .chip{
+ background:#e3edf8!important;color:#173954!important;border-color:#809bb5!important}
+.stApp .v55[data-theme="contrast"] .th{
+ --hero-fg:#fff;--hero-muted:#fff;--hero-kicker:#00f0ff;
+ background:#000!important;border-color:#fff!important}
+.stApp .v55[data-theme="contrast"] .th .cats .chip{
+ background:#000!important;color:#fff!important;border-color:#fff!important}
+.stApp .v55:is([data-theme="light"],[data-theme="contrast"]) .th::after,
+.stApp .v55[data-theme="contrast"] .th::before{display:none}
