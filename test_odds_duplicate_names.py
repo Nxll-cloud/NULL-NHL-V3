@@ -84,6 +84,8 @@ def test_streamlit_odds_tab_renders_one_board_row_and_one_scanner_entry(monkeypa
     rendered = [str(getattr(node, 'value', '')) for node in odds]
     rendered = ' '.join(rendered)
     assert rendered.index('Projected scorers (odds)') < rendered.index('Multi-book odds board') < rendered.index('Market scanner')
+    scanner_panel = next(e for e in odds.expander if e.label == 'Market Scanner · compare payouts')
+    assert not scanner_panel.proto.expanded
     assert sum(e.label == 'Compare all sportsbook prices · Tim Stützle' for e in odds.expander) == 1
     html = ' '.join(h.value for h in odds.get('html'))
     assert html.count('<span class="obd-name">Tim Stützle</span>') == 1
