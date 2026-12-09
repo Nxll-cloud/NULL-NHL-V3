@@ -98,7 +98,7 @@ def test_two_game_slate_after_first_puck_drop_gives_labelled_two_leg_pick():
     assert d['joint'] == pytest.approx(parlay.p_anytime(.55) * parlay.p_anytime(.6))
     html = parlay.section_html(d, {}, {})
     assert 'Top two-leg parlay' in html and 'Only 2 teams' in html and 'not four' in html
-    assert 'product of the two leg chances' in html and 'four leg chances' not in html
+    assert 'combined model chance' not in html.lower() and html.count('Model chance') == 2
     assert not any(b in html for b in BANNED_ODDS)
 
 
