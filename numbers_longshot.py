@@ -1,6 +1,5 @@
 """Paper-only Numbers longshot card; freeze pregame inputs and grade after the slate."""
 from datetime import date, datetime, timedelta, timezone
-from html import escape
 from statistics import median, quantiles
 from pathlib import Path
 import json
@@ -190,31 +189,48 @@ def update(root=ROOT, now=None):
             path.unlink()
 
 
-def section_html(rec):
-    header = '<section class="sec"><div class="sh"><h3>Numbers Longshot Parlay</h3></div>'
-    if not rec or rec.get('mode') != 'consensus-v1':
-        return (header + '<p>No qualifying card. Each leg needs a Numbers match, three fresh book quotes, and consensus odds of +300 or longer. '
-                'If only one sportsbook is available, no card is shown.</p></section>')
-    out = []
-    for leg in rec['picks']:
-        tag = escape(' · '.join(leg['tags']))
-        who = escape(f"{leg['name']} · {leg['team']}")
-        result = (rec.get('results') or {}).get(str(leg['pid']))
-        state = {1: ' · Scored', 0: ' · No goal', 'void': ' · Did not play'}.get(result, '')
-        m = leg['market']
-        lo, hi = m['shortest'], m['longest']
-        gap = (f'{m["spread"]:.1%}'.rstrip('%') + ' pp range')
-        prices = f'{escape(lo)} {odds.price_label(m["books"][lo])} to {escape(hi)} {odds.price_label(m["books"][hi])}'
-        out.append(f'<li><b>{who}</b> · {leg["p"]:.0%} chance to score{state}<br>'
-                   f'<small>Consensus {odds.price_label(m["consensus_price"])} · {len(m["books"])} books · {gap}: {prices}'
-                   + (' · Wide disagreement: market weighted less' if m['wide'] else '')
-                   + (f'<br>{tag}' if tag else '') + '</small></li>')
-    games = len({leg['game'] for leg in rec['picks']})
-    state = 'Saved before puck drop' if rec.get('frozen_at') else 'Live preview · not saved for grading'
-    return (header + f'<p>{state} · {games} games · at least one goal (OT counts)</p><ol>'
-            + ''.join(out) + '</ol>'
-            + '<p>Numbers matches filter the list without boosting the percentages. Consensus is based on the middle book price; '
-              'wide disagreement gets less weight and extreme gaps need a line check. No combined sportsbook price or ticket is implied.</p></section>')
+def section_html(rec, games=()):
+    """Home uses the regular parlay grid; full market data stays in the records."""
+    import v55_ui as v5
+
+    header = '<section class="sec npp npt"><div class="sh"><h3>Numbers Longshot Parlay'
+    if not rec or rec.get('mode') != 'consensus-v1' or len(rec.get('picks', ())) != 4:
+        return header + '</h3></div><div class="npp-empty"><b>No qualifying four-leg card yet</b></div></section>'
+
+    game_by_id = {str(g.get('Game ID')): g for g in games}
+    results = rec.get('results') or {}
+    outcomes = {1: ('hit', '✓ Scored'), 0: ('dead', '✕ No goal'), 'void': ('pending', 'Did not play')}
+    hits = misses = pending = 0
+    cards = []
+    for i, leg in enumerate(rec['picks'], 1):
+        team = leg['team']
+        game = game_by_id.get(str(leg['game']), {})
+        home, away = game.get('Home'), game.get('Away')
+        matchup = (f'{team} vs {away}' if team == home and away else
+                   f'{team} @ {home}' if team == away and home else team)
+        result = results.get(str(leg['pid']))
+        state, label = outcomes.get(result, ('pending', '○ Pending'))
+        hits += result == 1
+        misses += result == 0
+        pending += result is None
+        tags = v5.chips([(tag, 'gem') for tag in leg['tags']])
+        price = odds.price_label(leg['market']['consensus_price'])
+        cards.append(f"""<article class="npp-leg npt-leg s-{state}" style="{v5.team_vars(team)}">
+<div class="npp-top"><span class="npp-n">{i}</span>{v5.logo(team, 'npp-lg')}
+<div class="npp-id"><b class="npp-name"><span class="npt-nm">{v5.esc(leg['name'])}</span></b><small>{v5.esc(matchup)}</small></div>
+<span class="npp-st npt-st s-{state}">{label}</span></div>
+<div class="npp-p"><span class="lbl">Chance to score</span><strong>{leg['p']:.1%}</strong></div>
+<div class="cats">{v5.chip(f'Consensus {price}')}{tags}</div></article>""")
+
+    state, label = ('pending', 'Live preview · not saved') if not rec.get('frozen_at') else (
+        ('won', 'All 4 legs hit') if hits == 4 else ('busted', 'Parlay busted') if misses else
+        ('pending', 'Settled') if results else ('pending', 'Saved'))
+    counts = (f'<span class="npt-c c-hit">{hits} hit</span><span class="npt-c c-pend">{pending} pending</span>'
+              f'<span class="npt-c c-dead">{misses} missed</span>')
+    return (header + f' <span class="npp-ov npt-ov s-{state}">{label}</span></h3></div>'
+            f'<div class="npp-sum npt-sum" title="Goal scoring includes overtime.">'
+            f'<strong class="npt-hit">{hits} of 4 legs hit</strong><span class="npt-cs">{counts}</span></div>'
+            f'<div class="npp-grid">{"".join(cards)}</div></section>')
 
 
 def history(root=ROOT, through=None):
