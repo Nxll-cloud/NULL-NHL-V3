@@ -59,6 +59,8 @@ jobs:
         run: python paper_log_v63.py update || echo "paper log update skipped"
       - name: Freeze Books Top Picks using Paper Log quotes (no extra PropLine request)
         run: python books_picks_v59.py update || echo "books log update skipped"
+      - name: Freeze and grade Numbers Longshot benchmarks (paper only)
+        run: python numbers_longshot.py || echo "Numbers Longshot update skipped"
       - name: First goal market log (V6.8 PropLine; snapshots/accuracy_firstgoal/; freezes only if the PROPLINE_API_KEY repo secret is set; 1 request per freeze, at most every 3 h; shares the workflow daily budget)
         env:
           PROPLINE_API_KEY: ${{ secrets.PROPLINE_API_KEY }}

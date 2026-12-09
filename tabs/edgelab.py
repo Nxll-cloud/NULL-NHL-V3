@@ -154,4 +154,7 @@ with st.expander('Tonight’s anytime-goal model'):
                     unsafe_allow_html=True)
 if xgm.attribution(globals().get('_v56_results') or []):   # the app Model chance (an input here) uses shot quality
     st.caption(xgm.attribution(_v56_results) + ' (the Model chance used here uses shot quality; non-commercial use, see MoneyPuck terms).')
+with st.expander('Numbers Longshot · paper results'):
+    import numbers_longshot as _nl
+    st.write(_nl.history(through=np_day))
 st.markdown(ui.footer("NULL’S PLAYBOOK · EDGELAB"), unsafe_allow_html=True)

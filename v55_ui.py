@@ -701,7 +701,7 @@ def render_home(data, now=None):
     # V5.8: Tonight's board sits directly above the Featured matchup hero (single swap; everything else in V5.7 order).
     # V5.8: the Top four-leg parlay (data['parlay_html'], price-free) sits directly below the Featured matchup hero.
     return (scoreboard(data, now) + hero(data, now) + (data.get('threat_html') or '')  # V5.9: top-threat badges under the hero
-            + (data.get('parlay_html') or '') + leaders_row(data)
+            + (data.get('parlay_html') or '') + (data.get('numbers_longshot_html') or '') + leaders_row(data)
             + (data.get('longshot_html') or '')  # V5.8: Top long shot candidate, directly under Leaders & intelligence
             + (data.get('odds_scorers_html') or '')  # V5.9: Projected scorers (odds), directly above Matchup targets
             + matchup_section(data) + footer(data))
