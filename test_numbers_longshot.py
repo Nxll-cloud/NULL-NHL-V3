@@ -83,3 +83,61 @@ def test_settlement_does_not_change_picks_or_grade_unverified_game():
     assert result['picks'] == legs and result['results'] == {'1':1, '2':'void'}
     p['players']['1'][-1] = None
     assert n.settle(rec, p, model) == rec
+
+
+def test_home_card_locks_same_pregame_picks_at_first_puck_drop():
+    day = '2026-12-09'
+    start = n.ac._time(day + 'T22:00:00+00:00')
+    before = start - timedelta(minutes=1)
+    cards = n.HomeCards()
+    old = dict(day=day, picks=[1, 2, 3, 4])
+    latest = dict(day=day, picks=[1, 3, 4, 5])
+
+    def no_refresh():
+        raise AssertionError('Pregame picks must not refresh after the slate starts')
+
+    assert cards.resolve(day, before, start, False, None, lambda: old) == (old, False)
+    assert cards.resolve(day, before, start, False, None, lambda: latest) == (latest, False)
+    locked = dict(latest, home_locked=True)
+    assert cards.resolve(day, start, start, False, None, no_refresh) == (locked, True)
+    different = dict(old, frozen_at=before.isoformat())
+    assert cards.resolve(day, start + timedelta(minutes=1), start, True, different, no_refresh) == (locked, True)
+    # A matching official record can provide results without changing the picks.
+    saved = dict(latest, frozen_at=before.isoformat(), results={'1': 1})
+    assert cards.resolve(day, start, start, True, saved, no_refresh) == (saved, True)
+
+
+def test_early_live_status_prevents_refresh_and_no_backfill():
+    day = '2026-12-09'
+    start = n.ac._time(day + 'T22:00:00+00:00')
+    before = start - timedelta(minutes=1)
+    cards = n.HomeCards()
+
+    def no_refresh():
+        raise AssertionError('No live recompute')
+
+    assert cards.resolve(day, before, start, True, None, no_refresh) == (None, True)
+    assert cards.resolve(day, before, start, False, None, no_refresh) == (None, True)
+    late = dict(day=day, picks=[1, 2, 3, 4], frozen_at=start.isoformat())
+    assert cards.resolve(day, start, start, True, late, no_refresh) == (None, True)
+    assert 'No pregame four-leg card to lock' in n.section_html(None, closed=True)
+
+
+def test_home_reports_bust_only_after_a_verified_final_goalless_leg():
+    leg = lambda pid: dict(pid=pid, game='101', team='AAA', name=f'Player {pid}',
+                           tags=['D 4'], p=.2, market={'consensus_price': 350})
+    rec = dict(day='2026-12-09', mode='consensus-v1', home_locked=True,
+               picks=[leg(i) for i in range(1, 5)])
+    game = dict(game_id=101, away='AAA', home='BBB', state='LIVE', period=4, ptype='OT',
+                away_score=1, home_score=0,
+                roster={1: {'team': 'AAA'}, 2: {'team': 'AAA'}, 3: {'team': 'AAA'}, 6: {'team': 'BBB'}},
+                events=[dict(shooter=1, team='AAA', kind='goal', ptype='OT')])
+    scored = n.home_results(rec, {'101': game})
+    assert scored['results'] == {'1': 1}
+    assert 'Parlay busted' not in n.section_html(scored, closed=True)
+    incomplete = dict(game, state='FINAL', away_score=2)
+    assert n.home_results(rec, {101: incomplete}) == rec
+    settled = n.home_results(rec, {101: dict(game, state='FINAL')})
+    assert settled['results'] == {'1': 1, '2': 0, '3': 0, '4': 'void'}
+    assert 'Parlay busted' in n.section_html(settled, closed=True)
+    assert 'results' not in rec
