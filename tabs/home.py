@@ -123,18 +123,33 @@ _pl_empty='' if _v56_rows else 'Build this slate’s rankings first (the leg cha
 _v5_state['parlay_html']=(ptrack.section_html(_pl_data,_pt_states,_pl_chips,_pl_empty,scored=_pl_rec) if _pt_on else
     parlay.section_html(_pl_data,_pl_status,_pl_chips,_pl_empty,scored=_pl_rec))
 import numbers_longshot as _nl
+@st.cache_resource(show_spinner=False)
+def _numbers_longshot_home_cards():
+    return _nl.HomeCards()
+
 try:
-    _nl_card = _nl.load(np_day)
-    if not _nl_card:
-        _nl_now = datetime.now(timezone.utc)
-        _nl_model = _nl.acc.load_entry(np_day)
-        _nl_start = _nl.ac._time((_nl_model or {}).get('first_start'))
-        if _nl_start and _nl_now < _nl_start and np_snapshot:
-            _nl_prices = _nl.live_quotes(np_day, np_snapshot, globals().get('_np_live_quotes'), _nl_now)
-            if _nl_prices:
-                _nl_card = _nl.build(np_day, np_snapshot, _nl_model, _nl_prices,
-                                     _nl.acc.load_all(), _nl.bp.load_all(), _nl_now, preview=True)
-    _v5_state['numbers_longshot_html'] = _nl.section_html(_nl_card, (np_snapshot or {}).get("games") or ())
+    _nl_now = datetime.now(timezone.utc)
+    _nl_model = _nl.acc.load_entry(np_day)
+    _nl_saved = _nl.load(np_day)
+    _nl_starts = (_nl.acc.first_start(np_snapshot) if (np_snapshot or {}).get('day') == np_day else None,
+                  _nl.ac._time((_nl_model or {}).get('first_start')),
+                  _nl.ac._time((_nl_saved or {}).get('start')))
+    _nl_start = min((x for x in _nl_starts if x is not None), default=None)
+
+    def _nl_preview():
+        if not np_snapshot:
+            return None
+        prices = _nl.live_quotes(np_day, np_snapshot, globals().get('_np_live_quotes'), _nl_now)
+        if prices:
+            return _nl.build(np_day, np_snapshot, _nl_model, prices,
+                             _nl.acc.load_all(), _nl.bp.load_all(), _nl_now, preview=True)
+
+    _nl_card, _nl_closed = _numbers_longshot_home_cards().resolve(
+        np_day, _nl_now, _nl_start, ptrack.started(_v56_results), _nl_saved, _nl_preview)
+    if _nl_closed:
+        _nl_card = _nl.home_results(_nl_card, _v56_pbp)
+    _v5_state['numbers_longshot_html'] = _nl.section_html(
+        _nl_card, (np_snapshot or {}).get("games") or (), closed=_nl_closed)
 except (KeyError, ValueError, TypeError, OSError, IndexError):
     _v5_state['numbers_longshot_html'] = _nl.section_html(None)
 # V5.8: Top long shot candidate (price-free): band-limited model chance x upside signals, never a parlay leg.

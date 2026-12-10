@@ -2,6 +2,7 @@
 from datetime import date, datetime, timedelta, timezone
 from statistics import median, quantiles
 from pathlib import Path
+from threading import Lock
 import json
 
 import accuracy_v58 as acc
@@ -26,6 +27,48 @@ def load(day, root=ROOT):
     except (OSError, ValueError, AttributeError, TypeError):
         return None
 
+
+class HomeCards:
+    """Share the last valid pregame card across visitors of this app process.
+
+    The Paper Log remains the durable record. A preview held here does not
+    become an official paper entry, and nothing is rebuilt after the cutoff.
+    """
+    def __init__(self):
+        self._guard = Lock()
+        self._days = {}
+
+    def resolve(self, day, now, start, started, saved, preview):
+        with self._guard:
+            if day not in self._days and len(self._days) >= 14:
+                self._days.pop(next(iter(self._days)))
+            state = self._days.setdefault(day, {})
+            cutoff = min((x for x in (start, state.get('start'), now if started else None)
+                          if x is not None), default=None)
+            state['start'] = cutoff
+            saved_at = ac._time((saved or {}).get('frozen_at'))
+            if not (saved_at and saved_at <= now and cutoff and saved_at < cutoff
+                    and saved.get('day') == day and len(saved.get('picks', ())) == 4):
+                saved = None
+            if started or (cutoff and now >= cutoff):
+                state['closed'] = True
+            if state.get('closed'):
+                locked = state.get('locked')
+                if locked is None:
+                    locked = saved
+                    if locked is None and cutoff and state.get('preview') and state['preview_at'] < cutoff:
+                        locked = dict(state['preview'], home_locked=True)
+                if locked and saved and locked['picks'] == saved['picks']:
+                    locked = saved
+                state['locked'] = locked
+                return locked, True
+            if saved:
+                return saved, False
+            if cutoff and now < cutoff:
+                card = preview()
+                if card:
+                    state['preview'], state['preview_at'] = card, now
+            return state.get('preview'), False
 
 def select(pool):
     """Raise game diversity first. Take at most one player per team, ranked by p."""
@@ -189,13 +232,43 @@ def update(root=ROOT, now=None):
             path.unlink()
 
 
-def section_html(rec, games=()):
+
+def home_results(rec, pbp):
+    """Grade the locked legs from the existing NHL feed without touching the Paper Log."""
+    if not rec:
+        return rec
+    import live_nextgoal_v56 as live
+
+    results = dict(rec.get('results') or {})
+    for leg in rec.get('picks', ()):
+        pid, gid = str(leg['pid']), str(leg['game'])
+        if pid in results:
+            continue
+        game = (pbp or {}).get(gid) or (pbp or {}).get(int(gid) if gid.isdigit() else gid)
+        if not game or str(game.get('game_id')) != gid or leg['team'] not in (
+                game.get('away'), game.get('home')) or not live.goal_totals_match(game):
+            continue
+        if any(e.get('kind') == 'goal' and e.get('ptype') != 'SO'
+               and str(e.get('shooter')) == pid and e.get('team') == leg['team']
+               for e in game.get('events', ())):
+            results[pid] = 1
+        elif live.phase(game) == 'final' and game.get('roster'):
+            roster = game['roster']
+            player = roster.get(leg['pid']) or roster.get(pid)
+            if player and player.get('team') == leg['team']:
+                results[pid] = 0
+            elif player is None and {p.get('team') for p in roster.values()} >= {game['home'], game['away']}:
+                results[pid] = 'void'
+    return dict(rec, results=results) if results else rec
+
+def section_html(rec, games=(), *, closed=False):
     """Home uses the regular parlay grid; full market data stays in the records."""
     import v55_ui as v5
 
     header = '<section class="sec npp npt"><div class="sh"><h3>Numbers Longshot Parlay'
     if not rec or rec.get('mode') != 'consensus-v1' or len(rec.get('picks', ())) != 4:
-        return header + '</h3></div><div class="npp-empty"><b>No qualifying four-leg card yet</b></div></section>'
+        message = 'No pregame four-leg card to lock' if closed else 'No qualifying four-leg card yet'
+        return header + f'</h3></div><div class="npp-empty"><b>{message}</b></div></section>'
 
     game_by_id = {str(g.get('Game ID')): g for g in games}
     results = rec.get('results') or {}
@@ -222,9 +295,18 @@ def section_html(rec, games=()):
 <div class="npp-p"><span class="lbl">Chance to score</span><strong>{leg['p']:.1%}</strong></div>
 <div class="cats">{v5.chip(f'Consensus {price}')}{tags}</div></article>""")
 
-    state, label = ('pending', 'Live preview · not saved') if not rec.get('frozen_at') else (
-        ('won', 'All 4 legs hit') if hits == 4 else ('busted', 'Parlay busted') if misses else
-        ('pending', 'Settled') if results else ('pending', 'Saved'))
+    if misses:
+        state, label = 'busted', 'Parlay busted'
+    elif hits == 4:
+        state, label = 'won', 'All 4 legs hit'
+    elif not pending:
+        state, label = 'pending', 'Settled'
+    elif rec.get('home_locked'):
+        state, label = 'pending', 'Locked · not in Paper Log'
+    elif not rec.get('frozen_at'):
+        state, label = 'pending', 'Live preview · not saved'
+    else:
+        state, label = 'pending', 'Locked' if closed else 'Saved'
     counts = (f'<span class="npt-c c-hit">{hits} hit</span><span class="npt-c c-pend">{pending} pending</span>'
               f'<span class="npt-c c-dead">{misses} missed</span>')
     return (header + f' <span class="npp-ov npt-ov s-{state}">{label}</span></h3></div>'
