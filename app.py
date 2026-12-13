@@ -54,6 +54,11 @@ try:
     _np_drop_stale_modules()
 except Exception:   # the guard must never be the thing that breaks startup
     pass
+try:   # V7.4: clean up an earlier run this session never finished (memory_guard_v74), and register this one
+    import memory_guard_v74 as _np_memguard
+    _np_memguard.begin_of_run(globals())
+except Exception:   # the cleanup must never be the thing that breaks startup
+    pass
 from datetime import date, datetime, timezone, timedelta
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from zoneinfo import ZoneInfo
@@ -312,7 +317,7 @@ def v56_pbp_raw(game_id):
     """Raw play-by-play, cached 25 s (live cadence is 30 s). Raises on failure (exceptions are not cached)."""
     return _v56_read(f'{game_id}.json') if _V56_DIR else lf.fetch_pbp(game_id, requests.get)
 
-@st.cache_resource(show_spinner=False)
+@st.cache_resource(show_spinner=False, max_entries=1)   # V7.4: explicit bound (one process-wide instance)
 def v56_pollers():
     """One Poller per game for the server process: last good state, eventId dedupe, backoff + jitter, stops when final."""
     return {}, threading.Lock()
@@ -361,7 +366,7 @@ def format_game_time(raw):
     except (TypeError, ValueError, OverflowError):
         return 'Time pending'
 
-@st.cache_resource
+@st.cache_resource(max_entries=1)   # V7.4: explicit bound (one process-wide pool)
 def history_executor():
     return ThreadPoolExecutor(max_workers=2, thread_name_prefix='playbook-history')
 
@@ -409,7 +414,7 @@ def history_status(day, quiet=False):
 
 # V5.1: Load sportsbook data once for all tabs, not only inside Odds.
 # Streamlit executes tab bodies in order; Home must not depend on Odds running first.
-@st.cache_resource(show_spinner=False)
+@st.cache_resource(show_spinner=False, max_entries=1)   # V7.4: explicit bound (one process-wide instance)
 def np_quote_cache():
     from odds_feed_cache_v60 import QuoteCache
     return QuoteCache()
@@ -429,7 +434,7 @@ def np_live_odds_cached(api_key, regions, markets, *, key_pool=None):
         return fetch_odds(k, budget=_pl.APP_BUDGET, **kw)
     return cache.get(_fetch1, api_key, regions, markets)
 
-@st.cache_resource(show_spinner=False)
+@st.cache_resource(show_spinner=False, max_entries=1)   # V7.4: explicit bound (one process-wide instance)
 def np_odds_key_pool():
     from odds_api_v45 import KeyPool
     return KeyPool()
@@ -753,3 +758,11 @@ with np_numbers_tab:
 with np_predmodels_tab:  # V5.9: model vs NP leaderboard vs experimental blend (prediction_models_v59)
     np_run_tab('predmodels', 'Prediction Models')  # V6.1: tab body + shared footer, each in safe_section
 
+
+# V7.4 memory guard: this run's page is already sent. Drop the script-level data that no fragment, callback or helper can
+# still reach, so an open, reloaded or recently closed browser tab no longer pins ~26 MB of it (memory_guard_v74).
+try:
+    import memory_guard_v74 as _np_memguard
+    _np_memguard.end_of_run(globals())
+except Exception:   # never let the cleanup break a finished page
+    pass

@@ -123,7 +123,7 @@ _pl_empty='' if _v56_rows else 'Build this slate’s rankings first (the leg cha
 _v5_state['parlay_html']=(ptrack.section_html(_pl_data,_pt_states,_pl_chips,_pl_empty,scored=_pl_rec) if _pt_on else
     parlay.section_html(_pl_data,_pl_status,_pl_chips,_pl_empty,scored=_pl_rec))
 import numbers_longshot as _nl
-@st.cache_resource(show_spinner=False)
+@st.cache_resource(show_spinner=False, max_entries=1)   # V7.4: explicit bound
 def _numbers_longshot_home_cards():
     return _nl.HomeCards()
 

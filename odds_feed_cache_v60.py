@@ -98,7 +98,12 @@ class QuoteCache:
         except OddsFeedError as exc:
             data, error = None, OddsFeedError(exc.safe_message, code=exc.code)
             ttl = 300 if exc.code == 'auth' else 60 if exc.code == 'quota' else 30
-        self.events[key] = {'data': deepcopy(data), 'error': error, 'until': self.clock() + ttl}
+        stamp = self.clock()
+        # V7.4: drop expired events first (they are never served again), so the map only holds live quotes instead of up
+        # to 512 stale full event payloads from earlier slates
+        for k in [k for k, v in list(self.events.items()) if stamp >= v['until']]:
+            self.events.pop(k, None)
+        self.events[key] = {'data': deepcopy(data), 'error': error, 'until': stamp + ttl}
         if len(self.events) > 512:
             for k in list(self.events)[:-512]:
                 self.events.pop(k, None)

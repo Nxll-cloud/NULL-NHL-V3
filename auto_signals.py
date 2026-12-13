@@ -4,7 +4,7 @@ from datetime import date
 from nhl_data import fetch_json
 from functools import lru_cache
 
-@lru_cache(maxsize=1024)
+@lru_cache(maxsize=256)   # V7.4: full NHL landing payloads; 256 covers a slate
 def cached_player_profile(player_id):
     return fetch_json(f'player/{int(player_id)}/landing')
 

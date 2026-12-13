@@ -10,7 +10,7 @@ from functools import lru_cache
 import pandas as pd
 from nhl_data import get_game_log, SEASON
 
-@lru_cache(maxsize=1200)
+@lru_cache(maxsize=256)   # V7.4: full (uncompacted) game logs; bounded tighter
 def cached_log(player_id, season):
     return get_game_log(int(player_id), season)
 
