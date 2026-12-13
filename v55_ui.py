@@ -127,6 +127,7 @@ def design_css(theme_name=None):
     css += _asset_text('matchup_responsive.css')   # V6.9: Home 'Matchup targets' fluid layout for phone/tablet/desktop (scoped to .mc)
     css += _asset_text('goalie_board.css')   # V6.9: Matchup 'Who scores most on him' leaderboard (scoped to .gbc / .gbgrid)
     css += _asset_text('v60_premium_dark.css') if t == 'dark' else ''   # V6.0: dark-only depth layer
+    css += _asset_text('overflow_guard.css')   # V7.4: overflow guard (crushed/split names, spilled grids); before the contrast layer
     css += _asset_text('v73_theme_contrast.css')   # V7.3: bar/header contrast last so theme tokens always win
     return check_sanitizer_safe('css', css)
 

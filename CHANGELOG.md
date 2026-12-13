@@ -2,6 +2,16 @@
 
 Newest first. Model details: [MODEL_CARD.md](MODEL_CARD.md). Older release notes: [docs/notes/](docs/notes/).
 
+## Layout overflow guard (2026-12-12)
+
+* New layer assets/overflow_guard.css (loaded before the theme-contrast layer; theme tokens and the 13px floor unchanged).
+* Home featured matchup: team names were crushed to 3-4 letters per line at 768/1024 (now stacked logo over name),
+  and "PREDATORS" ran into the VS block at 1440 (columns can now shrink; name size scales with 3.4vw).
+* Home "Tonight's top target": long surnames split mid-word on phones; names now break only when a word cannot fit.
+* Prediction Models side-by-side tables: "Marchessault" split mid-word at 390/768; the stat now sits under the name in narrow cards.
+* Odds board (phone): player names cut with an ellipsis now wrap. Live Next Goal: venue names wrap; "HISTORICAL" split fixed.
+* Page-level safety net: no sideways page scroll.
+
 ## Odds board: section boxes and per-game 🎯 / ⭐ row marks (2026-12-07)
 
 * The top of the multi-book board is three bordered sections with headers: "Where books agree"
