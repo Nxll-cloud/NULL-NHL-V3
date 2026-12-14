@@ -139,7 +139,7 @@ def from_paper(day, paper, first_start, now):
     import paper_log_v63 as pl
     limit = min(now, first_start)
     scans = [(acc._iso(at), at) for at, source in (paper or {}).get('scans') or []
-             if source == 'propline' and acc._iso(at) and acc._iso(at) <= limit and acc._iso(at) < first_start]
+             if source == pl.SRC_API and acc._iso(at) and acc._iso(at) <= limit and acc._iso(at) < first_start]
     if not scans:
         return None
     _, stamp = max(scans)
@@ -148,7 +148,7 @@ def from_paper(day, paper, first_start, now):
         if not player:
             continue
         close = player.get('close') or {}
-        if close.get('at') != stamp or close.get('source') != 'propline':
+        if close.get('at') != stamp or close.get('source') != pl.SRC_API:
             continue
         game = (paper.get('games') or {}).get(player.get('gid')) or {}
         if not game.get('home') or not game.get('away'):

@@ -59,7 +59,8 @@ RESULT_DAYS = 3         # look back this many days for games still waiting on a 
 MAX_BYTES = 95 * 1024
 CONF = {'few': 0.5, 'disc': 0.75, 'stale': 0.75}   # confidence multiplier per flag (product); edge x confidence = rank score
 FLAG_LABEL = {'few': f'<{MIN_BOOKS} books', 'disc': 'Books disagree', 'stale': 'Stale price'}
-SRC_API, SRC_ESPN = 'api', 'espn'
+# Older scans used the generic 'api' label, including before the PropLine switch.
+SRC_API, SRC_ESPN = 'propline', 'espn'
 METHOD = ('paper v1: engine = scorer_patterns_v62 pre-game chance; fair = median(implied x 0.86) across books '
           '(odds_scorers_v59); edge = engine - fair; close = last pre-puck-drop scan; res from NHL score + boxscore')
 CAVEAT = ('Paper log only: no bets are placed and no stakes are suggested. The engine was tuned for ranking (AUC), not '
@@ -710,7 +711,7 @@ def section_html(rec, day, limit=25, summary=None):
                 f'<p>{_e(CAVEAT)}</p></section>')
     rows, unpriced = table_rows(rec, limit)
     gm = rec.get('games') or {}
-    src = {SRC_API: 'PropLine', SRC_ESPN: 'ESPN DraftKings (fallback)'}.get(rec.get('last_source'), 'no prices')
+    src = {SRC_API: 'PropLine', 'api': 'Historical API', SRC_ESPN: 'ESPN DraftKings (fallback)'}.get(rec.get('last_source'), 'no prices')
     head = (f'<div class="spk"><span>Last scan <b>{_e(_et(rec.get("updated_at")))}</b></span><span>Source: <b>{_e(src)}</b></span>'
             f'<span><b>{len(rec["players"])}</b> skaters · <b>{len(gm)}</b> games ({sum(1 for m in gm.values() if m.get("closed"))} closed)</span>'
             f'<span><b>{unpriced}</b> without a price</span></div>')

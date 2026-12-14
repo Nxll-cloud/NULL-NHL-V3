@@ -76,7 +76,7 @@ def test_injured_set_matches_storylines():
 def test_scan_logs_engine_fair_best_book_flags_and_drops_injured(tmp_path):
     done = _run(tmp_path, api_key='k', fetch_api=lambda k, r: _api_df())
     rec = _load(tmp_path)
-    assert rec and rec['last_source'] == 'api' and rec['injury_filter'] == 'ok' and 'logged' in done[-1]
+    assert rec and rec['last_source'] == 'propline' and rec['injury_filter'] == 'ok' and 'logged' in done[-1]
     assert set(rec['players']) == {'1', '2'}                         # Cy Hurt (Out on ESPN) never logged
     a = pl.expand(rec, 1)
     assert a['eng'] == 0.4 and a['mdl'] == 0.35 and a['gid'] == '2026020500'
@@ -84,7 +84,7 @@ def test_scan_logs_engine_fair_best_book_flags_and_drops_injured(tmp_path):
     assert c['book'] == 'BetMGM' and c['best_odds'] == 252 and c['n_books'] == 3 and c['flags'] == []
     assert len(c['book_prices']) == 3 and c['book_prices']['BetMGM'] == 252
     assert _load(tmp_path)['book_prices']['1'] and c['book_prices'] == pl.expand(_load(tmp_path), 1)['close']['book_prices']
-    assert c['fair'] == pytest.approx(0.86 * 100 / 351, abs=1e-4) and c['age_min'] == 10 and c['source'] == 'api'
+    assert c['fair'] == pytest.approx(0.86 * 100 / 351, abs=1e-4) and c['age_min'] == 10 and c['source'] == 'propline'
     b = pl.expand(rec, 2)
     assert b['close']['flags'] == ['few'] and b['mdl'] is None
     e, conf, s = pl.edge_of(a)
@@ -129,7 +129,7 @@ def test_early_day_scan_covers_the_whole_slate(tmp_path):
     early = NOW - timedelta(hours=5)
     done = _run(tmp_path, now=early, api_key='k', fetch_api=lambda k, r: _api_df())
     rec = _load(tmp_path)
-    assert rec and rec['last_source'] == 'api' and any('logged' in d for d in done)
+    assert rec and rec['last_source'] == 'propline' and any('logged' in d for d in done)
     assert pl.expand(rec, 1)['open']['best_odds'] == 252
     assert rec['games']['2026020500']['scanned_at']
 
@@ -390,3 +390,33 @@ def test_large_multibook_book_price_map_survives_storage(tmp_path):
     p = pl.save(rec, tmp_path)
     assert p.stat().st_size <= pl.MAX_BYTES
     assert pl.load(DAY, tmp_path)['book_prices'] == rec['book_prices']
+
+
+def test_real_paper_writer_feeds_frozen_books_snapshot(tmp_path, monkeypatch):
+    import books_picks_v59 as bp
+
+    _run(tmp_path, api_key='fixture', fetch_api=lambda *_: _api_df())
+    paper = _load(tmp_path)
+    assert 'book_prices_z1' in json.loads(pl.path_for(DAY, tmp_path / 'snapshots' / 'paper').read_text())
+    snap_path = ss.snapshot_path(DAY, tmp_path / 'snaps')
+    snap = json.loads(snap_path.read_text())
+    snap_path.write_text(json.dumps(dict(snap, updated_at=NOW.isoformat())))
+    out = tmp_path / 'books'
+    # A successful Paper scan must be sufficient; no second provider request or DK fallback.
+    monkeypatch.setattr(bp.oddsc, 'load', _no_net)
+    assert bp.update(NOW, tmp_path / 'snaps', out, tmp_path / 'accuracy',
+                     log=lambda *_: None, paper_fetch=lambda _: paper)
+    frozen = bp.load(DAY, out)
+    assert bp.verify(frozen)
+    assert frozen['source'] == 'PropLine · saved Paper Log scan'
+    assert set(frozen['books']) == {'BetMGM', 'DraftKings', 'FanDuel'}
+    assert next(row for row in frozen['top'] if row[0] == 1)[8] == {
+        'FanDuel': 250, 'DraftKings': 251, 'BetMGM': 252,
+    }
+    start = datetime.fromisoformat(START)
+    assert bp.from_paper(DAY, paper, NOW, start) is None  # at the first puck drop
+    fallback = dict(paper, scans=[[at, 'espn'] for at, _ in paper['scans']])
+    assert bp.from_paper(DAY, fallback, start, NOW) is None
+    # Generic historical API rows do not identify the provider. Don't relabel or freeze them.
+    legacy = dict(paper, scans=[[at, 'api'] for at, _ in paper['scans']])
+    assert bp.from_paper(DAY, legacy, datetime.fromisoformat(START), NOW) is None
