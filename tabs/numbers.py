@@ -74,6 +74,16 @@ with _num_primary:
                 _num_filter_slot=st.container()
         _num_view_body=st.container()
 
+
+# Puck-drop overlaps: independent symbolic board, using the same injury-filtered slate.
+with _num_primary:
+    if _analyses and _nb_ok:
+        import puck_drop_overlaps as _pdo
+        _pdo.render(st, np_day, _gm_targets, getattr(globals().get('_sl_job'), 'result', None) or {},
+                    numboard, numv58, globals().get('_v56_results') or [])
+    elif _analyses:
+        st.caption('Puck-drop overlaps: load the slate snapshot first.')
+
 with st.expander('Number Patterns'):
     v5.html_block(st,numv58.reference_patterns_html(),extra_class='v58-num')
 _num_audit.render(st)  # Saved historical summary only; never a scoring input.
