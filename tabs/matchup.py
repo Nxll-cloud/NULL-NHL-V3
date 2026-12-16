@@ -121,10 +121,17 @@ if _mc_games:
     # Slate vulnerability overview: same cached goalie and model inputs as the detailed cards.
     with safe_section('Defensive vulnerability overview'):
         import vulnerability_board as _vb
+        import vulnerability_advanced as _va
+        @st.cache_data(ttl=1800,show_spinner=False,max_entries=4)
+        def _mc_advanced_cached(teams,day,season):
+            return _va.load(teams,day,season)
+        _mc_advanced=_mc_advanced_cached(_v56_teams,np_day,SEASON)
         st.markdown(ui.section('Defensive Vulnerability','Every defending team · top three opposing anytime-goal threats','🎯','odds'),unsafe_allow_html=True)
         st.markdown(_vb.render(_v56_views,_slate_summary,_slate_goalies,_v56_by_key,
-            _v56_priors,_v56_situ,_mc_pp_index,format_game_time,eligible=_mc_eligible),unsafe_allow_html=True)
-        st.caption('Vulnerability tiers use slate-relative season team GAA; not a calibrated probability. Player percentages use the existing anytime-goal model, not next-goal share. No unsupported last-12 or shot-zone metrics are inferred.')
+            _v56_priors,_v56_situ,_mc_pp_index,format_game_time,eligible=_mc_eligible,advanced=_mc_advanced),unsafe_allow_html=True)
+        if _mc_advanced.get('error'):
+            st.warning(_mc_advanced['error']+'; advanced fields remain N/A.')
+        st.caption('Recent metrics: MoneyPuck.com unblocked shot data, NHL completed regular-season schedule, up to 12 games before slate, empty-net attempts excluded. Zone tags compare opponent attempts allowed in a shooter’s primary tracked zone with the covered slate average (minimum 20 player attempts, six games, four teams; favorable ≥1.15× and ≥35% of player attempts). Grades: A+ ≥40%, A ≥30%, B ≥20%, C ≥10%, D below 10%. Grades and zone tags are descriptive; they do not modify the model. Vulnerability tier remains slate-relative season GAA.')
     st.markdown('<div class="np-gk-legend"><span>Leaky Opportunity = top third by the selected team metric · Stingy = bottom third</span></div>',unsafe_allow_html=True)
     _mc_scores=lstate.tile_scores(_v56_results)
     for _g,_v in mcg.sort_games(_v56_views,_v56_sort):
