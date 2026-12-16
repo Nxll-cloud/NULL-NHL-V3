@@ -79,7 +79,7 @@ def _shooter(p, opp):
             'headshot': p.get('headshot', ''), 'pos': p.get('pos')}
 
 
-def game_view(slate_game, result, game, starters, goalie_rows, h2h_data, top=5, priors=None, situ=None):
+def game_view(slate_game, result, game, starters, goalie_rows, h2h_data, top=5, priors=None, situ=None, eligible=None):
     """priors given -> finished games rank threats by the pregame prior (see threat_result); 'phase'/'basis' are reported.
     ``situ``: the app's situational layer (_v56_situ), so that prior matches every other surface."""
     phase = result.get('phase')
@@ -89,7 +89,7 @@ def game_view(slate_game, result, game, starters, goalie_rows, h2h_data, top=5, 
     a, h = slate_game['away'], slate_game['home']
     pairs = (h2h_data or {}).get('pairs') or {}
     goalies = {t: pick_goalie(t, game, (starters or {}).get(t), goalie_rows) for t in (a, h)}
-    players = [p for p in result['players'] if p['team'] in (a, h)]
+    players = [p for p in result['players'] if p['team'] in (a, h) and (eligible is None or eligible(p))]
     shooters = [_shooter(p, h if p['team'] == a else a) for p in players]
     threats = {}
     for t in (a, h):  # threats the goalie of team t faces = the other club's shooters
