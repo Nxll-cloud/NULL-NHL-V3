@@ -98,7 +98,7 @@ def _odds_names(discrepancies, teams=None):
     return out
 
 
-def matchup_targets(targets, game, ranked=None, discrepancies=None, track_badges=None, leaders=(), limit=8):
+def matchup_targets(targets, game, ranked=None, discrepancies=None, track_badges=None, leaders=(), limit=8, eligible=None):
     """{team: [target dicts]} for the game's two teams, ranked by Form Score then symbolic matches."""
     if not game:
         return {}
@@ -109,7 +109,7 @@ def matchup_targets(targets, game, ranked=None, discrepancies=None, track_badges
             rk = pd.to_numeric(r.get('Statistical rank'), errors='coerce')
             if pd.notna(rk):
                 stat_rank[_pid(r.get('Player ID')) or (_code(r.get('Team')), str(r.get('Player', '')).casefold())] = int(rk)
-    players = [p for p in flatten_targets(targets or []) if _code(p.get('team')) in teams]
+    players = [p for p in flatten_targets(targets or []) if _code(p.get('team')) in teams and (eligible is None or eligible(p))]
     names = {}
     for p in players:
         names.setdefault(normalized_name(p.get('player', '')), []).append(p)
