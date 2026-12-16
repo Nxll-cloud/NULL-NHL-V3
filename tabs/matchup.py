@@ -132,6 +132,19 @@ if _mc_games:
         if _mc_advanced.get('error'):
             st.warning(_mc_advanced['error']+'; advanced fields remain N/A.')
         st.caption('Recent metrics: MoneyPuck.com unblocked shot data, NHL completed regular-season schedule, up to 12 games before slate, empty-net attempts excluded. Zone tags compare opponent attempts allowed in a shooter’s primary tracked zone with the covered slate average (minimum 20 player attempts, six games, four teams; favorable ≥1.15× and ≥35% of player attempts). Grades: A+ ≥40%, A ≥30%, B ≥20%, C ≥10%, D below 10%. Grades and zone tags are descriptive; they do not modify the model. Vulnerability tier remains slate-relative season GAA.')
+    with safe_section('Team profile and shot zones'):
+        import dashboard_recreation as _dash_matchup
+        _dash_matchup.render_profiles(_mc_games,globals().get('_mc_advanced',{}))
+    with safe_section('Open ice producer screen'):
+        import dashboard_recreation as _dash_matchup
+        _dash_point_ranked = list((np_snapshot or {}).get('rankings') or [])
+        _dash_point_current = st.session_state.get('signals_ranked')
+        if st.session_state.get('signals_day') == np_day and isinstance(_dash_point_current,pd.DataFrame) and not _dash_point_current.empty:
+            _dash_point_ranked = _dash_point_current.to_dict('records')
+        _dash_final_pairs = {(t,o) for x in _v56_results if x['result'].get('phase')=='final'
+                             for t,o in ((x['slate']['away'],x['slate']['home']),(x['slate']['home'],x['slate']['away']))}
+        _dash_matchup.render_producers(_dash_point_ranked,_mc_games,np_day,SEASON,globals().get('_mc_advanced',{}),
+                                        eligible=_mc_eligible,final_games=_dash_final_pairs)
     st.markdown('<div class="np-gk-legend"><span>Leaky Opportunity = top third by the selected team metric · Stingy = bottom third</span></div>',unsafe_allow_html=True)
     _mc_scores=lstate.tile_scores(_v56_results)
     for _g,_v in mcg.sort_games(_v56_views,_v56_sort):
