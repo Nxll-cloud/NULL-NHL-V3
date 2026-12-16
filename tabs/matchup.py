@@ -103,6 +103,13 @@ if _mc_games:
             _view['highlight_unavailable']=bool(_res.get('feed_warning') or (
                 _res.get('candidates_active') is False and _res.get('phase') not in ('final','shootout')))
         _v56_views.append((_g,_view or {'flags': [], 'phase': _g.get('status')}))
+    # Slate vulnerability overview: same cached goalie and model inputs as the detailed cards.
+    with safe_section('Defensive vulnerability overview'):
+        import vulnerability_board as _vb
+        st.markdown(ui.section('Defensive Vulnerability','Every defending team · top three opposing anytime-goal threats','🎯','odds'),unsafe_allow_html=True)
+        st.markdown(_vb.render(_v56_views,_slate_summary,_slate_goalies,_v56_by_key,
+            _v56_priors,_v56_situ,_mc_pp_index,format_game_time),unsafe_allow_html=True)
+        st.caption('Vulnerability tiers use slate-relative season team GAA; not a calibrated probability. Player percentages use the existing anytime-goal model, not next-goal share. No unsupported last-12 or shot-zone metrics are inferred.')
     st.markdown('<div class="np-gk-legend"><span>Leaky Opportunity = top third by the selected team metric · Stingy = bottom third</span></div>',unsafe_allow_html=True)
     _mc_scores=lstate.tile_scores(_v56_results)
     for _g,_v in mcg.sort_games(_v56_views,_v56_sort):
