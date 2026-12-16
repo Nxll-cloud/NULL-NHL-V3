@@ -639,7 +639,7 @@ def np_run_tab(name, label):
 
 # V5.8: Track Record is hidden behind one feature flag (feature_flags_v58); its tracker/DB/auto-save keep running.
 np_show_track=np_flags.show_track_record(st.secrets)
-_np_tab_labels=['🏠 Home','🎯 Matchup Center','⚡ Odds','📊 Research','🔮 Numbers']+(['📈 Track Record'] if np_show_track else [])+['🧪 EdgeLab','⏱ Live Next Goal','🚩 Edge Flags','📰 Storylines','🧠 Prediction Models','📋 Slate Intelligence']
+_np_tab_labels=['🏠 Home','🎯 Matchup Center','⚡ Odds','📊 Research','🔮 Numbers']+(['📈 Track Record'] if np_show_track else [])+['🧪 EdgeLab','⏱ Live Next Goal','🚩 Edge Flags','📰 Storylines','🧠 Prediction Models','📋 Slate Intelligence','🥅 Zero Goal Skaters']
 _np_tab_map=dict(zip(_np_tab_labels,st.tabs(_np_tab_labels)))
 np_home_tab,np_mc_tab,np_odds_tab,np_research_tab,np_numbers_tab=(_np_tab_map[k] for k in _np_tab_labels[:5])
 np_track_tab=_np_tab_map.get('📈 Track Record')
@@ -761,6 +761,9 @@ with np_predmodels_tab:  # V5.9: model vs NP leaderboard vs experimental blend (
 
 with _np_tab_map['📋 Slate Intelligence']:
     np_run_tab('slate_intelligence', 'Slate Intelligence')
+
+with _np_tab_map['🥅 Zero Goal Skaters']:
+    np_run_tab('zero_goal_skaters', 'Zero Goal Skaters')
 
 # V7.4 memory guard: this run's page is already sent. Drop the script-level data that no fragment, callback or helper can
 # still reach, so an open, reloaded or recently closed browser tab no longer pins ~26 MB of it (memory_guard_v74).
