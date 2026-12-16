@@ -113,7 +113,7 @@ if _mc_games:
             _v56_priors,_v56_situ,_mc_pp_index,format_game_time,eligible=_mc_eligible,advanced=_mc_advanced),unsafe_allow_html=True)
         if _mc_advanced.get('error'):
             st.warning(_mc_advanced['error']+'; advanced fields remain N/A.')
-        st.caption('Recent metrics: MoneyPuck.com unblocked shot data, NHL completed regular-season schedule, up to 12 games before slate, empty-net attempts excluded. Zone tags compare opponent attempts allowed in a shooter’s primary tracked zone with the covered slate average (minimum 20 player attempts, six games, four teams; favorable ≥1.15× and ≥35% of player attempts). Grades: A+ ≥40%, A ≥30%, B ≥20%, C ≥10%, D below 10%. Grades and zone tags are descriptive; they do not modify the model. Vulnerability tier remains slate-relative season GAA.')
+        st.caption('Recent metrics: MoneyPuck.com unblocked shot data, NHL completed regular-season schedule, up to 12 games before slate, empty-net attempts excluded. Zone tags compare opponent attempts allowed in a shooter’s primary tracked zone with the covered league average (minimum 20 player attempts, six games, 16 covered teams; favorable ≥1.15×, unfavorable ≤0.85×, both require ≥35% of player attempts; otherwise neutral; insufficient data explicitly labeled). Grades: A+ ≥40%, A ≥30%, B ≥20%, C ≥10%, D below 10%. Grades and zone tags are descriptive; they do not modify the model. Vulnerability tier remains slate-relative season GAA.')
     with safe_section('Team profile and shot zones'):
         import dashboard_recreation as _dash_matchup
         _dash_matchup.render_profiles(_mc_games,globals().get('_mc_advanced',{}))
