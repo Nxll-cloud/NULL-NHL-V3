@@ -61,8 +61,23 @@ if 'v54_mc_game' not in st.session_state and hasattr(st, 'query_params'):
     except Exception:
         st.session_state['v54_mc_game'] = None
 _mc_intel, _ = intel_from_state(st.session_state, np_day)
-_mc_picks = intel_four_picks(_mc_intel)
-st.markdown(ui.section('Player intelligence picks','Same four picks as Home and Research · open a card’s game below','🧠','overlap'),unsafe_allow_html=True)
+# Matchup-only exclusion: current ESPN injury report, including day-to-day.
+_mc_inj_payload = None
+try:
+    _mc_inj_payload = slx.espn_fetch('injuries')
+    _mc_inj_names = slx.injured_players(_mc_inj_payload) | slx.out_players(_mc_inj_payload)
+except Exception:
+    _mc_inj_names = set()
+def _mc_eligible(p):
+    name = slx.norm(p.get('Player') or p.get('player') or p.get('name') or p.get('Goalie'))
+    team = str(p.get('Team') or p.get('team') or '').upper()
+    return (name, team) not in _mc_inj_names and (name, '') not in _mc_inj_names
+if not isinstance(_mc_inj_payload, dict) or not isinstance(_mc_inj_payload.get('injuries'), list):
+    st.warning('Current injury report unavailable; player availability is not verified.')
+else:
+    st.caption('Current ESPN injury report applied to scoring targets, including day-to-day and reserve listings.')
+_mc_picks = {k: p if p and _mc_eligible(p) else None for k,p in intel_four_picks(_mc_intel).items()}
+st.markdown(ui.section('Player intelligence picks','Home and Research picks · injured players excluded · open a card’s game below','🧠','overlap'),unsafe_allow_html=True)
 _mc_cols = st.columns(4)
 for _col,(_k,_l) in zip(_mc_cols, INTEL_LABELS):
     _pick = _mc_picks.get(_k)
@@ -97,7 +112,7 @@ if _mc_games:
     for _g in _mc_games:
         _r=_v56_by_key.get(_g['key'])
         _view=mcg.game_view(_g,_r['result'],_r['game'],(_v5_st or {}).get(_g['key'],{}),_slate_goalies,
-            _v56_h2h.get((_g['away'],_g['home'])),priors=_v56_priors,situ=_v56_situ) if _r is not None else None
+            _v56_h2h.get((_g['away'],_g['home'])),priors=_v56_priors,situ=_v56_situ,eligible=_mc_eligible) if _r is not None else None
         if _view is not None:
             _res=_r['result']
             _view['highlight_unavailable']=bool(_res.get('feed_warning') or (
@@ -108,7 +123,7 @@ if _mc_games:
         import vulnerability_board as _vb
         st.markdown(ui.section('Defensive Vulnerability','Every defending team · top three opposing anytime-goal threats','🎯','odds'),unsafe_allow_html=True)
         st.markdown(_vb.render(_v56_views,_slate_summary,_slate_goalies,_v56_by_key,
-            _v56_priors,_v56_situ,_mc_pp_index,format_game_time),unsafe_allow_html=True)
+            _v56_priors,_v56_situ,_mc_pp_index,format_game_time,eligible=_mc_eligible),unsafe_allow_html=True)
         st.caption('Vulnerability tiers use slate-relative season team GAA; not a calibrated probability. Player percentages use the existing anytime-goal model, not next-goal share. No unsupported last-12 or shot-zone metrics are inferred.')
     st.markdown('<div class="np-gk-legend"><span>Leaky Opportunity = top third by the selected team metric · Stingy = bottom third</span></div>',unsafe_allow_html=True)
     _mc_scores=lstate.tile_scores(_v56_results)
@@ -185,7 +200,7 @@ elif _game is not None:
         _mc_disc=hpg.scope(_np_shared_quotes,np_games,np_day,datetime.now(timezone.utc))[1]
     except Exception:   # never break the tab: no filtered prices = no Odds badges
         _mc_disc=pd.DataFrame()
-    _targets = mc.matchup_targets(_home_targets, _game, _mc_ranked, _mc_disc, _trk_badges, _pick_ids)
+    _targets = mc.matchup_targets(_home_targets, _game, _mc_ranked, _mc_disc, _trk_badges, _pick_ids, eligible=_mc_eligible)
     _weak = mc.weaker_goalie_side(_gk_rows, _game)
     _order = [_weak] + [t for t in (_game['away'], _game['home']) if t != _weak] if _weak else [_game['away'], _game['home']]
     _target_panels, _mc_extra, _mc_threat_html = [], {}, {}
@@ -207,9 +222,9 @@ elif _game is not None:
     # V5.6: Live Next Goal panel + this game's goalie threats / reverse view / H2H flags.
     _v56_r=_v56_by_key.get(_game['key'])
     if _v56_r is not None:
-        v5.html_block(st,v56.nextgoal_panel(_v56_r['result'],SEASON,_v56_r['label'],v56_updated(_game['game_id']),note=_v56_r['note']+' Arrows: '+_v56_r['result'].get('rank_basis','')+'.',title='Live Next Goal',venue=_game.get('venue'),scored=sctn.active(st.session_state,np_day)))
+        v5.html_block(st,v56.nextgoal_panel(dict(_v56_r['result'],players=[p for p in _v56_r['result'].get('players',[]) if _mc_eligible(p)]),SEASON,_v56_r['label'],v56_updated(_game['game_id']),note=_v56_r['note']+' Arrows: '+_v56_r['result'].get('rank_basis','')+'.',title='Live Next Goal',venue=_game.get('venue'),scored=sctn.active(st.session_state,np_day)))
         _v56_h=_v56_h2h.get((_game['away'],_game['home'])) or {}
-        _v56_gv=lambda _h:mcg.game_view(_game,_v56_r['result'],_v56_r['game'],_starters,_gk_rows,_h,priors=_v56_priors,situ=_v56_situ)
+        _v56_gv=lambda _h:mcg.game_view(_game,_v56_r['result'],_v56_r['game'],_starters,_gk_rows,_h,priors=_v56_priors,situ=_v56_situ,eligible=_mc_eligible)
         _v56_v=_v56_gv(_v56_h)
         _v56_c=h2h.coverage_label(SEASON,games=_v56_h.get('games',0))
         # V6.9: each goalie's all-club play-by-play (same cached load as the position chip) replaces the old
