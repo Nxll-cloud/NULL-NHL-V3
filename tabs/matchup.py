@@ -49,7 +49,7 @@ def _mc_goalie_grid(summary, rows, detail_by_team, extra_by_team=None, ranked=Tr
 
 st.markdown('<style>'+_mc_ui.CSS+'</style>', unsafe_allow_html=True)
 _mc_meta = _mc_ui.player_metadata(np_ranked if np_ready else None)
-st.markdown(v5.tab_head('NULL’S PLAYBOOK · MATCHUP CENTER','Matchup Center','Start from a pick · open its game · see both rosters’ targets, the goalies they face, live next-goal odds and real H2H',
+st.markdown(v5.tab_head('NULL’S PLAYBOOK · MATCHUP CENTER','Matchup Center','Explore each game · see both rosters’ targets, the goalies they face, live next-goal odds and real H2H',
     chips=[(f'📅 {np_day}','muted'),(f'{len(mc.slate_games(np_games))} games','odds')]),unsafe_allow_html=True)
 _mc_games = vn.fill(mc.slate_games(np_games), _v56_scores)   # V5.8: arena per game (real NHL venue only)
 _mc_keys = [g['key'] for g in _mc_games]
@@ -60,7 +60,6 @@ if 'v54_mc_game' not in st.session_state and hasattr(st, 'query_params'):
         st.session_state['v54_mc_game'] = _qp if _qp in _mc_keys else None
     except Exception:
         st.session_state['v54_mc_game'] = None
-_mc_intel, _ = intel_from_state(st.session_state, np_day)
 # Matchup-only exclusion: current ESPN injury report, including day-to-day.
 _mc_inj_payload = None
 try:
@@ -76,23 +75,6 @@ if not isinstance(_mc_inj_payload, dict) or not isinstance(_mc_inj_payload.get('
     st.warning('Current injury report unavailable; player availability is not verified.')
 else:
     st.caption('Current ESPN injury report applied to scoring targets, including day-to-day and reserve listings.')
-_mc_picks = {k: p if p and _mc_eligible(p) else None for k,p in intel_four_picks(_mc_intel).items()}
-st.markdown(ui.section('Player intelligence picks','Home and Research picks · injured players excluded · open a card’s game below','🧠','overlap'),unsafe_allow_html=True)
-_mc_cols = st.columns(4)
-for _col,(_k,_l) in zip(_mc_cols, INTEL_LABELS):
-    _pick = _mc_picks.get(_k)
-    _g = mc.game_for_pick(_pick, np_games)
-    _pick_label = (_mc_ui.player_label(
-        {'player':_pick.get('Player'), 'player_id':_pick.get('Player ID')},
-        _pick.get('Team'), _mc_meta) if _pick else None)
-    with _col:  # card and its button share a column, so they stay together when columns stack on mobile
-        st.markdown(ui.intel_row([ui.intel_card(_k,_l,_pick,season=SEASON,player_label=_pick_label)], solo=True),unsafe_allow_html=True)
-        if _g:
-            st.button(f'Open {_g["focus_team"]} vs {_g["opponent"]}', key=f'v54_mc_open_{_k}', on_click=_mc_open, args=(_g['key'],), use_container_width=True)
-        elif _mc_picks.get(_k):
-            st.caption('This player’s game is not on the loaded slate.')
-        else:
-            st.caption('No pick yet for this category.')
 _sel_key = st.session_state.get('v54_mc_game')
 _game = mc.find_game(np_games, _sel_key) if _sel_key else None
 if _game is not None: vn.fill([_game], _v56_scores)
@@ -213,7 +195,7 @@ elif _game is not None:
         _mc_ranked = assign_statistical_ranks(np_ranked.copy()) if np_ready else None
     except (ValueError, KeyError, TypeError):
         _mc_ranked = None
-    _pick_ids = [p.get('Player ID') for p in _mc_picks.values() if p]
+    _pick_ids = []  # Matchup Center does not display Player Intelligence picks
     # V6.1: Odds badges use the same filtered prices as Home (Yes side of anytime goal, no line, this slate, unstarted games,
     # names matched within the game's two teams). Odds tab / exports keep the full shared comparison.
     try:
