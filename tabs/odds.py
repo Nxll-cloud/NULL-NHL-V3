@@ -275,3 +275,16 @@ with _obd_slot, safe_section('Multi-book odds board'):
     if _obd_calls:
         v5.html_block(st,_obd_calls,extra_class='v61-obdw')
     v5.html_block(st,_obd.table_html(_obd_rows,_obd.books(_obd_scoped) or _obd.books(_obd_rows),empty=_obd_empty,note=_obd_note,banner=_obd_banner,diag=_obd_diag,interesting=_obd_interesting,include_callouts=False,market=_obd_title),extra_class='v61-obdw')
+
+
+with safe_section('Sharp opportunities'):
+    import dashboard_recreation as _dash_odds
+    _dash_quotes = _np_shared_quotes
+    _dash_extra = globals().get('_obd_sgo_props')
+    if isinstance(_dash_extra,pd.DataFrame) and not _dash_extra.empty and _np_source in ('Automatic API','Combine both'):
+        _dash_quotes = pd.concat([_dash_quotes,_dash_extra],ignore_index=True)
+    _dash_ranked = list((np_snapshot or {}).get('rankings') or [])
+    _dash_current = st.session_state.get('signals_ranked')
+    if st.session_state.get('signals_day') == np_day and isinstance(_dash_current,pd.DataFrame) and not _dash_current.empty:
+        _dash_ranked = _dash_current.to_dict('records')
+    _dash_odds.render_sharp(_dash_quotes,(np_snapshot or {}).get('games') or schedule_cached(np_day),np_day,_dash_ranked,globals().get('_v56_results'))

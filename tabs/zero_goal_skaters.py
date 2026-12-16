@@ -1,3 +1,16 @@
+import dashboard_recreation as _dash_live
+@st.fragment(run_every=('30s' if _v56_live_n else None))
+def _dash_live_fragment():
+    if globals().get('_V56_DIR'):
+        st.info('Live high-volume board does not use demo game data.')
+        return
+    _scores, _ = v56_scores_cached(np_day)
+    _pbp, _ = v56_collect(False, scores=_scores)
+    _results = v56_slate_results(scores=_scores, pbp=_pbp, memory={})
+    _dash_live.render_live(_results, globals().get('_mc_pp_index'))
+with safe_section('Live high-volume skaters'):
+    _dash_live_fragment()
+
 import zero_goal_skaters as _zg
 import odds_intelligence_v46 as _zg_oi
 def _zg_render():
