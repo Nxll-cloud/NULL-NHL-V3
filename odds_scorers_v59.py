@@ -12,8 +12,9 @@ Source order (first one with prices wins; the label + timestamps are always show
   3. Nothing -> an empty state. Never demo data dressed as real (``demo`` is always False here).
 OddsJam is a paid, key-gated product: not used and never scraped.
 
-Vig removal: the anytime market is one-sided (only 'Yes' prices are posted), so a per-player two-way devig is
-impossible, and a game's scorer list does not sum to a known total (it is the expected number of distinct scorers).
+Vig removal in the existing board: the anytime market is often one-sided (only 'Yes' prices are posted), and a
+game's scorer list does not sum to a known total (it is the expected number of distinct scorers).
+The EV scanner separately retains genuine paired quotes where available; the existing board stays unchanged.
 We use a documented FIXED margin: fair = implied x FAIR_FACTOR, FAIR_FACTOR = 0.86, the observed hit-rate / implied
 ratio on 4,958 real DraftKings anytime props (2025-26 + Oct 2026, /workspace/edgelab_backtest: 15.0% scored vs 17.5%
 average implied). The same factor is applied to every book (an approximation; books' margins differ a little).
@@ -31,8 +32,8 @@ from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
 FAIR_FACTOR = 0.86
-METHOD_NOTE = ('No-vig % = implied chance × 0.86 (fixed margin; the anytime market only posts “Yes” prices, so a '
-               'per-player devig is impossible; 0.86 = real scoring rate ÷ implied on 4,958 DraftKings props). '
+METHOD_NOTE = ('No-vig estimate = implied chance × 0.86 (fixed historical adjustment; many anytime quotes have only “Yes” prices; '
+               '0.86 = real scoring rate ÷ implied on 4,958 DraftKings props). '
                'Consensus = median across books.')
 SOURCE_API, SOURCE_ESPN = 'PropLine', 'ESPN (DraftKings)'
 MARKET = 'player_goal_scorer_anytime'
@@ -350,8 +351,18 @@ def aggregate(quotes):
             continue
         key = (q.get('game') or '', q.get('pid') or norm_name(name))
         g = groups.setdefault(key, {'player': name, 'team': q.get('team') or suffix_team or '', 'game': q.get('game') or '',
-                                    'pid': q.get('pid') or '', 'position': q.get('position') or '', 'books': {}, 'updated': ''})
+                                     'pid': q.get('pid') or '', 'position': q.get('position') or '', 'books': {}, 'updated': '',
+                                     'ev_quotes': {}})
         b = book_name(q.get('book'))
+        # EV uses each book's own latest quote and its own complementary price. Never infer a No price.
+        stamp = str(q.get('updated') or '')
+        evq = {'yes': a, 'no': parse_american(q.get('no_american_odds')), 'updated': stamp}
+        previous = g['ev_quotes'].get(b)
+        if b and (previous is None or stamp > previous['updated']):
+            g['ev_quotes'][b] = evq
+        elif b and stamp == previous['updated'] and evq != previous:
+            # Conflicting same-time price: omit from the EV scanner, not the existing board.
+            g['ev_quotes'][b] = {'yes': None, 'no': None, 'updated': stamp}
         if b not in g['books'] or decimal(a) > decimal(g['books'][b]):
             g['books'][b] = a
         g['updated'] = max(g['updated'], str(q.get('updated') or ''))
@@ -459,7 +470,8 @@ def quotes_from_odds_api(df, idx):
         _, suffix_team = apply_name_suffix(r.get('player'), r.get('team'))
         name = book_player_name(r.get('player'), player_id=r.get('player_id'))
         out.append(_attach({'player': name, 'team': suffix_team, 'game': game, 'book': r.get('sportsbook'),
-                            'american': r.get('american_odds'), 'updated': r.get('updated_at')}, idx, (a, h) if a else ()))
+                             'american': r.get('american_odds'), 'no_american_odds': r.get('no_american_odds'),
+                             'updated': r.get('updated_at')}, idx, (a, h) if a else ()))
     return out
 
 
@@ -619,3 +631,4 @@ def section_html(data, limit=10, per_game=True, hint='', heading='Projected scor
     hint_html = f'<p class="os-hint">{e(hint)}</p>' if hint else ''
     note = f'<p class="os-note">{e(METHOD_NOTE)}</p>' if show_explainer else ''
     return f'<section class="sec v59-os">{head}{meta}<ol class="os-l">{top}</ol>{games}{hint_html}{note}</section>'
+

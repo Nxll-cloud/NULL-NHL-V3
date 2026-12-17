@@ -268,7 +268,7 @@ def fetch_events(api_key, markets, *, regions=None, bookmakers=None, timeout=15,
 
 
 COLUMNS = ['event_id', 'player', 'team', 'market', 'selection', 'line', 'sportsbook', 'american_odds', 'updated_at',
-           'home_team', 'away_team', 'commence_time', 'source']
+           'home_team', 'away_team', 'commence_time', 'source', 'no_american_odds']
 
 
 def fetch_odds(api_key, *, regions=None, markets=DEFAULT_MARKETS, bookmakers=None, timeout=15, session=None,
@@ -315,7 +315,8 @@ def fetch_odds(api_key, *, regions=None, markets=DEFAULT_MARKETS, bookmakers=Non
                                  'sportsbook': str(book.get('title') or book.get('key') or ''),
                                  'american_odds': int(price), 'updated_at': updated,
                                  'home_team': str(event.get('home_team') or ''), 'away_team': str(event.get('away_team') or ''),
-                                 'commence_time': str(event.get('commence_time') or ''), 'source': PROVIDER})
+                                 'commence_time': str(event.get('commence_time') or ''), 'source': PROVIDER,
+                                 'no_american_odds': outcome.get('no_american_odds')})
     frame = pd.DataFrame(rows, columns=COLUMNS)
     n_books = int(frame['sportsbook'].nunique()) if not frame.empty else 0
     keys = pool.public_status() if pool is not None else []
@@ -326,3 +327,4 @@ def fetch_odds(api_key, *, regions=None, markets=DEFAULT_MARKETS, bookmakers=Non
         **scope, **use, 'keys': keys, 'key_line': key_status_text(keys) if keys else '',
     }
     return frame, warnings
+
