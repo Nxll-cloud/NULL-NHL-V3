@@ -203,8 +203,7 @@ with safe_section('Saved slate snapshot'):  # V6.1: a malformed snapshot shows a
                 st.session_state['history_v386_day']=np_day
                 st.session_state['history_v386_years']=3
 
-# V7.8: create the original navigation and show a real saved schedule BEFORE any
-# shared odds/goalie calls. The placeholder stays visible during the live refresh.
+# V7.8: create the original navigation before any shared odds/goalie calls.
 # The original eager rendering is a rollback option, including older Streamlit builds.
 np_show_track=np_flags.show_track_record(st.secrets)
 _np_tab_labels=['🏠 Home','🎯 Matchup Center','⚡ Odds','📊 Research','🔮 Numbers']+(['📈 Track Record'] if np_show_track else [])+['🧪 EdgeLab','⏱ Live Next Goal','🚩 Edge Flags','📰 Storylines','🧠 Prediction Models','📋 Slate Intelligence','🥅 Zero Goal Skaters']
@@ -233,10 +232,6 @@ np_home_tab,np_mc_tab,np_odds_tab,np_research_tab,np_numbers_tab=(_np_tab_map[k]
 np_track_tab=_np_tab_map.get('📈 Track Record')
 np_edgelab_tab,np_nextgoal_tab,np_edgeflags_tab,np_storylines_tab,np_predmodels_tab=(_np_tab_map[k] for k in
     ('🧪 EdgeLab','⏱ Live Next Goal','🚩 Edge Flags','📰 Storylines','🧠 Prediction Models'))
-_np_active_label=next((name for name in _np_tab_labels if _np_startup.TAB_NAMES[name]==_np_active_tab),_np_tab_labels[0])
-with _np_tab_map[_np_active_label]:
-    _np_startup_slot=st.empty()
-    _np_startup_slot.markdown(_np_startup.snapshot_html(np_snapshot,np_day),unsafe_allow_html=True)
 
 def np_goalie_columns(ranked, day, games):
     """V5.8: rankings 'Starting goalie' / 'Goalie adjustment' from the SAME probable-starter source (starters_cached) and
@@ -682,8 +677,6 @@ def np_run_tab(name, label):
     np_run_section(name, f'The {label} tab')
     with safe_section(f'{label} footer'):
         app_footer.render(st)  # audit P1.7d: shared footer on every tab
-    if name == _np_active_tab:
-        _np_startup_slot.empty()
 
 
 # V5.8: the Track Record tab may be hidden; Home still runs for the tracker/DB/auto-save.

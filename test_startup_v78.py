@@ -1,4 +1,5 @@
 """Regression tests for snapshot-first startup and its explicit eager rollback."""
+from pathlib import Path
 import startup_v78 as su
 
 
@@ -30,16 +31,6 @@ def test_eager_rollback_and_static_tab_fallback():
     assert su.eager_mode('1') and not su.eager_mode('0')
 
 
-def test_snapshot_is_date_scoped_escaped_and_never_claims_live_data():
-    snap = {'day':'2026-12-17','updated_at':'2026-12-17T12:00:00Z','games':[
-        {'Away':'<script>','Home':'PHI','Start (UTC)':'2026-12-18T00:00:00Z'}]}
-    html = su.snapshot_html(snap,'2026-12-17')
-    assert '&lt;script&gt; @ PHI' in html and '<script>' not in html
-    assert '7:00 PM ET' in html and 'Live odds, goalies and injury information are refreshing' in html
-    assert 'No saved slate' in su.snapshot_html(snap,'2026-12-18')
-    assert 'No saved slate' in su.snapshot_html(None,'2026-12-17')
-
-
 def test_real_app_lazy_home_and_selected_edgelab(monkeypatch, tmp_path):
     from v54_testkit import run_app, markdown
     app = run_app(monkeypatch,tmp_path,eager_tabs=False)
@@ -55,3 +46,23 @@ def test_real_app_lazy_home_and_selected_edgelab(monkeypatch, tmp_path):
     assert app.session_state['np_startup_active_tab'] == 'edgelab'
     assert set(app.session_state['np_startup_render_tabs']) == {'home','edgelab'}
     assert 'EV Intelligence · Best per game' in markdown(app)
+
+
+def test_no_saved_slate_snapshot_panel_renders_on_any_tab(monkeypatch, tmp_path):
+    """The 'Saved slate · <date> / Snapshot: ...' startup panel must not appear on any tab."""
+    from v54_testkit import run_app, markdown
+    app = run_app(monkeypatch,tmp_path,eager_tabs=False)
+    for lab in [None]+list(su.TAB_NAMES):
+        if lab:
+            app.session_state[su.PRIMARY_TAB_KEY] = lab
+            app.run()
+        assert not app.exception, lab
+        md = markdown(app)
+        for text in ('Saved slate', 'No saved slate', 'Live odds, goalies and injury information are refreshing',
+                     'This schedule is not a current lineup'):
+            assert text not in md, (lab, text)
+    assert not hasattr(su, 'snapshot_html')
+    # The panel was drawn at the start of every rerun and only cleared at the end, so it was
+    # visible while each tab switch loaded. Guard the source so it cannot come back mid-run.
+    src = (Path(__file__).resolve().parent / 'app.py').read_text()
+    assert 'snapshot_html' not in src and '_np_startup_slot' not in src
