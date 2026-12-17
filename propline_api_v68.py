@@ -21,9 +21,8 @@ Schema mapping to the app's internal quote schema (odds_board_v61.COLUMNS, built
 odds_board_v61.fetch_game_lines): PropLine market keys are renamed back to the app's internal keys (player_goals ->
 player_goal_scorer_anytime, player_first_goal -> player_goal_scorer_first) and the three documented player-prop
 outcome shapes (Over 0.5 / "1+ Goals" rung / YES-only list with the player as name) all become
-{name: 'Yes', description: player, point: None}. Under/No legs, 2+ rungs, team totals, alternate and period lines,
-suspended rows and DFS pick'em books (not two-way sportsbook prices) are dropped, so the downstream UI and logic are
-unchanged.
+{name: 'Yes', description: player, point: None}. Matching Under 0.5 / No prices are retained as metadata on the
+same Yes quote for EV research only. Standalone No legs and other rungs remain excluded from the Odds board.
 """
 from __future__ import annotations
 
@@ -500,6 +499,29 @@ def _keep_line_market(market):
     return str(market.get('line_type') or 'main') == 'main'
 
 
+def paired_no_price(yes, outcomes, player):
+    """Only pair a unique complementary quote from the same bookmaker and market."""
+    found = []
+    for no in outcomes:
+        if not isinstance(no, dict) or no.get('suspended_at'):
+            continue
+        side = str(no.get('name') or '').strip().casefold()
+        point = _num(no.get('point'))
+        if not ((side == 'under' and point == 0.5) or (side == 'no' and point in (None, 0.5))):
+            continue
+        if str(no.get('description') or '').strip().casefold() != player.casefold():
+            continue
+        if any(yes.get(k) and no.get(k) and str(yes[k]).casefold() != str(no[k]).casefold()
+               for k in ('player_id', 'player_team', 'last_update', 'updated_at')):
+            continue
+        if str(no.get('line_type') or 'main') != 'main':
+            continue
+        price = _num(no.get('price'))
+        if price is not None and abs(price) >= 100:
+            found.append(price)
+    return int(found[0]) if found and len(set(found)) == 1 else None
+
+
 def normalize_event(event, back):
     """PropLine event -> Odds-API-shaped event holding only requested markets, keyed by the app's market names."""
     out_books = []
@@ -528,8 +550,13 @@ def normalize_event(event, back):
                     if not got or (internal, got[0].casefold()) in seen:
                         continue
                     seen.add((internal, got[0].casefold()))
-                    outs.append({'name': 'Yes', 'description': got[0], 'price': got[1], 'point': None,
-                                 'player_team': o.get('player_team'), 'player_id': o.get('player_id')})
+                    quote = {'name': 'Yes', 'description': got[0], 'price': got[1], 'point': None,
+                             'player_team': o.get('player_team'), 'player_id': o.get('player_id')}
+                    if internal == 'player_goal_scorer_anytime' and _keep_line_market(market) and not o.get('suspended_at') and str(o.get('line_type') or 'main') == 'main':
+                        no = paired_no_price(o, market.get('outcomes') or [], got[0])
+                        if no is not None:
+                            quote['no_american_odds'] = no
+                    outs.append(quote)
             else:
                 if market.get('period') or market.get('suspended_at'):
                     continue
@@ -569,3 +596,4 @@ def bookmakers_from(value):
         return ''
     parts = [re.sub(r'[^a-z0-9_]', '', p.strip().lower()) for p in value.split(',') if p.strip()]
     return ','.join(p for i, p in enumerate(parts) if p and p not in parts[:i])
+

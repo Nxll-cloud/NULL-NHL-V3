@@ -19,6 +19,20 @@ def _ag_patterns(day, sig):
     return _ag.build_patterns(day)
 
 
+# EV scanner: reads the existing cached odds feed, today's paper snapshot and frozen model.
+# No extra requests, training, or per-game scans; only the fixed historical adjustment and thresholds.
+try:
+    import ev_intelligence_v76 as _ev76
+    import paper_log_v63 as _evpaper
+    _ev_cards = _ev76.build_board((np_snapshot or {}).get('games') or globals().get('_games_num') or [],
+                                  globals().get('_np_odds_scorers') or {},
+                                  _evpaper.load(str(np_day)),
+                                  _ag_acc.load_entry(str(np_day)), datetime.now(timezone.utc))
+    v5.html_block(getattr(st, '_st', st), _ev76.section_html(_ev_cards))
+except Exception as _ev_exc:
+    st.caption(f'EV Intelligence is unavailable ({type(_ev_exc).__name__}). Other EdgeLab sections are unaffected.')
+
+
 # Odds-only baseline for upcoming games. Book agreement is descriptive; it never adds to the estimate.
 with st.container(border=True):
     st.subheader('Most likely to score · pregame odds')
@@ -158,3 +172,4 @@ with st.expander('Numbers Longshot · paper results'):
     import numbers_longshot as _nl
     st.write(_nl.history(through=np_day))
 st.markdown(ui.footer("NULL’S PLAYBOOK · EDGELAB"), unsafe_allow_html=True)
+

@@ -147,6 +147,9 @@ def expand(rec, pid):
         stored = (rec.get('book_prices') or {}).get(str(pid)) or {}
         p['close']['book_prices'] = {(rec.get('books') or {}).get(code, code): price
                                      for code, price in stored.items()}
+        meta = (rec.get('ev_prices') or {}).get(str(pid)) or {}
+        p['close']['ev_prices'] = {(rec.get('books') or {}).get(code, code): quote
+                                   for code, quote in meta.items()}
     return p
 
 
@@ -310,6 +313,7 @@ def merge(rec, games, eng, prices, source, now, injured=None):
     gmeta = rec.setdefault('games', {})
     players = rec.setdefault('players', {})
     book_prices = rec.setdefault('book_prices', {})
+    ev_prices = rec.setdefault('ev_prices', {})
     live = {}
     for gid, g in games.items():
         m = gmeta.get(gid)
@@ -335,6 +339,7 @@ def merge(rec, games, eng, prices, source, now, injured=None):
         if injured and is_injured(r['name'], r['team'], injured):
             players.pop(k, None)
             book_prices.pop(k, None)
+            ev_prices.pop(k, None)
             continue
         row = players.get(k) or [r['name'], r['team'], r.get('pos') or '', None, None, None, None, None]
         row[P['eng']], row[P['mdl']] = _r(r['p']), _r(r.get('mp'))
@@ -346,6 +351,13 @@ def merge(rec, games, eng, prices, source, now, injured=None):
             book_prices[k] = {book_code(rec, book): odds
                               for book, raw in (pr.get('books') or {}).items()
                               if (odds := oddsc.parse_american(raw)) is not None}
+            ev_meta = {book_code(rec, book): [q.get('yes'), q.get('no'), q.get('updated')]
+                       for book, q in (pr.get('ev_quotes') or {}).items()
+                       if oddsc.parse_american(q.get('yes')) is not None}
+            if ev_meta:
+                ev_prices[k] = ev_meta
+            else:
+                ev_prices.pop(k, None)
         players[k] = row
     rec['updated_at'] = _z(now)
     return rec
@@ -386,6 +398,7 @@ def settle(rec, score_payload, box_fn=None):
             pid = int(k)
             row[P['res']] = 1 if pid in scorers else ('void' if dressed is not None and pid not in dressed else 0)
         m['final'] = True
+        m['participation_verified'] = dressed is not None
         done.append(str(gid))
     return done
 
@@ -397,9 +410,10 @@ def _json(rec):
 def _packed(rec):
     # Keeping this delta compact preserves the workflow's per-file size limit.
     payload = dict(rec)
-    quotes = payload.pop('book_prices', None)
-    if quotes:
-        payload['book_prices_z1'] = base64.b64encode(zlib.compress(_json(quotes).encode('utf-8'),9)).decode('ascii')
+    for field in ('book_prices', 'ev_prices'):
+        quotes = payload.pop(field, None)
+        if quotes:
+            payload[field + '_z1'] = base64.b64encode(zlib.compress(_json(quotes).encode('utf-8'),9)).decode('ascii')
     return _json(payload)
 
 
@@ -417,13 +431,14 @@ def load(day, root=None):
         r = json.loads(path_for(day, root).read_text(encoding='utf-8'))
         if not isinstance(r, dict) or r.get('schema') != SCHEMA or r.get('day') != day:
             return None
-        packed = r.pop('book_prices_z1', None)
-        if packed:
-            decoded = zlib.decompressobj().decompress(base64.b64decode(packed, validate=True), max_length=2_000_000)
-            quote_map = json.loads(decoded)
-            if not isinstance(quote_map, dict) or any(not isinstance(v, dict) for v in quote_map.values()):
-                return None
-            r['book_prices'] = quote_map
+        for field in ('book_prices', 'ev_prices'):
+            packed = r.pop(field + '_z1', None)
+            if packed:
+                decoded = zlib.decompressobj().decompress(base64.b64decode(packed, validate=True), max_length=2_000_000)
+                quote_map = json.loads(decoded)
+                if not isinstance(quote_map, dict) or any(not isinstance(v, dict) for v in quote_map.values()):
+                    return None
+                r[field] = quote_map
         return r
     except (OSError, TypeError, ValueError, zlib.error):
         return None
@@ -441,6 +456,9 @@ def load_range(start, end, root=None):
 
 
 def save(rec, root=None):
+    if compact_size(rec) > MAX_BYTES and rec.get('ev_prices'):
+        rec.pop('ev_prices', None)  # never sacrifice existing historical fields for optional EV metadata
+        rec['ev_prices_trimmed'] = True
     if compact_size(rec) > MAX_BYTES:   # keep the repo file rule: drop opening quotes first, then unpriced players
         for row in rec['players'].values():
             row[P['open']] = None
@@ -757,3 +775,4 @@ if __name__ == '__main__':   # python paper_log_v63.py update | prune [--keep-da
         print('paper prune:', [p.name for p in prune(kd)])
     elif cmd == 'backtest':
         print(json.dumps(backtest(sys.argv[2], sys.argv[3], int(sys.argv[4]) if len(sys.argv) > 4 else 10), indent=1))
+
