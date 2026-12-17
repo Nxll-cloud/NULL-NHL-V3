@@ -480,7 +480,7 @@ def save(rec, root=None):
         rec.pop('ev_prices', None)  # never sacrifice existing historical fields for optional EV metadata
         rec['ev_prices_trimmed'] = True
     if compact_size(rec) > MAX_BYTES and rec.get('injury_check'):
-        rec.pop('injury_check', None)  # EV hides picks instead of sacrificing historical fields
+        rec.pop('injury_check', None)  # EV flags pending instead of sacrificing historical fields
     if compact_size(rec) > MAX_BYTES:   # keep the repo file rule: drop opening quotes first, then unpriced players
         for row in rec['players'].values():
             row[P['open']] = None
@@ -555,9 +555,10 @@ def update(now=None, root=None, snap_root=None, api_key=None, fetch_api=None, fe
                 rec['last_note'] = note.strip('; ')
                 rec['last_source'] = source
                 rec['injury_filter'] = 'ok' if injured is not None else 'unavailable'
-                # Reuse this single existing injury request on the website. Preserve the
-                # distinction between a verified empty list and a failed/unverified check.
-                rec['injury_check'] = {'at': _z(now), 'excluded': [list(x) for x in sorted(injured)]} if injured is not None else None
+                # Keep the last good report when the existing injury request fails.
+                # A verified empty list is valid and clears old exclusions; a failure never does.
+                if injured is not None:
+                    rec['injury_check'] = {'at': _z(now), 'excluded': [list(x) for x in sorted(injured)]}
                 save(rec, root)
                 tg = team_games(rec)
                 done.append(f'{today}: logged {sum(1 for row in rec["players"].values() if tg.get(row[1]) in games)} skaters, '
