@@ -268,7 +268,12 @@ def fetch_events(api_key, markets, *, regions=None, bookmakers=None, timeout=15,
 
 
 COLUMNS = ['event_id', 'player', 'team', 'market', 'selection', 'line', 'sportsbook', 'american_odds', 'updated_at',
-           'home_team', 'away_team', 'commence_time', 'source', 'no_american_odds']
+           'home_team', 'away_team', 'commence_time', 'source']
+
+
+def ev_quote_key(row):
+    """Exact quote identity for optional quote metadata; the shared DataFrame schema stays unchanged."""
+    return tuple(str(row.get(k) or '') for k in ('event_id', 'player', 'sportsbook', 'american_odds', 'updated_at'))
 
 
 def fetch_odds(api_key, *, regions=None, markets=DEFAULT_MARKETS, bookmakers=None, timeout=15, session=None,
@@ -285,6 +290,7 @@ def fetch_odds(api_key, *, regions=None, markets=DEFAULT_MARKETS, bookmakers=Non
                                       session=session, key_pool=key_pool, budget=budget)
     pool = key_pool if (key_pool is not None and key_pool.has_keys()) else None
     rows, warnings, attempted = [], [], 0
+    ev_no_prices = {}
     fetched_at = datetime.now(timezone.utc).isoformat()
     for event in events:
         if keep_event is not None and not keep_event(event):
@@ -315,9 +321,14 @@ def fetch_odds(api_key, *, regions=None, markets=DEFAULT_MARKETS, bookmakers=Non
                                  'sportsbook': str(book.get('title') or book.get('key') or ''),
                                  'american_odds': int(price), 'updated_at': updated,
                                  'home_team': str(event.get('home_team') or ''), 'away_team': str(event.get('away_team') or ''),
-                                 'commence_time': str(event.get('commence_time') or ''), 'source': PROVIDER,
-                                 'no_american_odds': outcome.get('no_american_odds')})
+                                 'commence_time': str(event.get('commence_time') or ''), 'source': PROVIDER})
+                    no = outcome.get('no_american_odds')
+                    if market.get('key') == DEFAULT_MARKETS and selection.casefold() == 'yes' and _valid_price(no):
+                        k = ev_quote_key(rows[-1])
+                        ev_no_prices[k] = int(no) if k not in ev_no_prices or ev_no_prices[k] == int(no) else None
     frame = pd.DataFrame(rows, columns=COLUMNS)
+    if ev_no_prices:
+        frame.attrs['ev_no_prices'] = ev_no_prices
     n_books = int(frame['sportsbook'].nunique()) if not frame.empty else 0
     keys = pool.public_status() if pool is not None else []
     frame.attrs['feed_status'] = {

@@ -460,6 +460,8 @@ def quotes_from_odds_api(df, idx):
     out = []
     if df is None or getattr(df, 'empty', True):
         return out
+    from odds_api_v45 import ev_quote_key
+    ev_no = df.attrs.get('ev_no_prices') or {}
     for r in df.to_dict('records'):
         if str(r.get('market') or '') != MARKET or str(r.get('selection') or '').strip().lower() != 'yes':
             continue
@@ -470,7 +472,7 @@ def quotes_from_odds_api(df, idx):
         _, suffix_team = apply_name_suffix(r.get('player'), r.get('team'))
         name = book_player_name(r.get('player'), player_id=r.get('player_id'))
         out.append(_attach({'player': name, 'team': suffix_team, 'game': game, 'book': r.get('sportsbook'),
-                             'american': r.get('american_odds'), 'no_american_odds': r.get('no_american_odds'),
+                             'american': r.get('american_odds'), 'no_american_odds': ev_no.get(ev_quote_key(r)),
                              'updated': r.get('updated_at')}, idx, (a, h) if a else ()))
     return out
 

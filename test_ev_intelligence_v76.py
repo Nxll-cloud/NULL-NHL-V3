@@ -107,6 +107,23 @@ class TestEV(TestCase):
             loaded = pl.load('2026-12-17', folder)
         self.assertEqual(loaded['ev_prices'], rec['ev_prices'])
 
+    def test_provider_metadata_does_not_change_shared_columns(self):
+        from unittest.mock import patch
+        import odds_api_v45 as oa
+        events = [{'id':'e', 'away_team':'New York Rangers', 'home_team':'Philadelphia Flyers',
+                   'commence_time':START, 'bookmakers':[{'title':'DraftKings','markets':[
+                       {'key':'player_goal_scorer_anytime','last_update':FRESH,
+                        'outcomes':[{'name':'Yes','description':'A','price':300,'no_american_odds':-400}]}]}]}]
+        with patch.object(oa, 'fetch_events', return_value=(events, {}, {})):
+            frame, _ = oa.fetch_odds('fixture')
+        self.assertEqual(list(frame.columns), oa.COLUMNS)
+        self.assertNotIn('no_american_odds', frame.columns)
+        idx = {'full':{'new york rangers':'NYR','philadelphia flyers':'PHI'},
+               'game_of':{'NYR':'NYR @ PHI','PHI':'NYR @ PHI'},
+               'people':{'a':[{'pid':'1','player':'A','team':'NYR','position':'C'}]}}
+        q = odds.quotes_from_odds_api(frame, idx)
+        self.assertEqual(q[0]['no_american_odds'], -400)
+
     def test_html_escapes_names_and_contains_quality_labels(self):
         p = paper()
         p['players']['1'][0] = '<img onerror=test>'
