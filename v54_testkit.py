@@ -38,7 +38,7 @@ class _Resp:
             raise requests.HTTPError(str(self.status_code))
 
 
-def run_app(monkeypatch, tmp_path, espn='fixture', session=None, timeout=180, pbp_files=None, extra_games=(), games=None, routes=None):
+def run_app(monkeypatch, tmp_path, espn='fixture', session=None, timeout=180, pbp_files=None, extra_games=(), games=None, routes=None, eager_tabs=True):
     """AppTest of app.py on the trimmed real slate with every HTTP call faked (offline).
 
     V5.6: ``pbp_files`` {target name: fixture path} are copied to a temp folder served through PLAYBOOK_V56_PBP_DIR
@@ -75,6 +75,9 @@ def run_app(monkeypatch, tmp_path, espn='fixture', session=None, timeout=180, pb
         raise requests.ConnectionError('offline test')
 
     monkeypatch.setenv('PLAYBOOK_TRACKER_DB', str(tmp_path / 'tracker.sqlite'))
+    # Existing cross-tab assertions intentionally exercise every tab in a single
+    # run. Dedicated V7.8 tests use the default production lazy navigation instead.
+    monkeypatch.setenv('PLAYBOOK_EAGER_TABS', '1' if eager_tabs else '0')
     import shutil
     import h2h_v56
     monkeypatch.setattr(h2h_v56, 'CACHE_DIR', tmp_path / 'h2h_cache')
@@ -112,3 +115,4 @@ def state_dict(at):
         except KeyError:
             pass
     return out
+
