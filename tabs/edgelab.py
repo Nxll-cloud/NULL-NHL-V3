@@ -32,6 +32,46 @@ try:
 except Exception as _ev_exc:
     st.caption(f'EV Intelligence is unavailable ({type(_ev_exc).__name__}). Other EdgeLab sections are unaffected.')
 
+# Read only one bounded research report. The scheduled job owns training; no live settings are changed.
+with st.expander('Daily EV calibration · research only'):
+    try:
+        import ev_calibration_v77 as _evcal
+        _ev_report = _evcal.read_report()
+        st.caption('Live probability adjustment stays fixed at 14%. This report tests alternative one-sided adjustments on saved results only; nothing is promoted automatically.')
+        if _ev_report:
+            _ev_status = {'insufficient_data': 'Insufficient clean data', 'not_supported': 'No improvement on holdout',
+                          'supported_research_only': 'Research candidate passed validation'}
+            st.markdown(f"**{_ev_status.get(_ev_report['status'], 'Research only')}** · evaluated {_ev_report['as_of']}")
+            st.caption(f"{_ev_report['source_slates']} stored slates · train {_ev_report['training_start']} to {_ev_report['training_end']} · "
+                       f"holdout {_ev_report['holdout_start']} to {_ev_report['holdout_end']}. "
+                       "A later seven-day holdout is not used to fit the candidate.")
+            _ev_research_rows = []
+            for _p in _ev_report['profiles']:
+                _b = _p.get('baseline_metrics') or {}
+                _c = _p.get('candidate_metrics') or {}
+                _last = (_ev_report.get('last_supported') or {}).get(_p['book']) or {}
+                _ev_research_rows.append({'Book': _p['book'], 'Training': _p['train']['n'], 'Holdout': _p['holdout']['n'],
+                    'Candidate haircut': f"{1-_p['candidate_factor']:.1%}" if _p['candidate_factor'] is not None else 'N/A',
+                    'Fixed Brier': f"{_b['brier']:.4f}" if 'brier' in _b else 'N/A',
+                    'Candidate Brier': f"{_c['brier']:.4f}" if 'brier' in _c else 'N/A',
+                    'Fixed log loss': f"{_b['log_loss']:.4f}" if 'log_loss' in _b else 'N/A',
+                    'Candidate log loss': f"{_c['log_loss']:.4f}" if 'log_loss' in _c else 'N/A',
+                    'Status': _ev_status.get(_p['status'], 'Research only'),
+                    'Last supported': f"{1-_last['factor']:.1%} ({_last['as_of']})" if _last else 'N/A'})
+            if _ev_research_rows:
+                st.dataframe(pd.DataFrame(_ev_research_rows), hide_index=True, use_container_width=True)
+            else:
+                st.caption('No eligible one-sided quotes yet.')
+            _ev_excl = _ev_report['exclusions']
+            st.caption(f"{_ev_excl.get('stale_or_unverified', 0)} stale or unverified quotes excluded. "
+                       "Per book: at least 200 training and 100 holdout observations, across at least 5 and 3 slates respectively. "
+                       "Both Brier score and log loss must improve on the fixed baseline; lower is better. "
+                       "This tests market probability calibration, not betting profitability or the underlying goal model.")
+        else:
+            st.caption('Waiting for the first daily research report.')
+    except Exception:
+        st.caption('Research report unavailable. The live 14% baseline is unchanged.')
+
 
 # Odds-only baseline for upcoming games. Book agreement is descriptive; it never adds to the estimate.
 with st.container(border=True):
