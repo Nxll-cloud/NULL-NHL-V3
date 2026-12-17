@@ -132,3 +132,10 @@ class TestEV(TestCase):
         self.assertIn('&lt;img onerror=test&gt;', html)
         self.assertIn('Measured vig: Unknown', html)
         self.assertIn('Top 3 / game', html)
+        self.assertIn('ev-prob-high">High</span>', html)
+
+    def test_scoring_likelihood_boundaries_are_independent_of_ev(self):
+        self.assertEqual(ev.likelihood_band(.30), ('high','High'))
+        self.assertEqual(ev.likelihood_band(.2999), ('moderate','Moderate'))
+        self.assertEqual(ev.likelihood_band(.20), ('moderate','Moderate'))
+        self.assertEqual(ev.likelihood_band(.1999), ('low','Low'))
