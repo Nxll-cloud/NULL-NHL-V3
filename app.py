@@ -216,7 +216,19 @@ except TypeError:  # old Streamlit version: preserve the original navigation
     _np_eager_tabs=True
     _np_tabs=st.tabs(_np_tab_labels)
 _np_tab_map=dict(zip(_np_tab_labels,_np_tabs))
-_np_active_tab,_np_render_tabs=_np_startup.tab_plan(_np_tab_labels,[getattr(t,'open',None) for t in _np_tabs],eager=_np_eager_tabs)
+_np_open_flags=[getattr(t,'open',None) for t in _np_tabs]
+if not _np_eager_tabs:
+    # The tracked tab's widget value is its selected label; the default is Home.
+    # Use the documented widget value if present (including AppTest), and otherwise
+    # the container open state. A new session with no selection starts on Home.
+    _np_selected=st.session_state.get(_np_startup.PRIMARY_TAB_KEY)
+    if _np_selected in _np_tab_labels:
+        _np_open_flags=[label==_np_selected for label in _np_tab_labels]
+    elif sum(opened is True for opened in _np_open_flags)!=1:
+        _np_open_flags=[i==0 for i in range(len(_np_tab_labels))]
+_np_active_tab,_np_render_tabs=_np_startup.tab_plan(_np_tab_labels,_np_open_flags,eager=_np_eager_tabs)
+st.session_state['np_startup_active_tab']=_np_active_tab
+st.session_state['np_startup_render_tabs']=tuple(sorted(_np_render_tabs))
 np_home_tab,np_mc_tab,np_odds_tab,np_research_tab,np_numbers_tab=(_np_tab_map[k] for k in _np_tab_labels[:5])
 np_track_tab=_np_tab_map.get('📈 Track Record')
 np_edgelab_tab,np_nextgoal_tab,np_edgeflags_tab,np_storylines_tab,np_predmodels_tab=(_np_tab_map[k] for k in

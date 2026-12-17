@@ -44,10 +44,14 @@ def test_real_app_lazy_home_and_selected_edgelab(monkeypatch, tmp_path):
     from v54_testkit import run_app, markdown
     app = run_app(monkeypatch,tmp_path,eager_tabs=False)
     assert not app.exception
-    assert 'TONIGHT’S BOARD' in markdown(app)
+    assert 'Tonight’s board' in markdown(app)
+    assert app.session_state['np_startup_active_tab'] == 'home'
+    assert set(app.session_state['np_startup_render_tabs']) == {'home','storylines'}
     assert 'EV Intelligence · Best per game' not in markdown(app)
     assert any(t.label == '🧪 EdgeLab' for t in app.tabs)
     app.session_state[su.PRIMARY_TAB_KEY] = '🧪 EdgeLab'
     app.run()
     assert not app.exception
+    assert app.session_state['np_startup_active_tab'] == 'edgelab'
+    assert set(app.session_state['np_startup_render_tabs']) == {'home','edgelab'}
     assert 'EV Intelligence · Best per game' in markdown(app)
