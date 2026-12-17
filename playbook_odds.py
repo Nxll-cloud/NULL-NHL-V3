@@ -51,10 +51,34 @@ def _join_player_names(df):
                      sportsbook=df['sportsbook'].map(names.book_name))
 
 
+_COMPARE_MEMO = None
+
+
 def compare_odds(frame, *, join_player_names=False):
+    """V7.9 load time: bounded content-keyed memo (memo_v79) around the unchanged comparison below. The same quotes
+    are compared on every rerun by app.py, Home / Matchup (home_pricegap_v61.scope) and Odds; copies are returned."""
+    global _COMPARE_MEMO
+    import memo_v79
+    if _COMPARE_MEMO is None:
+        _COMPARE_MEMO = memo_v79.Memo(size=6)
+    key = (memo_v79.frame_digest(frame), bool(join_player_names))
+    if key[0] is None:
+        return _compare_odds(frame, join_player_names=join_player_names)
+    df, out = _COMPARE_MEMO.get(key, lambda: _compare_odds(frame, join_player_names=join_player_names),
+                                clone=memo_v79.clone_frames)
+    from copy import deepcopy
+    df.attrs = deepcopy(frame.attrs)   # attrs are not part of the comparison: always this call's, as before
+    return df, out
+
+
+def _compare_odds(frame, *, join_player_names=False):
     missing=REQUIRED-set(frame.columns)
     if missing: raise ValueError('Missing required columns: '+', '.join(sorted(missing)))
     df=frame.copy()
+    # V7.9 load time: work on an attrs-free copy (pandas deep-copied the PropLine attrs into every groupby group /
+    # .loc row: ~15 s per call live); the returned frame carries the same attrs as before.
+    _attrs=df.attrs
+    df.attrs={}
     if join_player_names:
         df['team'] = df['team'].fillna('')
     df=df.dropna(subset=list(REQUIRED))
@@ -95,4 +119,6 @@ def compare_odds(frame, *, join_player_names=False):
         })
     out=pd.DataFrame(summaries)
     if not out.empty: out=out.sort_values(['decimal_price_improvement_pct','sportsbooks_compared'],ascending=[False,False]).reset_index(drop=True)
+    from copy import deepcopy
+    df.attrs=deepcopy(_attrs)
     return df,out

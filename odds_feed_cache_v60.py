@@ -120,4 +120,5 @@ class QuoteCache:
             raise OddsFeedError(e.safe_message, code=e.code, status=status)
         frame = item['frame'].copy(deep=True)
         frame.attrs['feed_status'] = status
-        return frame, list(item['warnings'])
+        from frame_attrs_v79 import share_attrs   # V7.9: O(1) attrs propagation in every pandas op downstream
+        return share_attrs(frame), list(item['warnings'])

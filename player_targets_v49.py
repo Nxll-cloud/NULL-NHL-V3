@@ -68,6 +68,19 @@ def target_rows(ranked, team, team_name, arena, day):
     out.sort(key=lambda x:(-x['matches'],-len(x['day']),-len(x['arena_matches']),-x['form'],x['player']))
     return out
 
+_SLATE_MEMO=None
+
 def slate_targets(analyses, ranked, day):
+    """V7.9 load time: bounded content-keyed memo (memo_v79) around _slate_targets. Home, the Numbers tab and the
+    numerology overlay rebuilt the same slate's targets several times per rerun; callers get deep copies."""
+    global _SLATE_MEMO
+    import memo_v79
+    if _SLATE_MEMO is None:
+        _SLATE_MEMO=memo_v79.Memo(size=6)
+    key=(memo_v79.frame_digest(ranked) if isinstance(ranked,pd.DataFrame) else None,
+         memo_v79.value_digest(analyses),f'{type(day).__name__}:{day!r}')
+    return _SLATE_MEMO.get(key,lambda:_slate_targets(analyses,ranked,day))
+
+def _slate_targets(analyses, ranked, day):
     return [{'game':g,'away_targets':target_rows(ranked,g['away'],g['away_name'],g['arena'],day),
              'home_targets':target_rows(ranked,g['home'],g['home_name'],g['arena'],day)} for g in analyses]

@@ -55,6 +55,20 @@ def ident(value):
 
 
 def stamp(value):
+    # V7.9 load time: called once per quote (~6,000 PropLine rows) on every rerun by the Home / Matchup / Odds scope
+    # and the Odds board; pd.to_datetime on one scalar costs ~0.2 ms. Same ISO strings every rerun -> bounded memo
+    # (Timestamps are immutable). Non-string inputs take the original path.
+    if isinstance(value, str):
+        return _stamp_str(value)
+    return _stamp(value)
+
+
+@lru_cache(maxsize=16384)   # V7.9: bounded
+def _stamp_str(value):
+    return _stamp(value)
+
+
+def _stamp(value):
     try:
         t = pd.to_datetime(value, errors='coerce', utc=True)
         return None if pd.isna(t) else t

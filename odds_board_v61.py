@@ -456,6 +456,8 @@ COLUMNS = ['event_id', 'player', 'team', 'market', 'selection', 'line', 'sportsb
 def _frame(rows, status):
     f = pd.DataFrame(rows, columns=COLUMNS)
     f.attrs['feed_status'] = status
+    from frame_attrs_v79 import share_attrs   # V7.9: O(1) attrs propagation
+    share_attrs(f)
     return f
 
 
@@ -972,12 +974,18 @@ def lookup_jersey(player, team, index):
         return None
     team = (hpg._team(team) or str(team or '').strip().upper())
     nkey = oddsc.norm_name(player)
+    tail = nkey.split()[1:]
     hits = []
     for e in index:
         if not e.get('nkey'):
             continue
-        if e['nkey'] != nkey and not oddsc.names_alias(player, e.get('name') or ''):
-            continue
+        if e['nkey'] != nkey:
+            # V7.9 fast path: names_alias() is False unless both normalized names have 2+ words and the same words
+            # after the first, so skip that full comparison when the (memoized) surnames already differ.
+            if not tail or oddsc.norm_name(e.get('name') or '').split()[1:] != tail:
+                continue
+            if not oddsc.names_alias(player, e.get('name') or ''):
+                continue
         if team and e.get('team') and team != e['team']:
             continue
         hits.append(e)
@@ -997,7 +1005,7 @@ def _quote_jersey(c):
         return int(j) if isinstance(j, int) or (isinstance(j, str) and j.isdigit()) else None
 
 
-def _jersey_conflict(a, b, index):
+def _jersey_conflict(a, b, index, memo=None):
     """True when two alias-compatible groups carry conflicting jersey numbers.
 
     A matching number is a confirming signal only: it never merges groups on its own.
@@ -1006,8 +1014,11 @@ def _jersey_conflict(a, b, index):
     qa, qb = _quote_jersey(a), _quote_jersey(b)
     if qa is not None and qb is not None and qa != qb:
         return True
-    ra = lookup_jersey(a.get('player') or a.get('label'), a.get('team_code'), index)
-    rb = lookup_jersey(b.get('player') or b.get('label'), b.get('team_code'), index)
+    # V7.9: ``memo`` ({(player, team): jersey}, one per merge pass over the same index) skips repeat index scans.
+    look = lookup_jersey if memo is None else (lambda p, t, i: memo[(p, t)] if (p, t) in memo
+                                                else memo.setdefault((p, t), lookup_jersey(p, t, i)))
+    ra = look(a.get('player') or a.get('label'), a.get('team_code'), index)
+    rb = look(b.get('player') or b.get('label'), b.get('team_code'), index)
     if ra is not None and rb is not None and ra != rb:
         return True
     if qa is not None and rb is not None and qa != rb:
@@ -1022,6 +1033,7 @@ def _merge_alias_groups(groups, jerseys=None):
     Teams must be compatible (same code, or one missing). Conflicting jersey numbers block the merge.
     Line markets are left alone."""
     by_market, merged = {}, {}
+    _jersey_memo = {}   # V7.9: lookup_jersey results for this pass (same index throughout)
     for ident, g in groups.items():
         c = g['c']
         if c['kind'] == 'line':
@@ -1035,7 +1047,7 @@ def _merge_alias_groups(groups, jerseys=None):
         ta, tb = ca.get('team_code'), cb.get('team_code')
         return ((not ta or not tb or ta == tb)
                 and oddsc.names_alias(ca.get('player') or ca['label'], cb.get('player') or cb['label'])
-                and not _jersey_conflict(ca, cb, jerseys))
+                and not _jersey_conflict(ca, cb, jerseys, memo=_jersey_memo))
 
     for candidates in by_market.values():
         for cluster in oddsc.name_groups(candidates, compatible):
@@ -1060,8 +1072,7 @@ def build_rows(canon, tight=TIGHT_DEFAULT, disc=DISC_DEFAULT, jerseys=None):
         g = groups.setdefault(c['ident'], {'c': c, 'prices': {}, 'when': {}, 'src': {}, 'names': []})
         if c.get('player') or c.get('label'):
             g['names'].append(c.get('player') or c['label'])
-        w = pd.to_datetime(c['updated'], utc=True, errors='coerce')
-        w = None if pd.isna(w) else w
+        w = elp.stamp(c['updated'])   # V7.9: memoized pd.to_datetime(utc, coerce) (same Timestamp / None)
         _put_price(g, c['book'], c['price'], w, c['source'])
     groups = _merge_alias_groups(groups, jerseys)
     rows = []

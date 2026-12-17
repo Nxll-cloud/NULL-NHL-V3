@@ -481,8 +481,30 @@ def _attach(q, idx, teams=()):
     return q
 
 
+_QUOTES_MEMO = None
+
+
+def _clone_quotes(rows):
+    import copy
+    return [{k: (v if v is None or isinstance(v, (str, int, float, bool)) else copy.deepcopy(v)) for k, v in q.items()}
+            for q in rows]
+
+
 def quotes_from_odds_api(df, idx):
-    """odds_api_v45.fetch_odds frame -> quotes ('Yes' anytime outcomes only)."""
+    """V7.9 load time: bounded content-keyed memo (memo_v79) around the unchanged mapping below; app.py and Home's
+    Numbers long-shot card mapped the same ~6,000 quotes to the slate on every rerun. Returns fresh copies."""
+    global _QUOTES_MEMO
+    import memo_v79
+    if _QUOTES_MEMO is None:
+        _QUOTES_MEMO = memo_v79.Memo(size=4)
+    if df is None or getattr(df, 'empty', True):
+        return []
+    ev_no = getattr(df, 'attrs', {}).get('ev_no_prices') or {}
+    key = (memo_v79.frame_digest(df), memo_v79.value_digest(idx), memo_v79.value_digest(dict(ev_no)))
+    return _QUOTES_MEMO.get(key, lambda: _quotes_from_odds_api(df, idx), clone=_clone_quotes)
+
+
+def _quotes_from_odds_api(df, idx):
     out = []
     if df is None or getattr(df, 'empty', True):
         return out

@@ -8,6 +8,7 @@ import math
 import pandas as pd
 import streamlit as st
 import odds_board_v61 as board
+import edgelab_prices_v60 as elp
 import vulnerability_advanced as va
 import live_nextgoal_v56 as ng
 from odds_intelligence_v46 import normalized_name, load_model_chances
@@ -83,7 +84,7 @@ def sharp_rows(quotes, games, day, ranked, chances):
     """Compare same affirmative contract to a separate reference book. No fabricated no-vig prices."""
     canon, _ = board.normalize(quotes, games, day, market_filter=board.ANYTIME_GOAL)
     # Require an actual timestamp on the quote. Shared board provides identity consolidation.
-    canon = [c for c in canon if pd.notna(pd.to_datetime(c.get('updated'), utc=True, errors='coerce'))]
+    canon = [c for c in canon if elp.stamp(c.get('updated')) is not None]   # V7.9: memoized, same test
     rows = board.build_rows(canon, jerseys=board.jersey_index(ranked))
     out = []
     for row in rows:

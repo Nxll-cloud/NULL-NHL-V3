@@ -571,7 +571,7 @@ _np_shared_discrepancies=pd.DataFrame()
 _np_shared_error=None
 if not _np_shared_quotes.empty:
     try:
-        _np_shared_clean,_np_shared_discrepancies=compare_odds(_np_shared_quotes)
+        _np_shared_clean,_np_shared_discrepancies=compare_odds(_np_shared_quotes)   # V7.9: content-memoized (playbook_odds)
     except (ValueError,KeyError,TypeError) as _exc:
         _np_shared_error=str(_exc)
     except Exception as _exc:  # V6.1: never let the price comparison take the page down

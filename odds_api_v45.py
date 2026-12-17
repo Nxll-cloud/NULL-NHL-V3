@@ -337,5 +337,6 @@ def fetch_odds(api_key, *, regions=None, markets=DEFAULT_MARKETS, bookmakers=Non
         'issues': {}, 'quotes': len(rows), 'fetched_at': fetched_at, 'books': n_books,
         **scope, **use, 'keys': keys, 'key_line': key_status_text(keys) if keys else '',
     }
-    return frame, warnings
+    from frame_attrs_v79 import share_attrs   # V7.9: pandas deep-copies attrs on every derived frame; share them instead
+    return share_attrs(frame), warnings
 
