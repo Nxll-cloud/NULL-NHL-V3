@@ -18,6 +18,8 @@ MAX_MEASURED_VIG = 0.14  # fixed screening policy, not an empirically optimal ov
 MIN_EV = 0.05
 MAX_AGE_MIN = 60
 TOP_PER_GAME = 3
+HIGH_GOAL_CHANCE = 0.30
+MODERATE_GOAL_CHANCE = 0.20
 PREGAME = {'FUT', 'PRE', 'PREGAME', 'SCHEDULED'}
 
 
@@ -181,18 +183,28 @@ def _pct(p):
     return f'{p:.1%}'
 
 
+def likelihood_band(p):
+    """Descriptive model probability only, independent of expected return."""
+    if p >= HIGH_GOAL_CHANCE:
+        return 'high', 'High'
+    if p >= MODERATE_GOAL_CHANCE:
+        return 'moderate', 'Moderate'
+    return 'low', 'Low'
+
+
 def _row(r, i, watch=False):
     e = escape
     no = price_label(r['no']) if r['no'] is not None else 'N/A'
     vig = _pct(r['vig']) if r['vig'] is not None else 'Unknown'
     status = ('PRICE NOT VERIFIED' if not r['fresh'] else 'INJURY STATUS UNVERIFIED') if watch else 'ESTIMATED EDGE'
     market_label = 'Other books’ fair estimate' if r['independent_reference'] else 'Single-book fair estimate'
+    band, band_label = likelihood_band(r['model'])
     return f'''<div class="ev-row">
       <div class="ev-identity"><div class="ev-rank">{i}</div><div><strong>{e(str(r['name']))}</strong><small>{e(r['team'])} · {e(r['model_source'])}</small></div>
       <div class="ev-tag {'ev-muted' if watch else 'ev-green'}">{status}</div></div>
       <div class="ev-metrics">
         <div><small>Best Yes</small><b>{price_label(r['odds'])}</b><small>{e(r['book'])}</small></div>
-        <div><small>Model chance</small><b>{_pct(r['model'])}</b></div>
+        <div><small>Model chance</small><b>{r['model']:.2%}</b><span class="ev-prob ev-prob-{band}">{band_label}</span></div>
         <div><small>Fair market %</small><b>{_pct(r['market'])}</b></div>
         <div><small>Estimated EV</small><b class="{'ev-muted' if watch else 'ev-green'}">+{_pct(r['ev'])}</b></div>
       </div>
@@ -222,11 +234,15 @@ CSS = """
 .ev-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
 .ev-metrics div{min-width:0}.ev-metrics small{display:block;font-size:.66rem;line-height:1.2;opacity:.72}
 .ev-metrics b{display:block;font-size:1.05rem;font-weight:800;line-height:1.3;font-variant-numeric:tabular-nums}
+.ev-prob{display:inline-block;font-size:.64rem;font-weight:750;line-height:1.3;border-radius:5px;padding:2px 5px;margin-top:2px;white-space:nowrap}
+.ev-prob-high{color:#137b48;background:rgba(22,166,91,.15)}
+.ev-prob-moderate{color:#956100;background:rgba(219,153,23,.18)}
+.ev-prob-low{color:inherit;background:rgba(128,145,160,.15)}
 .ev-green{color:var(--ev-green)}.ev-muted{color:inherit;opacity:.75}
 .ev-detail{font-size:.65rem;line-height:1.4;opacity:.73;margin-top:9px;overflow-wrap:anywhere}
 .ev-empty{padding:15px;font-size:.82rem;opacity:.74;line-height:1.45}
 .ev-note{margin-top:12px!important}
-@media(prefers-color-scheme:dark){.ev76{--ev-green:#4ade80}}
+@media(prefers-color-scheme:dark){.ev76{--ev-green:#4ade80}.ev-prob-high{color:#86efac}.ev-prob-moderate{color:#fcd34d}}
 @media(max-width:830px){.ev-games{grid-template-columns:1fr}}
 @media(max-width:350px){.ev-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>"""
@@ -251,6 +267,7 @@ def section_html(cards, *, demo=False):
     return CSS + f'''<section class="ev76">
       <div class="ev-head"><div><h2>EV Intelligence · Best per game</h2><p>{'Illustrative preview · fictional prices and players' if demo else 'Anytime goal · highest estimated return per unit · upcoming games only'}</p></div></div>
       <div class="ev-rules"><div class="ev-rule">14% fixed probability haircut</div><div class="ev-rule">Measured vig ≤ 14%</div><div class="ev-rule">Estimated EV ≥ 5%</div><div class="ev-rule">Top 3 / game</div></div>
+      <p class="ev-note" style="margin:0 0 10px!important"><span class="ev-prob ev-prob-high">High ≥30%</span> <span class="ev-prob ev-prob-moderate">Moderate 20–&lt;30%</span> <span class="ev-prob ev-prob-low">Low &lt;20%</span> &nbsp; Model scoring likelihood, separate from EV.</p>
       <div class="ev-games">{''.join(sections)}</div>
       <p class="ev-note">Model EV = model chance × decimal odds − 1. Model estimates are experimental, not proven profitable.
       Actual two-sided vig is shown only for matched Yes/No prices. Otherwise fair market chance uses the fixed historical correction.
