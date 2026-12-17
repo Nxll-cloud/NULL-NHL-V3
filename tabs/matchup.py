@@ -128,6 +128,12 @@ if _mc_games:
         _dash_matchup.render_producers(_dash_point_ranked,_mc_games,np_day,SEASON,globals().get('_mc_advanced',{}),
                                         eligible=_mc_eligible,final_games=_dash_final_pairs)
     st.markdown('<div class="np-gk-legend"><span>Leaky Opportunity = top third by the selected team metric · Stingy = bottom third</span></div>',unsafe_allow_html=True)
+    # V7.9 load time: warm every slate goalie's play-by-play disk cache in one parallel pass (same data the cached
+    # per-goalie loads below read), instead of a cold container fetching ~40-80 games per goalie one goalie at a time.
+    if np_flags.show_goalie_pos(st.secrets) or np_flags.show_goalie_board(st.secrets):
+        with safe_section('Goalie play-by-play warm-up'):
+            gpos.prefetch([(_gl or {}).get('id') for _, _v in _v56_views for _gl in (_v.get('goalies') or {}).values()],
+                          np_day, SEASON, requests.get)
     _mc_scores=lstate.tile_scores(_v56_results)
     for _g,_v in mcg.sort_games(_v56_views,_v56_sort):
         _teams=(_g['away'],_g['home'])

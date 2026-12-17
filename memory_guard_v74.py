@@ -77,6 +77,7 @@ ROOTS = (
     '_ng_refresh', '_ng_set', '_ng_step', '_ng_play', '_pause', '_ng_live_fragment', '_ng_panels', '_ng_strip_body', '_ng_demo_body',
     '_num_shift', '_num_goto', '_num_from_input', '_num_apply',
     '_sl_reset_groups', '_sl_build', 'np_storylines_view',
+    '_dash_live_fragment',   # V7.9: Zero Goal Skaters' 30 s live board fragment (tabs/zero_goal_skaters.py)
 )
 
 

@@ -1,5 +1,6 @@
 """EdgeLab-only quote scope/identity validation. No API calls or prediction changes."""
 from collections import Counter
+from functools import lru_cache
 from html import escape
 import re
 import unicodedata
@@ -28,6 +29,15 @@ def text(value):
 
 
 def name_key(value):
+    # V7.9 load time: the Odds board / Prediction Models called this ~455k times per run (team() below re-normalized
+    # all 32 team names on every lookup). Pure function of the string, so a bounded memo returns the identical key.
+    if not isinstance(value, str):
+        return ''
+    return _name_key_str(value)
+
+
+@lru_cache(maxsize=16384)   # V7.9: bounded (team names + book player names of a slate)
+def _name_key_str(value):
     v = unicodedata.normalize('NFKD', text(value)).casefold()
     v = ''.join(c for c in v if not unicodedata.combining(c))
     return ' '.join(re.findall(r'[a-z]+', v))
@@ -52,12 +62,27 @@ def stamp(value):
         return None
 
 
+_TEAM_INDEX = {'sig': None, 'idx': {}}
+
+
+def _team_index():
+    """V7.9: {normalized code or full name: code}, built once per TEAM_NAMES version. First code in TEAM_NAMES order
+    wins a shared key, exactly like the old linear scan."""
+    sig = tuple(TEAM_NAMES.items())
+    if _TEAM_INDEX['sig'] != sig:
+        idx = {}
+        for code, full in TEAM_NAMES.items():
+            for k in (name_key(code).replace(' ', ''), name_key(full).replace(' ', '')):
+                idx.setdefault(k, code)
+        _TEAM_INDEX['sig'], _TEAM_INDEX['idx'] = sig, idx
+    return _TEAM_INDEX['idx']
+
+
 def team(value):
     key = name_key(value).replace(' ', '')
-    for code, full in TEAM_NAMES.items():
-        if key in (name_key(code).replace(' ', ''), name_key(full).replace(' ', '')):
-            return code
-    return ''
+    if not key:
+        return ''
+    return _team_index().get(key, '')
 
 
 def game_key(slate):

@@ -51,6 +51,17 @@ if np_flags.show_home_scoring_focus(st.secrets):
     _v5_state['home_scoring_focus_enabled'] = True
 _v5_state['odds_empty']=hpg.empty_reason(_np_source,bool(_np_key),_np_live_error,_np_shared_error,_np_shared_quotes,_hpg_report,_hpg_disc,
                                           bool(_home_leaders.get('odds')),rankings_ready=bool(np_ready))
+# V7.9 load time: warm the featured goalies' play-by-play disk cache in one parallel pass before the cached per-goalie
+# loads below (starter + leakiest goalie of both clubs share most games). Cache warm-up only; markers are unchanged.
+if np_flags.show_goalie_weak(st.secrets) or np_flags.show_goalie_pos(st.secrets):
+    try:
+        _v79_gids=[(_row or {}).get('Player ID') for _g in ((_v5_state or {}).get('goalies') or {}).values()
+                   for _row in ((_g or {}).get('starter_stats'),(_g or {}).get('leakiest'))]
+        _v79_gids+=[(gweak.starter_goalie((_g or {}).get('starter'),_v5_gk) or {}).get('id')
+                    for _g in ((_v5_state or {}).get('goalies') or {}).values()]
+        gpos.prefetch(_v79_gids,np_day,SEASON,requests.get)
+    except Exception:   # the warm-up must never break Home
+        pass
 # V5.9: goalie weak-spot identifier on the Matchup targets rows (display only; goalie = the same listed starter the model uses).
 if np_flags.show_goalie_weak(st.secrets):
     try:

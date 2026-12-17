@@ -25,6 +25,7 @@ from __future__ import annotations
 import html as _html
 import math
 import re
+from functools import lru_cache
 import statistics
 import unicodedata
 from concurrent.futures import ThreadPoolExecutor
@@ -155,6 +156,19 @@ def flip_last_first(name):
 
 
 def parse_name_suffix(name):
+    """V7.9 load time: memoized for string names (pure; the Odds board's jersey lookup re-parsed the same ~350
+    names ~200k times per run). Non-string inputs take the original path unchanged."""
+    if isinstance(name, str):
+        return _parse_name_suffix_str(name)
+    return _parse_name_suffix(name)
+
+
+@lru_cache(maxsize=16384)   # V7.9: bounded
+def _parse_name_suffix_str(name):
+    return _parse_name_suffix(name)
+
+
+def _parse_name_suffix(name):
     """Strip a trailing team in parentheses and a trailing jersey number, then flip
     a 'Last, First' book name to 'First Last'.
 
@@ -244,6 +258,18 @@ _CANONICAL_NAMES = {
 
 
 def norm_name(n):
+    # V7.9 load time: memoized for string names (pure); see parse_name_suffix.
+    if isinstance(n, str):
+        return _norm_name_str(n)
+    return _norm_name(n)
+
+
+@lru_cache(maxsize=16384)   # V7.9: bounded
+def _norm_name_str(n):
+    return _norm_name(n)
+
+
+def _norm_name(n):
     s, _ = split_name_suffix(n)
     s = s.translate(str.maketrans({'’': "'", '‘': "'", '‐': '-', '‑': '-', 'Ł': 'L', 'ł': 'l', 'Ø': 'O', 'ø': 'o'}))
     s = unicodedata.normalize('NFKD', s).encode('ascii', 'ignore').decode().lower()

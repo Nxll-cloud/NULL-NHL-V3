@@ -1,6 +1,7 @@
 """Null's Playbook V5.8 · Storylines tab. Executed by tabs.run_tab() inside the app's namespace.
 Real data only (NHL api-web + ESPN public feeds + GeoNames); display only, never feeds rankings. See storylines_v58."""
 import html as _sl_html
+import time as _sl_time
 import storylines_v58 as slx
 
 st.markdown(v5.tab_head('NULL’S PLAYBOOK · STORYLINES','Storylines',
@@ -62,7 +63,12 @@ if not _sl_games:
     st.info('No NHL games for this date, so there are no storylines to build.')
 else:
     _sl_job=slx.job_for(_sl_key,_sl_build,force=_sl_force)
-    _sl_job._t.join(timeout=1.5)
+    # V7.9 load time: give a just-started (e.g. cache-warm) build up to 1.5 s to finish, as before, but no longer
+    # block EVERY rerun for 1.5 s while a long cold build keeps running; the 3 s fragment below shows it when done.
+    _sl_started=getattr(_sl_job,'started',None)
+    _sl_wait=1.5 if not isinstance(_sl_started,(int,float)) else max(0.0,1.5-(_sl_time.time()-_sl_started))
+    if getattr(_sl_job,'running',True) and _sl_wait>0:
+        _sl_job._t.join(timeout=_sl_wait)
 
     @st.fragment(run_every=('3s' if _sl_job.running else None))
     @safe_section('Storylines view')   # V6.1

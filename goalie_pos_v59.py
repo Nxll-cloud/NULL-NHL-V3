@@ -236,6 +236,42 @@ def load(goalie_id, day, current_season, getter, root=None, gweak_root=None, wor
                 'detail_games': 0, 'window': '', 'errors': errors + [f'goalie pos: {type(exc).__name__}']}
 
 
+# ---- V7.9 load time: warm every slate goalie's disk cache at once ----------------------------------------------------
+_WARMED = {}              # (goalie_id, day, season) -> True; bounded below
+_WARMED_CAP = 512
+
+
+def prefetch(goalie_ids, day, current_season, getter, root=None, gweak_root=None, workers=12, timeout=15):
+    """Fill the SAME disk caches load() reads (goalie game logs + finished-game play-by-play) for several goalies at
+    once: their logs in parallel, then the union of their window games (goalies of the same clubs share most games)
+    in one pool. load() then reads disk instead of fetching each goalie's ~40-80 games one goalie after another.
+    Cache warm-up only: outputs are unchanged. Already-warmed goalies are skipped. Returns the number of games
+    checked. Never raises."""
+    try:
+        ids = []
+        for g in goalie_ids or ():
+            s = str(g or '').strip().removesuffix('.0')
+            if s.isdigit() and (int(s), str(day), str(current_season)) not in _WARMED and int(s) not in ids:
+                ids.append(int(s))
+        if not ids:
+            return 0
+        keep = {str(s)[:4] for s in window(current_season)}
+        with ThreadPoolExecutor(max(1, min(workers, len(ids)))) as ex:
+            logs = list(ex.map(lambda gid: gweak.goalie_games(gid, day, current_season, getter, root=gweak_root,
+                                                               timeout=timeout)[0], ids))
+        game_ids = sorted({g['game_id'] for games in logs for g in games if str(g['game_id'])[:4] in keep})
+        if game_ids:
+            with ThreadPoolExecutor(max(1, min(workers, len(game_ids)))) as ex:
+                list(ex.map(lambda i: game_counts(i, getter, root, timeout), game_ids))
+        if len(_WARMED) > _WARMED_CAP:
+            _WARMED.clear()
+        for gid in ids:
+            _WARMED[(gid, str(day), str(current_season))] = True
+        return len(game_ids)
+    except Exception:
+        return 0
+
+
 # ---- V6.9 "who scores most on this goalie" ----------------------------------------------------------------------------
 MIN_SHOTS_RATE = 10        # per-shot ranking floor: a shooter needs this many SOG vs him (shrinkage does the rest)
 TOP_N = 10

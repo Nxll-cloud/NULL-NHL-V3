@@ -89,26 +89,44 @@ def parse_game_log(payload, game_type):
     return out
 
 
-def goalie_games(goalie_id, day, current_season, getter, root=None, timeout=15):
+def goalie_games(goalie_id, day, current_season, getter, root=None, timeout=15, workers=6):
     """Every game the goalie played FIRST_SEASON..current before ``day``. Returns (games, errors). Never raises.
-    Past seasons are cached for good; the current season per slate day."""
+    Past seasons are cached for good; the current season per slate day.
+    V7.9 load time: the logs missing from disk (up to 12 on a cold container) are fetched in parallel instead of one
+    after another; games and errors keep the same season/type order as before."""
     root = Path(root or CACHE_DIR)
-    games, errors = [], []
+    specs = []
     for season in h2h.seasons_since(current_season, FIRST_SEASON):
         for gt in (2, 3):
             cur = int(season) == int(current_season)
-            p = root / (f'glog_{int(goalie_id)}_{season}_{gt}' + (f'_{day}' if cur else '') + '.json')
-            got = _read(p)
-            if got is None:
-                try:
-                    r = getter(f'{API}player/{int(goalie_id)}/game-log/{season}/{gt}', timeout=timeout)
-                    r.raise_for_status()
-                    got = parse_game_log(r.json(), gt)
-                    _write(p, got)
-                except Exception as exc:
-                    errors.append(f'game log {goalie_id} {season}/{gt}: {type(exc).__name__}')
-                    got = []
-            games += got
+            specs.append((season, gt, root / (f'glog_{int(goalie_id)}_{season}_{gt}' + (f'_{day}' if cur else '') + '.json')))
+
+    def fetch(spec):
+        season, gt, p = spec
+        try:
+            r = getter(f'{API}player/{int(goalie_id)}/game-log/{season}/{gt}', timeout=timeout)
+            r.raise_for_status()
+            got = parse_game_log(r.json(), gt)
+            _write(p, got)
+            return got, None
+        except Exception as exc:
+            return [], f'game log {goalie_id} {season}/{gt}: {type(exc).__name__}'
+
+    got = [(_read(p), None) for _, _, p in specs]
+    missing = [i for i, (g, _) in enumerate(got) if g is None]
+    if len(missing) > 1 and workers > 1:
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(min(workers, len(missing))) as ex:
+            for i, res in zip(missing, ex.map(lambda i: fetch(specs[i]), missing)):
+                got[i] = res
+    else:
+        for i in missing:
+            got[i] = fetch(specs[i])
+    games, errors = [], []
+    for g, err in got:
+        if err:
+            errors.append(err)
+        games += g
     return [g for g in games if g['date'] and g['date'] < str(day)], errors
 
 
