@@ -71,12 +71,19 @@ def test_injured_set_matches_storylines():
     import storylines_v58 as slx
     assert slx.injured_players(INJ) == {('cy hurt', 'TOR')} and pl.injured_set(_injured) == {('cy hurt', 'TOR')}
     assert pl.injured_set(lambda: 1 / 0, log=lambda *_: None) is None
+    assert pl.injured_set(lambda: {'error': 'feed down'}) is None
+    assert pl.injured_set(lambda: {'injuries': [{'injuries': [None]}]}) is None
+    assert pl.injured_set(lambda: {'injuries': []}) == set()
+    entry = INJ['injuries'][0]['injuries'][0]
+    assert pl.injured_set(lambda: {'injuries': [{'injuries': [dict(entry, status='Day-To-Day')]}]}) == {('cy hurt','TOR')}
+    assert pl.injured_set(lambda: {'injuries': [{'injuries': [dict(entry, status='Suspended')]}]}) == {('cy hurt','TOR')}
 
 
 def test_scan_logs_engine_fair_best_book_flags_and_drops_injured(tmp_path):
     done = _run(tmp_path, api_key='k', fetch_api=lambda k, r: _api_df())
     rec = _load(tmp_path)
     assert rec and rec['last_source'] == 'propline' and rec['injury_filter'] == 'ok' and 'logged' in done[-1]
+    assert rec['injury_check'] == {'at': pl._z(NOW), 'excluded': [['cy hurt', 'TOR']]}
     assert set(rec['players']) == {'1', '2'}                         # Cy Hurt (Out on ESPN) never logged
     a = pl.expand(rec, 1)
     assert a['eng'] == 0.4 and a['mdl'] == 0.35 and a['gid'] == '2026020500'
@@ -91,6 +98,17 @@ def test_scan_logs_engine_fair_best_book_flags_and_drops_injured(tmp_path):
     assert e == pytest.approx(0.4 - c['fair']) and conf == 1.0 and s == e
     assert pl.edge_of(b)[1] == 0.5
     assert pl.compact_size(rec) < 5000 and rec['cols']['close'] == list(pl.CLOSE_COLS)
+
+
+def test_previous_injured_player_removed_even_when_engine_omits_them():
+    rec = pl.empty(DAY)
+    gid = '2026020500'
+    games = {gid: _games()[0]}
+    pl.merge(rec, games, _eng()[0], [], 'api', NOW)
+    assert '3' in rec['players']
+    eng = _eng()[0]; eng.pop(3)
+    pl.merge(rec, games, eng, [], 'api', NOW, {('cy hurt','TOR')})
+    assert '3' not in rec['players']
 
 
 def test_close_is_last_pre_start_scan_and_frozen_after_puck_drop(tmp_path):
@@ -420,3 +438,4 @@ def test_real_paper_writer_feeds_frozen_books_snapshot(tmp_path, monkeypatch):
     # Generic historical API rows do not identify the provider. Don't relabel or freeze them.
     legacy = dict(paper, scans=[[at, 'api'] for at, _ in paper['scans']])
     assert bp.from_paper(DAY, legacy, datetime.fromisoformat(START), NOW) is None
+

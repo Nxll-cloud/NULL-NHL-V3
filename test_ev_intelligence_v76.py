@@ -12,7 +12,8 @@ OLD = '2026-12-17T16:00:00Z'
 GAME = {'Game ID': 1, 'Away': 'NYR', 'Home': 'PHI', 'Start (UTC)': START, 'Status': 'FUT'}
 
 def paper(injury='ok'):
-    return {'injury_filter': injury, 'games': {'1': {'away': 'NYR', 'home': 'PHI', 'start': START, 'scanned_at': FRESH}},
+    return {'injury_filter': injury, 'injury_check': {'at': FRESH, 'excluded': []},
+            'games': {'1': {'away': 'NYR', 'home': 'PHI', 'start': START, 'scanned_at': FRESH}},
             'players': {'1': ['A', 'NYR', 'C', .30, .24, None, None, None],
                         '2': ['B', 'PHI', 'D', .15, .12, None, None, None]}}
 
@@ -55,8 +56,8 @@ class TestEV(TestCase):
         self.assertFalse(c['watch'][0]['fresh'])
         c = ev.build_board([GAME], {'rows': [row(1, {'A': quote(400)})]}, paper('unavailable'), now=NOW)[0]
         self.assertFalse(c['qualified'])
-        self.assertFalse(c['watch'][0]['injury_ok'])
-        self.assertIsNone(c['watch'][0]['vig'])
+        self.assertFalse(c['watch'])
+        self.assertFalse(c['injury_verified'])
 
     def test_avoid_started_and_injured_duplicate_and_bad_id(self):
         data = {'rows': [row(99, {'B': quote(1000)}), row(1, {'B': quote(400)}), row(1, {'B': quote(400)})]}
@@ -67,9 +68,32 @@ class TestEV(TestCase):
 
     def test_frozen_model_fallback_is_research_only(self):
         frozen = {'games': [1], 'frozen_at': FRESH, 'players': [[1, 'A', 'NYR', .3]]}
-        c = ev.build_board([GAME], {'rows': [row(1, {'A': quote(400)})]}, None, frozen, NOW)[0]
+        p = paper(); p['games'] = {}
+        c = ev.build_board([GAME], {'rows': [row(1, {'A': quote(400)})]}, p, frozen, NOW)[0]
         self.assertFalse(c['qualified'])
         self.assertEqual(c['watch'][0]['model_source'], 'Frozen stats model')
+
+    def test_injured_hidden_from_qualified_watch_and_odds_only(self):
+        p = paper()
+        p['injury_check']['excluded'] = [['a','NYR']]
+        market = {'rows': [dict(row(1, {'A': quote(400)}), player='A'),
+                           dict(row(2, {'A': quote(900)}, 'PHI'), player='B')]}
+        card = ev.build_board([GAME], market, p, now=NOW)[0]
+        self.assertEqual([r['name'] for r in card['qualified']], ['B'])
+        self.assertEqual(card['injured_excluded'], 1)
+        self.assertEqual([r['player'] for r in ev.filter_market(market,p,NOW)['rows']], ['B'])
+        p['games'] = {}
+        frozen = {'games':[1], 'frozen_at':FRESH, 'players':[[1,'A','NYR',.3]]}
+        self.assertFalse(ev.build_board([GAME],market,p,frozen,NOW)[0]['watch'])
+
+    def test_missing_or_stale_check_hides_all_players(self):
+        market = {'rows':[row(1,{'A':quote(400)})]}
+        for check in (None, {'at':OLD,'excluded':[]}, {'at':FRESH,'excluded':None}, {'at':START,'excluded':[]}):
+            p = paper(); p['injury_check'] = check
+            c = ev.build_board([GAME],market,p,now=NOW)[0]
+            self.assertFalse(c['qualified'] or c['watch'])
+            self.assertFalse(ev.filter_market(market,p,NOW)['rows'])
+            self.assertIn('Waiting for a recent verified injury report', ev.section_html([c]))
 
     def test_aggregate_keeps_latest_pair_and_does_not_change_old_board(self):
         base = {'player':'A','game':'NYR @ PHI','team':'NYR','pid':1,'book':'DraftKings'}

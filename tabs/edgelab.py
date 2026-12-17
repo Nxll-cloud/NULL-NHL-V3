@@ -21,12 +21,14 @@ def _ag_patterns(day, sig):
 
 # EV scanner: reads the existing cached odds feed, today's paper snapshot and frozen model.
 # No extra requests, training, or per-game scans; only the fixed historical adjustment and thresholds.
+_ev_saved_paper = None
 try:
     import ev_intelligence_v76 as _ev76
     import paper_log_v63 as _evpaper
+    _ev_saved_paper = _evpaper.load(str(np_day))
     _ev_cards = _ev76.build_board((np_snapshot or {}).get('games') or globals().get('_games_num') or [],
                                   globals().get('_np_odds_scorers') or {},
-                                  _evpaper.load(str(np_day)),
+                                  _ev_saved_paper,
                                   _ag_acc.load_entry(str(np_day)), datetime.now(timezone.utc))
     v5.html_block(getattr(st, '_st', st), _ev76.section_html(_ev_cards))
 except Exception as _ev_exc:
@@ -78,11 +80,20 @@ with st.container(border=True):
     st.subheader('Most likely to score · pregame odds')
     _orl_market = globals().get('_np_odds_scorers') or {}
     _orl_games = (np_snapshot or {}).get('games') or globals().get('_games_num') or []
-    _orl_top = _orh.market_outlook(_orl_market, _orl_games, datetime.now(timezone.utc))
+    _orl_now = datetime.now(timezone.utc)
+    try:
+        import ev_intelligence_v76 as _ev76
+        _orl_injury_ok = _ev76.injury_exclusions(_ev_saved_paper, _orl_now) is not None
+        _orl_market = _ev76.filter_market(_orl_market, _ev_saved_paper, _orl_now)
+    except Exception:
+        _orl_injury_ok, _orl_market = False, {}
+    _orl_top = _orh.market_outlook(_orl_market, _orl_games, _orl_now)
     if _orl_top:
         st.dataframe(pd.DataFrame(_orl_top), hide_index=True, use_container_width=True)
         st.caption('Estimated chance of at least one goal from available sportsbook prices. '
                    'One-book rows are labeled. Price agreement is shown for context, not a scoring boost.')
+    elif not _orl_injury_ok:
+        st.caption('Waiting for a recent verified injury report. Players are hidden.')
     else:
         st.caption('No matched sportsbook prices for upcoming games on this slate.')
 # The historical table is the default view. Keep the separate engine available on demand.
