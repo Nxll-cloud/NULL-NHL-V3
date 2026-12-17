@@ -229,7 +229,7 @@ def test_tab_renders_with_four_sections_and_summary(app):
     at = app
     assert not at.exception
     labels = [t.label for t in at.tabs]
-    assert labels[-1] == '🧠 Prediction Models' and labels[:9] == ['🏠 Home', '🎯 Matchup Center', '⚡ Odds', '📊 Research', '🔮 Numbers',
+    assert labels[-3:] == ['🧠 Prediction Models', '📋 Slate Intelligence', '🥅 Zero Goal Skaters'] and labels[:9] == ['🏠 Home', '🎯 Matchup Center', '⚡ Odds', '📊 Research', '🔮 Numbers',
                                                                   '🧪 EdgeLab', '⏱ Live Next Goal', '🚩 Edge Flags', '📰 Storylines']
     tab = next(t for t in at.tabs if t.label == '🧠 Prediction Models')
     from v54_testkit import markdown

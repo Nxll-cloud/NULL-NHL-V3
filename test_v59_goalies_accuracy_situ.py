@@ -69,7 +69,7 @@ def test_game_view_threads_situ_to_the_fallback():
 
 def test_matchup_tab_passes_the_app_layer_to_both_goalie_views():
     src = (HERE / 'tabs' / 'matchup.py').read_text(encoding='utf-8')
-    assert src.count('mcg.game_view(') == 2 and src.count('priors=_v56_priors,situ=_v56_situ)') == 2
+    assert src.count('mcg.game_view(') == 2 and src.count('priors=_v56_priors,situ=_v56_situ,eligible=_mc_eligible)') == 2   # + shared injury filter
     assert 'ng.model(' not in (HERE / 'mc_goalies_v56.py').read_text(encoding='utf-8')
 
 

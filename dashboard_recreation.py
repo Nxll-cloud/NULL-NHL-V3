@@ -199,7 +199,10 @@ def render_producers(ranked, games, day, season, advanced, eligible=None, final_
             pid = int(float(p['Player ID']))
         except (KeyError,ValueError,TypeError,OverflowError): continue
         zone = va.matchup(advanced,t,opp,pid)
-        if zone and zone['ratio']>=1:
+        # va.matchup() returns a truthy 'Insufficient data' dict without 'ratio' when zone data is missing;
+        # such a skater has no verified primary-zone ratio, so it does not pass the zone gate.
+        ratio = zone.get('ratio') if isinstance(zone, dict) else None
+        if isinstance(ratio, (int, float)) and not isinstance(ratio, bool) and math.isfinite(ratio) and ratio >= 1:
             candidates[pid] = (p,t,opp,zone,d['iff']/avg-1)
     if not candidates:
         st.info('No skaters meet the verified matchup rules before the point-history check.')

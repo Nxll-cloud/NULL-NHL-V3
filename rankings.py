@@ -35,8 +35,9 @@ def rank_players(rows, min_gp=3):
             "Goals/G Prior": round(g_rate, 3),
             "Goals/G L5": round(g5_rate, 3),
             "Prior GP": gp,
-            "Season SOG": r["Shots"],
-            "Season SOG/G": round(r["Shots"] / gp, 2),
+            # Actual season shots when the source row carries them; None (never a crash or a guess) when absent.
+            "Season SOG": r.get("Shots"),
+            "Season SOG/G": round(r["Shots"] / gp, 2) if r.get("Shots") is not None else None,
             "Data status": r["Data status"],
             "Jersey": _jersey(r.get("Jersey")),   # t201: sweater number (int) or None
             "Birth date": _birth(r.get("Birth date")),   # t209: 'YYYY-MM-DD' or None (Life Path display layer only)
