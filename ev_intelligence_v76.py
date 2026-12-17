@@ -17,6 +17,7 @@ HISTORICAL_FACTOR = FAIR_FACTOR
 MAX_MEASURED_VIG = 0.14  # fixed screening policy, not an empirically optimal overround
 MIN_EV = 0.05
 MAX_AGE_MIN = 60
+MAX_INJURY_AGE_MIN = 120  # 75-min existing scan gap plus scheduling grace; no extra request
 TOP_PER_GAME = 3
 HIGH_GOAL_CHANCE = 0.30
 MODERATE_GOAL_CHANCE = 0.20
@@ -86,10 +87,39 @@ def quote_from_paper(paper, pid, row):
     return {books.get(code, code): {'yes': price, 'no': None, 'updated': updated}} if code else {}
 
 
+def injury_exclusions(paper, now):
+    """A recent verified list, including a valid empty list, or None (hide all picks)."""
+    check = (paper or {}).get('injury_check')
+    if (paper or {}).get('injury_filter') != 'ok' or not isinstance(check, dict):
+        return None
+    checked = stamp(check.get('at'))
+    rows = check.get('excluded')
+    if not checked or not 0 <= (now - checked).total_seconds() <= MAX_INJURY_AGE_MIN * 60 or not isinstance(rows, list):
+        return None
+    if any(not isinstance(row, (list, tuple)) or len(row) != 2 or not all(isinstance(v, str) and v for v in row) for row in rows):
+        return None
+    return {tuple(row) for row in rows}
+
+
+def is_excluded(name, team, exclusions):
+    if exclusions is None or not name or not team:
+        return True
+    from storylines_v58 import norm
+    return (norm(name), str(team).upper()) in exclusions
+
+
+def filter_market(odds, paper, now):
+    """Also apply the same saved injury check to EdgeLab's odds-only scoring shortlist."""
+    exclusions = injury_exclusions(paper, now)
+    return dict(odds or {}, rows=[row for row in (odds or {}).get('rows') or []
+                                 if not is_excluded(row.get('player'), row.get('team'), exclusions)])
+
+
 def build_board(games, market, paper=None, frozen=None, now=None, *, top=TOP_PER_GAME):
     """Return one card per upcoming game, including an explicit empty state. Selected-slate data only."""
     now = now or datetime.now(timezone.utc)
     paper, frozen = paper or {}, frozen or {}
+    exclusions = injury_exclusions(paper, now)
     if market and market.get('demo'):
         market = {}
     paper_games = paper.get('games') or {}
@@ -116,6 +146,10 @@ def build_board(games, market, paper=None, frozen=None, now=None, *, top=TOP_PER
         pg = paper_games.get(gid) or {}
         if pg.get('closed') or pg.get('final'):
             continue
+        if exclusions is None:
+            cards.append({'game': match, 'start': start, 'qualified': [], 'watch': [], 'models': 0,
+                          'priced': 0, 'rejected_vig': 0, 'injury_verified': False, 'injured_excluded': 0})
+            continue
         ps = stamp(pg.get('scanned_at'))
         use_paper = bool(pg and ps and ps <= now and ps < start and pg.get('away') == away and pg.get('home') == home)
         models = []
@@ -129,9 +163,12 @@ def build_board(games, market, paper=None, frozen=None, now=None, *, top=TOP_PER
                 if r[2] in (away, home) and probability(r[3]) is not None:
                     models.append((pid, r[1], r[2], float(r[3]), 'Frozen stats model', None))
         qualified, watch = [], []
-        priced, rejected_vig = 0, 0
+        priced, rejected_vig, injured_excluded = 0, 0, 0
         for pid, name, team, p, model_source, pr in models:
             if not pid:
+                continue
+            if is_excluded(name, team, exclusions):
+                injured_excluded += 1
                 continue
             q = quote_rows.get((match, pid, team)) or {}
             quotes = q.get('ev_quotes') or {}
@@ -167,15 +204,15 @@ def build_board(games, market, paper=None, frozen=None, now=None, *, top=TOP_PER
             # Include the offered market only when no independent reference exists.
             reference = [o['fair'] for o in pool if o['book'] != best['book']]
             market_p = median(reference or [best['fair']])
-            injury_ok = use_paper and paper.get('injury_filter') == 'ok'
+            injury_ok = True  # fresh saved injury check applies to every model source
             item = dict(best, pid=pid, name=name, team=team, model=p, market=market_p,
                         model_source=model_source, books=len(pool), independent_reference=bool(reference),
                         injury_ok=injury_ok)
-            (qualified if best['fresh'] and injury_ok else watch).append(item)
+            (qualified if best['fresh'] and use_paper else watch).append(item)
         sort = lambda r: (-r['ev'], -r['model'], str(r['name']))
         cards.append({'game': match, 'start': start, 'qualified': sorted(qualified, key=sort)[:top],
                       'watch': sorted(watch, key=sort)[:top], 'models': len(models), 'priced': priced,
-                      'rejected_vig': rejected_vig})
+                      'rejected_vig': rejected_vig, 'injury_verified': True, 'injured_excluded': injured_excluded})
     return cards
 
 
@@ -196,7 +233,7 @@ def _row(r, i, watch=False):
     e = escape
     no = price_label(r['no']) if r['no'] is not None else 'N/A'
     vig = _pct(r['vig']) if r['vig'] is not None else 'Unknown'
-    status = ('PRICE NOT VERIFIED' if not r['fresh'] else 'INJURY STATUS UNVERIFIED') if watch else 'ESTIMATED EDGE'
+    status = ('PRICE NOT VERIFIED' if not r['fresh'] else 'FROZEN MODEL ONLY') if watch else 'ESTIMATED EDGE'
     market_label = 'Other books’ fair estimate' if r['independent_reference'] else 'Single-book fair estimate'
     band, band_label = likelihood_band(r['model'])
     return f'''<div class="ev-row">
@@ -256,7 +293,8 @@ def section_html(cards, *, demo=False):
         start = c['start'].astimezone(ZoneInfo('America/New_York')).strftime('%I:%M %p ET').lstrip('0')
         content = ''.join(_row(r, i + 1) for i, r in enumerate(c['qualified']))
         if not content:
-            reason = ('No model or matched odds yet.' if not c['priced'] else 'No fresh, qualifying estimate meets all filters.')
+            reason = ('Waiting for a recent verified injury report. Players are hidden.' if not c.get('injury_verified') else
+                      'No eligible model or matched odds yet.' if not c['priced'] else 'No fresh, qualifying estimate meets all filters.')
             content = f'<div class="ev-empty">{reason}</div>'
         if c['watch']:
             content += '<div class="ev-empty"><b>Research only · not a qualifying estimate</b></div>'
@@ -266,9 +304,9 @@ def section_html(cards, *, demo=False):
         sections = ['<div class="ev-empty">No upcoming games with a verified pregame start on this slate.</div>']
     return CSS + f'''<section class="ev76">
       <div class="ev-head"><div><h2>EV Intelligence · Best per game</h2><p>{'Illustrative preview · fictional prices and players' if demo else 'Anytime goal · highest estimated return per unit · upcoming games only'}</p></div></div>
-      <div class="ev-rules"><div class="ev-rule">14% fixed probability haircut</div><div class="ev-rule">Measured vig ≤ 14%</div><div class="ev-rule">Estimated EV ≥ 5%</div><div class="ev-rule">Top 3 / game</div></div>
+      <div class="ev-rules"><div class="ev-rule">14% fixed probability haircut</div><div class="ev-rule">Measured vig ≤ 14%</div><div class="ev-rule">Estimated EV ≥ 5%</div><div class="ev-rule">Top 3 / game</div><div class="ev-rule">Injured players excluded</div></div>
       <p class="ev-note" style="margin:0 0 10px!important"><span class="ev-prob ev-prob-high">High ≥30%</span> <span class="ev-prob ev-prob-moderate">Moderate 20–&lt;30%</span> <span class="ev-prob ev-prob-low">Low &lt;20%</span> &nbsp; Model scoring likelihood, separate from EV.</p>
       <div class="ev-games">{''.join(sections)}</div>
       <p class="ev-note">Model EV = model chance × decimal odds − 1. Model estimates are experimental, not proven profitable.
       Actual two-sided vig is shown only for matched Yes/No prices. Otherwise fair market chance uses the fixed historical correction.
-      Prices older than 60 minutes or with unverified injury status are research only; missing prices are never invented.</p></section>'''
+      Prices older than 60 minutes are research only. Players listed injured or suspended are excluded using the saved injury report; all picks are hidden if the report is missing or older than 120 minutes. Missing prices are never invented.</p></section>'''

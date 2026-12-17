@@ -226,7 +226,20 @@ def injured_set(fetch=None, log=print):
     """{(norm name, team)} or None when the ESPN injury feed cannot be read (then nothing is dropped)."""
     try:
         import storylines_v58 as slx
-        return slx.injured_players(fetch() if fetch else slx.espn_fetch('injuries'))
+        payload = fetch() if fetch else slx.espn_fetch('injuries')
+        # An error object or malformed list is not a verified empty injury report.
+        if not isinstance(payload, dict) or not isinstance(payload.get('injuries'), list):
+            return None
+        for team in payload['injuries']:
+            if not isinstance(team, dict) or not isinstance(team.get('injuries'), list):
+                return None
+            for entry in team['injuries']:
+                if not isinstance(entry, dict) or not isinstance(entry.get('athlete'), dict):
+                    return None
+                a = entry['athlete']
+                if not slx.norm(a.get('displayName')) or not slx.espn_team((a.get('team') or {}).get('abbreviation')):
+                    return None
+        return slx.injured_players(payload) | slx.out_players(payload)
     except Exception as exc:
         log(f'paper: injury feed unavailable ({type(exc).__name__}); nothing dropped')
         return None
@@ -332,6 +345,13 @@ def merge(rec, games, eng, prices, source, now, injured=None):
             by_pid[int(float(r.get('pid')))] = r
         except (TypeError, ValueError):
             continue
+    # Remove a previously logged injured player even if the latest engine omitted them.
+    # Only games currently being scanned are mutable; closed games stay frozen.
+    for k, row in list(players.items()):
+        if injured and row[P['team']] in live and is_injured(row[P['name']], row[P['team']], injured):
+            players.pop(k, None)
+            book_prices.pop(k, None)
+            ev_prices.pop(k, None)
     for pid, r in eng.items():
         if r['team'] not in live:
             continue
@@ -459,6 +479,8 @@ def save(rec, root=None):
     if compact_size(rec) > MAX_BYTES and rec.get('ev_prices'):
         rec.pop('ev_prices', None)  # never sacrifice existing historical fields for optional EV metadata
         rec['ev_prices_trimmed'] = True
+    if compact_size(rec) > MAX_BYTES and rec.get('injury_check'):
+        rec.pop('injury_check', None)  # EV hides picks instead of sacrificing historical fields
     if compact_size(rec) > MAX_BYTES:   # keep the repo file rule: drop opening quotes first, then unpriced players
         for row in rec['players'].values():
             row[P['open']] = None
@@ -533,6 +555,9 @@ def update(now=None, root=None, snap_root=None, api_key=None, fetch_api=None, fe
                 rec['last_note'] = note.strip('; ')
                 rec['last_source'] = source
                 rec['injury_filter'] = 'ok' if injured is not None else 'unavailable'
+                # Reuse this single existing injury request on the website. Preserve the
+                # distinction between a verified empty list and a failed/unverified check.
+                rec['injury_check'] = {'at': _z(now), 'excluded': [list(x) for x in sorted(injured)]} if injured is not None else None
                 save(rec, root)
                 tg = team_games(rec)
                 done.append(f'{today}: logged {sum(1 for row in rec["players"].values() if tg.get(row[1]) in games)} skaters, '
