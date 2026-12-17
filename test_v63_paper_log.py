@@ -111,6 +111,16 @@ def test_previous_injured_player_removed_even_when_engine_omits_them():
     assert '3' not in rec['players']
 
 
+def test_failed_injury_refresh_retains_last_verified_report(tmp_path):
+    _run(tmp_path, api_key='k', fetch_api=lambda k, r: _api_df())
+    first = _load(tmp_path)['injury_check']
+    _run(tmp_path, now=NOW + timedelta(minutes=pl.MIN_GAP_MIN), api_key='k',
+         fetch_api=lambda k, r: _api_df(), injuries_fetch=lambda: {'error':'unavailable'})
+    rec = _load(tmp_path)
+    assert rec['injury_filter'] == 'unavailable'
+    assert rec['injury_check'] == first
+
+
 def test_close_is_last_pre_start_scan_and_frozen_after_puck_drop(tmp_path):
     early = NOW - timedelta(hours=4)          # 5.5 h before puck drop: first line
     _run(tmp_path, now=early, api_key='k', fetch_api=lambda k, r: _api_df(250))

@@ -83,19 +83,20 @@ with st.container(border=True):
     _orl_now = datetime.now(timezone.utc)
     try:
         import ev_intelligence_v76 as _ev76
-        _orl_injury_ok = _ev76.injury_exclusions(_ev_saved_paper, _orl_now) is not None
+        _orl_injuries, _orl_injury_ok = _ev76.injury_report(_ev_saved_paper, _orl_now)
         _orl_market = _ev76.filter_market(_orl_market, _ev_saved_paper, _orl_now)
     except Exception:
-        _orl_injury_ok, _orl_market = False, {}
+        _orl_injury_ok, _orl_injuries = False, None
     _orl_top = _orh.market_outlook(_orl_market, _orl_games, _orl_now)
     if _orl_top:
         st.dataframe(pd.DataFrame(_orl_top), hide_index=True, use_container_width=True)
         st.caption('Estimated chance of at least one goal from available sportsbook prices. '
                    'One-book rows are labeled. Price agreement is shown for context, not a scoring boost.')
-    elif not _orl_injury_ok:
-        st.caption('Waiting for a recent verified injury report. Players are hidden.')
     else:
         st.caption('No matched sportsbook prices for upcoming games on this slate.')
+    if not _orl_injury_ok:
+        st.caption('Injury update pending · last verified exclusions retained.' if _orl_injuries is not None else
+                   'Injury update pending · no verified report yet; check player availability.')
 # The historical table is the default view. Keep the separate engine available on demand.
 try:
     with st.container(border=True):
