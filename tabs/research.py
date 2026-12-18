@@ -164,8 +164,8 @@ if games:
             _res_raw_df = pd.DataFrame(ranked)
             st.session_state['_signals_ranked_raw'] = _res_raw_df
             st.session_state['_signals_ranked_raw_day'] = day
-            ranked = injf.filter_records(ranked, _np_injured)
-            st.session_state['signals_ranked'] = injf.filter_dataframe(_res_raw_df, _np_injured)
+            ranked = injf.compact_statistical_ranks(injf.filter_records(ranked, _np_injured))
+            st.session_state['signals_ranked'] = injf.compact_statistical_ranks(injf.filter_dataframe(_res_raw_df, _np_injured))
             st.session_state['signals_day'] = day
             st.session_state['v42_last_rank']={'key':_v42_key,'at':datetime.now(timezone.utc)}
             st.session_state['v42_needs_home_refresh']=True

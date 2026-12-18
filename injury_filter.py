@@ -264,6 +264,63 @@ def filter_dataframe(df, injured, *, player_col=None, team_col=None):
     return out
 
 
+def compact_statistical_ranks(ranked):
+    """Renumber 'Statistical rank' 1..n (in existing rank order) after injured rows were removed.
+
+    Home / Research / Storylines validate that Statistical rank is unique and spans 1..player count
+    (ranking_integrity_v3871.validate_statistical_ranks). Dropping injured rows leaves gaps, which made the
+    whole Home tab fail. Only renumbers when the existing ranks are unique positive integers (otherwise the
+    input is returned unchanged so genuine corruption is still reported). Never mutates the input.
+    Accepts a DataFrame or a list of row dicts and returns the same type.
+    """
+    col = 'Statistical rank'
+    if isinstance(ranked, pd.DataFrame):
+        if ranked.empty or col not in ranked.columns:
+            return ranked
+        ranks = pd.to_numeric(ranked[col], errors='coerce')
+        if ranks.isna().any():
+            return ranked
+        vals = ranks.tolist()
+        if any(float(v) != int(v) or int(v) < 1 for v in vals):
+            return ranked
+        ints = [int(v) for v in vals]
+        if len(set(ints)) != len(ints):
+            return ranked
+        if sorted(ints) == list(range(1, len(ints) + 1)):
+            return ranked
+        order = sorted(range(len(ints)), key=lambda i: ints[i])
+        new = [0] * len(ints)
+        for pos, i in enumerate(order, 1):
+            new[i] = pos
+        out = ranked.copy()
+        _fa.share_attrs(out)
+        try:
+            out[col] = pd.Series(new, index=out.index).astype(ranked[col].dtype)
+        except (TypeError, ValueError):
+            out[col] = new
+        return out
+    if isinstance(ranked, list) and ranked:
+        if not all(isinstance(r, dict) and col in r for r in ranked):
+            return ranked
+        try:
+            ints = []
+            for r in ranked:
+                v = float(r[col])
+                if v != int(v) or int(v) < 1:
+                    return ranked
+                ints.append(int(v))
+        except (TypeError, ValueError):
+            return ranked
+        if len(set(ints)) != len(ints) or sorted(ints) == list(range(1, len(ints) + 1)):
+            return ranked
+        order = sorted(range(len(ints)), key=lambda i: ints[i])
+        new = [0] * len(ints)
+        for pos, i in enumerate(order, 1):
+            new[i] = pos
+        return [dict(r, **{col: new[i]}) for i, r in enumerate(ranked)]
+    return ranked
+
+
 def filter_quotes(df, injured):
     """Filter sportsbook quote/prop DataFrames while preserving SharedAttr metadata."""
     return filter_dataframe(df, injured)

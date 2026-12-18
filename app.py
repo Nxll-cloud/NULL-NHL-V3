@@ -199,7 +199,7 @@ with safe_section('Saved slate snapshot'):  # V6.1: a malformed snapshot shows a
             _raw_ranked=pd.DataFrame(np_snapshot['rankings'])
             st.session_state['_signals_ranked_raw']=_raw_ranked
             st.session_state['_signals_ranked_raw_day']=np_day
-            st.session_state['signals_ranked']=injf.filter_dataframe(_raw_ranked,_np_injured)
+            st.session_state['signals_ranked']=injf.compact_statistical_ranks(injf.filter_dataframe(_raw_ranked,_np_injured))
             st.session_state['signals_day']=np_day
             st.session_state['v44_snapshot_at']=(np_day,np_snapshot['updated_at'])
             st.session_state['v42_last_rank']={'key':(np_day,3,True),'at':datetime.now(timezone.utc),'snapshot':True}
@@ -208,12 +208,12 @@ with safe_section('Saved slate snapshot'):  # V6.1: a malformed snapshot shows a
                 st.session_state['history_v386_day']=np_day
                 st.session_state['history_v386_years']=3
         if isinstance(np_snapshot.get('rankings'), list):
-            np_snapshot={**np_snapshot,'rankings':injf.filter_records(np_snapshot['rankings'],_np_injured)}
+            np_snapshot={**np_snapshot,'rankings':injf.compact_statistical_ranks(injf.filter_records(np_snapshot['rankings'],_np_injured))}
 if st.session_state.get('signals_day')==np_day:
     if st.session_state.get('_signals_ranked_raw_day')==np_day and isinstance(st.session_state.get('_signals_ranked_raw'),pd.DataFrame):
-        st.session_state['signals_ranked']=injf.filter_dataframe(st.session_state['_signals_ranked_raw'],_np_injured)
+        st.session_state['signals_ranked']=injf.compact_statistical_ranks(injf.filter_dataframe(st.session_state['_signals_ranked_raw'],_np_injured))
     elif isinstance(st.session_state.get('signals_ranked'),pd.DataFrame):
-        st.session_state['signals_ranked']=injf.filter_dataframe(st.session_state['signals_ranked'],_np_injured)
+        st.session_state['signals_ranked']=injf.compact_statistical_ranks(injf.filter_dataframe(st.session_state['signals_ranked'],_np_injured))
 
 # V7.8: create the original navigation before any shared odds/goalie calls.
 # The original eager rendering is a rollback option, including older Streamlit builds.
