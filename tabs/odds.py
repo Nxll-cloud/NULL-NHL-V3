@@ -153,6 +153,7 @@ with _obd_slot, safe_section('Multi-book odds board'):
     _obd_sgo_props=pd.DataFrame()
     if _obd_market in _obd.PROP_FILTERS and _np_source in ('Automatic API','Combine both'):
         _obd_sgo_props,_obd_sgo_note,_obd_sgo_err=_obd.load_sgo_props(_obd_cache_get,_np_extra_keys)
+        _obd_sgo_props=injf.filter_quotes(_obd_sgo_props,_np_injured)
         _obd_notes=[n for n in (_obd_sgo_note,_obd_sgo_err) if n]
         if not _obd_sgo_props.empty:
             _obd_quotes=pd.concat([q for q in (_np_shared_quotes,_obd_sgo_props) if isinstance(q,pd.DataFrame) and not q.empty],ignore_index=True)
@@ -167,7 +168,7 @@ with _obd_slot, safe_section('Multi-book odds board'):
             _obd_fg_parts.append(_obd_fg['frame'])
             _obd_fg_status=dict(_obd_fg['frame'].attrs.get('feed_status') or {})
         if _np_source in ('Uploaded CSV','Combine both') and isinstance(csv_df,pd.DataFrame) and not csv_df.empty:
-            _obd_fg_parts.append(csv_df)
+            _obd_fg_parts.append(injf.filter_quotes(csv_df,_np_injured))
         _obd_quotes=pd.concat(_obd_fg_parts,ignore_index=True) if _obd_fg_parts else pd.DataFrame()
     if _obd_market in _obd.LINE_FILTERS:
         _obd_lines,_obd_lnotes,_obd_lerr=_obd.load_lines(_obd_cache_get,_np_key if isinstance(_np_key,str) else '',_np_extra_keys,regions=_np_regions,key_pool=_np_key_pool)
@@ -190,6 +191,7 @@ with _obd_slot, safe_section('Multi-book odds board'):
         _obd_notes=list(_obd_notes)+list(_obd_fb_notes)
         if not _obd_games:
             _obd_games=_obd.games_from_quotes(_obd_quotes,np_day)
+    _obd_quotes=injf.filter_quotes(_obd_quotes,_np_injured)
     _obd_canon,_obd_rep=_obd.normalize(_obd_quotes,_obd_games,np_day,market_filter=_obd_market)
     # Jersey numbers: same snapshot rankings + public NHL roster cache the Numbers tab already uses. No paid calls.
     _obd_rank=list((np_snapshot or {}).get('rankings') or [])

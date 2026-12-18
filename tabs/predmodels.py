@@ -101,11 +101,17 @@ try:
             _pm_cands = []
     _pm_market = globals().get('_np_odds_scorers') or {}
     _pm_book_entry = next((r for r in _pm_books if r.get('day') == np_day), None)
-    _pm_t = pmv.tonight(np_day, _pm_rows, _pm_games, entry=_pm_entry, cands=_pm_cands,
-                        books_rec=_pm_book_entry, books_live=_pm_market, include_blend=False)
+    _pm_entry_live = injf.filter_accuracy_entry(_pm_entry, _np_injured)
+    _pm_book_live = injf.filter_books_entry(_pm_book_entry, _np_injured)
+    _pm_t = pmv.tonight(np_day, _pm_rows, _pm_games, entry=_pm_entry_live, cands=_pm_cands,
+                        books_rec=_pm_book_live, books_live=_pm_market, include_blend=False)
     import anytime_challenger as _pm_challenger
     _pm_experiment = _pm_challenger.forecast(_pm_entry, _pm_book_entry, _pm_accs, _pm_books)
+    _pm_experiment = injf.filter_challenger_forecast(_pm_experiment, _np_injured)
     _pm_t['model'] = pmv.challenger_column(_pm_experiment, _pm_rows)
+    for _pm_col in ('model', 'np', 'books', 'blend'):
+        if isinstance(_pm_t.get(_pm_col), list):
+            _pm_t[_pm_col] = injf.filter_records(_pm_t[_pm_col], _np_injured)
     _pm_overlay = _npo.section_html(_npo.build(globals().get('_nb_all'), globals().get('_games_num') or _pm_games,
                                               globals().get('_v56_results'), _pm_market), _pm_market.get('source'),
                                     pp=_pm_pp.load(np_day, _pm_games or globals().get('_games_num') or []))
@@ -126,7 +132,7 @@ try:
     v5.html_block(getattr(st, '_st', st), pmv.compact_picks_html(_pm_t, _pm_scored, _pm_sc_rec, drought=_pm_drought))
     import first_goal_prediction as _fgp
     _fgp_games = _pm_games or globals().get('_games_num') or []
-    v5.html_block(getattr(st, '_st', st), _fgp.section_html(np_day, _fgp.load(np_day), _fgp.load_all(), games=_fgp_games))
+    v5.html_block(getattr(st, '_st', st), _fgp.section_html(np_day, injf.filter_first_goal_forecast(_fgp.load(np_day), _np_injured), _fgp.load_all(), games=_fgp_games))
     try:
         import mgm_333_history as _pm_mgm
         _pm_mgm_now = datetime.now(timezone.utc)
@@ -172,6 +178,7 @@ try:
         _fg_recs = fgv.load_all()
         _fg_record = next((r for r in _fg_recs if r.get('day') == np_day), None)
         _fg_src, _fg_rows = fgv.tonight_board(np_day, _fg_record, globals().get('_np_firstgoal'))
+        _fg_rows = injf.filter_records(_fg_rows, _np_injured)
         _fg_firsts = fgv.settled_firsts(globals().get('_v56_pbp'), _fg_record, demo=bool((_pm_sc_rec or {}).get('demo')))
         v5.html_block(getattr(st, '_st', st), fgv.section_html(_fg_src, _fg_rows, _fg_recs, _fg_firsts,
                                                              globals().get('_np_firstgoal_error') or ''))

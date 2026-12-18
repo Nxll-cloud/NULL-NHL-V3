@@ -89,6 +89,8 @@ else:
         res=j.result
         _sl_rec=sctn.active(st.session_state,np_day)  # V5.9: scored-tonight badge (display only)
         rows=[r for r in res['rows'] if r['group'] in _sl_groups]
+        if 'injf' in globals() and '_np_injured' in globals():
+            rows=injf.filter_records(rows, _np_injured)
         q=slx.norm(_sl_q)
         if q:
             rows=[r for r in rows if q in slx.norm(' '.join(str(r.get(k) or '') for k in ('tag','player','team','opp','story','detail','group')))]

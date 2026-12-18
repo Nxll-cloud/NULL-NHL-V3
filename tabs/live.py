@@ -70,13 +70,14 @@ if _v56_games and _v56_priors and np_flags.model_situational(st.secrets):
 def v56_slate_results(scores=None, pbp=None, memory=None, use_form=False):
     """V5.9: the ONE next-goal path for every surface (Home, Matchup Center, Live Next Goal, Edge Flags): same priors and
     the same situational layer ``_v56_situ`` (None when MODEL_SITUATIONAL is off, i.e. the V5.6 model exactly)."""
-    return lstate.slate_results(_v56_games,_v56_priors,_v56_scores if scores is None else scores,_v56_pbp if pbp is None else pbp,
+    rows = lstate.slate_results(_v56_games,_v56_priors,_v56_scores if scores is None else scores,_v56_pbp if pbp is None else pbp,
                                 _v56_mem if memory is None else memory,use_form=use_form,situ=_v56_situ)
+    return [dict(r, result=injf.filter_live_result(r['result'], _np_injured)) if isinstance(r, dict) and 'result' in r else r for r in rows]
 
 
 def v56_model(game, use_form=False):
     """One game through the same model + situational layer (used by the Live Next Goal DEMO replay)."""
-    return lstate.model(game,_v56_priors,use_form=use_form,situ=_v56_situ)
+    return injf.filter_live_result(lstate.model(game,_v56_priors,use_form=use_form,situ=_v56_situ), _np_injured)
 
 
 _v56_results=v56_slate_results()

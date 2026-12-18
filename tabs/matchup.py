@@ -68,6 +68,8 @@ try:
 except Exception:
     _mc_inj_names = set()
 def _mc_eligible(p):
+    if injf.is_record_injured(p, _np_injured):
+        return False
     name = slx.norm(p.get('Player') or p.get('player') or p.get('name') or p.get('Goalie'))
     team = str(p.get('Team') or p.get('team') or '').upper()
     return (name, team) not in _mc_inj_names and (name, '') not in _mc_inj_names
@@ -264,7 +266,8 @@ elif _game is not None:
             st.markdown(ui.section('Who scores most on him','Top shooters against each goalie · every club he has faced · this season and last','🎯','warn'),unsafe_allow_html=True)
             _v69_lbl=st.radio('Rank by',list(gboard.MODES),horizontal=True,key=f'v69_gb_by_{_game["key"]}')
             _v69_by=gboard.MODES.get(_v69_lbl,'goals')
-            v5.html_block(st,'<div class="gtgrid gbgrid">'+''.join(gboard.card(_v56_v['goalies'][_t],_t,_v69_d.get(_t),by=_v69_by) for _t in (_game['away'],_game['home']) if _v56_v['goalies'].get(_t))+'</div>')
+            _v69_filtered = injf.filter_goalie_board_data(_v69_d, _np_injured)
+            v5.html_block(st,'<div class="gtgrid gbgrid">'+''.join(gboard.card(_v56_v['goalies'][_t],_t,_v69_filtered.get(_t),by=_v69_by) for _t in (_game['away'],_game['home']) if _v56_v['goalies'].get(_t))+'</div>')
             st.caption(gboard.caption(list(_v69_d.values()),_v69_by))
     st.caption('Starter status comes only from the feeds (NHL boxscore starter flag once a game begins; ESPN probables pregame), cached 5 min. '
                'The leakiest-goalie card is team season stats and is never labelled the starter. Badges: Stats = top-20 Form; Numbers = ≥2 symbolic matches; '

@@ -161,7 +161,11 @@ if games:
             if not defensive:
                 st.warning('No opponent defensive context available. Form rankings are unadjusted.')
         if ranked:
-            st.session_state['signals_ranked'] = pd.DataFrame(ranked)
+            _res_raw_df = pd.DataFrame(ranked)
+            st.session_state['_signals_ranked_raw'] = _res_raw_df
+            st.session_state['_signals_ranked_raw_day'] = day
+            ranked = injf.filter_records(ranked, _np_injured)
+            st.session_state['signals_ranked'] = injf.filter_dataframe(_res_raw_df, _np_injured)
             st.session_state['signals_day'] = day
             st.session_state['v42_last_rank']={'key':_v42_key,'at':datetime.now(timezone.utc)}
             st.session_state['v42_needs_home_refresh']=True
@@ -342,6 +346,7 @@ if _intel is not None:
         st.warning(fgv.CAVEAT)
         _fg_recs=fgv.load_all()
         _fg_src,_fg_board=fgv.tonight_board(day,next((r for r in _fg_recs if r.get('day')==day),None),globals().get('_np_firstgoal'))
+        _fg_board=injf.filter_records(_fg_board,_np_injured)
         st.caption((_fg_src or 'No first-goal prices loaded')+' · '+fgv.accuracy_line(_fg_recs))
         if not _fg_board:
             st.info(globals().get('_np_firstgoal_error') or 'No verified first-goal prices returned for today. The provider may not cover this market or games yet.')

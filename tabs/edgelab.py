@@ -28,8 +28,9 @@ try:
     _ev_saved_paper = _evpaper.load(str(np_day))
     _ev_cards = _ev76.build_board((np_snapshot or {}).get('games') or globals().get('_games_num') or [],
                                   globals().get('_np_odds_scorers') or {},
-                                  _ev_saved_paper,
-                                  _ag_acc.load_entry(str(np_day)), datetime.now(timezone.utc))
+                                  injf.filter_paper_log(_ev_saved_paper, _np_injured),
+                                  injf.filter_accuracy_entry(_ag_acc.load_entry(str(np_day)), _np_injured),
+                                  datetime.now(timezone.utc))
     v5.html_block(getattr(st, '_st', st), _ev76.section_html(_ev_cards))
 except Exception as _ev_exc:
     st.caption(f'EV Intelligence is unavailable ({type(_ev_exc).__name__}). Other EdgeLab sections are unaffected.')
@@ -193,6 +194,7 @@ with st.expander('Tonight’s anytime-goal model'):
                                      _ag_acc.load_entry(np_day) if _ag_pat.get('status') == 'ok' else None)
         _ag_w = _ag.update_tonight(_ag_pat, _ag_trows) if _ag_pat.get('status') == 'ok' else {}
         _ag_preds, _ag_info = _ag.predict(_ag_trows, _ag_w, _ag_lv) if _ag_w else ([], {})
+        _ag_preds = injf.filter_records(_ag_preds, _np_injured)
         _ag_sc, _ag_shared = _ag.scorer_profile(_ag_trows)
         _ag_num_head, _ag_num_empty = '', None
         if _ag_num_on and _ag_preds:

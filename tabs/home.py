@@ -159,6 +159,7 @@ try:
         np_day, _nl_now, _nl_start, ptrack.started(_v56_results), _nl_saved, _nl_preview)
     if _nl_closed:
         _nl_card = _nl.home_results(_nl_card, _v56_pbp)
+    _nl_card = injf.filter_longshot_card(_nl_card, _np_injured)
     _v5_state['numbers_longshot_html'] = _nl.section_html(
         _nl_card, (np_snapshot or {}).get("games") or (), closed=_nl_closed)
 except (KeyError, ValueError, TypeError, OSError, IndexError):

@@ -124,6 +124,7 @@ import numbers_v58_ui as numv58
 import feature_flags_v58 as np_flags
 import edgelab_v58 as elv58
 import storylines_v58 as slx
+import injury_filter as injf
 import venue_v58 as vn
 import gem_match_v58 as gmx
 import gematria_log_v59 as gemlog
@@ -190,11 +191,15 @@ np_day=np_selected_date.isoformat()
 # Load the last completed, validated snapshot before any live NHL API calls.
 # Research uses the same session state so it does not recompute on each visit.
 np_snapshot=load_snapshot(np_day)
+_np_injured=injf.current_injured()
 with safe_section('Saved slate snapshot'):  # V6.1: a malformed snapshot shows a warning; tabs keep their own empty states
     if np_snapshot is not None:
         _previous=st.session_state.get('v44_snapshot_at')
         if _previous != (np_day, np_snapshot['updated_at']):
-            st.session_state['signals_ranked']=pd.DataFrame(np_snapshot['rankings'])
+            _raw_ranked=pd.DataFrame(np_snapshot['rankings'])
+            st.session_state['_signals_ranked_raw']=_raw_ranked
+            st.session_state['_signals_ranked_raw_day']=np_day
+            st.session_state['signals_ranked']=injf.filter_dataframe(_raw_ranked,_np_injured)
             st.session_state['signals_day']=np_day
             st.session_state['v44_snapshot_at']=(np_day,np_snapshot['updated_at'])
             st.session_state['v42_last_rank']={'key':(np_day,3,True),'at':datetime.now(timezone.utc),'snapshot':True}
@@ -202,6 +207,13 @@ with safe_section('Saved slate snapshot'):  # V6.1: a malformed snapshot shows a
                 st.session_state['history_v386']=pd.DataFrame(np_snapshot['history'])
                 st.session_state['history_v386_day']=np_day
                 st.session_state['history_v386_years']=3
+        if isinstance(np_snapshot.get('rankings'), list):
+            np_snapshot={**np_snapshot,'rankings':injf.filter_records(np_snapshot['rankings'],_np_injured)}
+if st.session_state.get('signals_day')==np_day:
+    if st.session_state.get('_signals_ranked_raw_day')==np_day and isinstance(st.session_state.get('_signals_ranked_raw'),pd.DataFrame):
+        st.session_state['signals_ranked']=injf.filter_dataframe(st.session_state['_signals_ranked_raw'],_np_injured)
+    elif isinstance(st.session_state.get('signals_ranked'),pd.DataFrame):
+        st.session_state['signals_ranked']=injf.filter_dataframe(st.session_state['signals_ranked'],_np_injured)
 
 # V7.8: create the original navigation before any shared odds/goalie calls.
 # The original eager rendering is a rollback option, including older Streamlit builds.
@@ -254,15 +266,19 @@ def schedule_cached(day):
     return get_schedule(day)
 
 @st.cache_data(ttl=1800, show_spinner=False, max_entries=256)
-def team_cached(team, day):
+def _team_cached_raw(team, day):
     return load_team(team, day, SEASON)
+
+def team_cached(team, day):
+    rows, errors = _team_cached_raw(team, day)
+    return injf.filter_records(rows, _np_injured), errors
 
 @st.cache_data(ttl=1800, show_spinner=False, max_entries=256)
 def defense_cached(team, day):
     return defense_summary(team, day, SEASON)
 
 @st.cache_data(ttl=1800, show_spinner=False, max_entries=64)
-def goalies_cached(teams, season):
+def _goalies_cached_raw(teams, season):
     """V5.4: NHL club-stats goalie rows for the given teams (parallel, cached 30 min). Never raises."""
     rows, errors = [], []
     teams = [t for t in dict.fromkeys(teams) if t]
@@ -276,6 +292,10 @@ def goalies_cached(teams, season):
             except Exception as exc:  # network/HTTP/JSON -> team shown as 'No data'
                 errors.append(f'{futures[f]}: {type(exc).__name__}')
     return rows, sorted(errors)
+
+def goalies_cached(teams, season):
+    rows, errors = _goalies_cached_raw(teams, season)
+    return injf.filter_goalies(rows, _np_injured), errors
 
 @st.cache_data(ttl=3 * 3600, show_spinner=False, max_entries=8)
 def situ_cached(day, season, parts, cutoff=None):
@@ -300,10 +320,14 @@ def xg_cached(season):
     return xgm.fetch(season)
 
 @st.cache_data(ttl=pgk.STARTER_TTL_SECONDS, show_spinner=False, max_entries=32)
-def starters_cached(day, games_key):
+def _starters_cached_raw(day, games_key):
     """V5.4: probable/confirmed starters, cached 5 min (pregame starters change slowly). Never raises."""
     games = [dict(zip(('key','game_id','away','home','status'), g)) for g in games_key]
     return pgk.fetch_starters(day, games)
+
+def starters_cached(day, games_key):
+    starters, errors, fetched_at = _starters_cached_raw(day, games_key)
+    return injf.filter_starters(starters, _np_injured), errors, fetched_at
 
 @st.cache_data(ttl=6 * 3600, show_spinner=False, max_entries=32)
 def v55_rosters_cached(teams):
@@ -543,6 +567,8 @@ if _np_key:
     try:
         st.session_state.pop('v61_odds_failover',None)
         _np_live_quotes,_np_live_warnings=np_live_odds_cached(_np_key,_np_regions,'player_goal_scorer_anytime',key_pool=_np_key_pool)
+        if 'injf' in globals() and '_np_injured' in globals():
+            _np_live_quotes=injf.filter_quotes(_np_live_quotes,_np_injured)
         _np_feed_status=dict(_np_live_quotes.attrs.get('feed_status') or {})
         if _np_feed_status.get('key_line'):
             st.session_state['v61_odds_failover']=_np_feed_status['key_line']
@@ -561,8 +587,10 @@ if _np_source in ('Automatic API','Combine both') and not _np_live_quotes.empty:
     _np_frames.append(_np_live_quotes)
     _np_quote_origins.extend(['provider']*len(_np_live_quotes))
 if _np_source in ('Uploaded CSV','Combine both') and isinstance(_np_csv_quotes,pd.DataFrame) and not _np_csv_quotes.empty:
-    _np_frames.append(_np_csv_quotes)
-    _np_quote_origins.extend(['csv']*len(_np_csv_quotes))
+    _np_csv_filtered=injf.filter_quotes(_np_csv_quotes,_np_injured) if ('injf' in globals() and '_np_injured' in globals()) else _np_csv_quotes
+    if not _np_csv_filtered.empty:
+        _np_frames.append(_np_csv_filtered)
+        _np_quote_origins.extend(['csv']*len(_np_csv_filtered))
 _np_shared_quotes=pd.concat(_np_frames,ignore_index=True) if _np_frames else pd.DataFrame()
 # EdgeLab-only provenance copy; shared/export quote schema remains unchanged.
 _np_edge_quotes=_np_shared_quotes.assign(_quote_origin=_np_quote_origins) if _np_frames else pd.DataFrame()
@@ -580,8 +608,12 @@ if not _np_shared_quotes.empty:
 # V5.9: Projected scorers (odds) - one shared data load for Home + Odds. Source order: the PropLine quotes above (same
 # 30-min cache, no extra requests) -> free ESPN DraftKings props (cached 30 min) -> empty state. Odds only, never the model.
 @st.cache_data(ttl=1800,show_spinner=False, max_entries=16)
-def np_espn_scorer_quotes(day, idx):
+def _np_espn_scorer_quotes_raw(day, idx):
     return oddsc.fetch_espn(day, idx)
+
+def np_espn_scorer_quotes(day, idx):
+    quotes, errs = _np_espn_scorer_quotes_raw(day, idx)
+    return injf.filter_records(quotes, _np_injured), errs
 
 # V6.2 odds board: free ESPN DraftKings game lines (one scoreboard request, 30 min), used by the board only when the
 # keyed feeds return no game line. Errors raise inside the cached body so they are not cached for 30 minutes.
@@ -602,8 +634,10 @@ def np_espn_lines(day):
 _np_odds_scorers=None
 if np_flags.show_odds_scorers(st.secrets):
     try:
-        _np_odds_scorers=oddsc.load(np_day,(np_snapshot or {}).get('games') or [],(np_snapshot or {}).get('rankings') or [],
-                                    _np_live_quotes,np_espn_scorer_quotes)
+        _np_odds_scorers=injf.filter_odds_scorers(
+            oddsc.load(np_day,(np_snapshot or {}).get('games') or [],(np_snapshot or {}).get('rankings') or [],
+                       _np_live_quotes,np_espn_scorer_quotes),
+            _np_injured)
     except Exception:  # never break Home / Odds
         _np_odds_scorers=None
 # V6.0: First Goal Intelligence (firstgoal_v60) - separate market board for Prediction Models + Research. Only with
@@ -631,6 +665,8 @@ if _np_key and _np_startup.needs_firstgoal(_np_render_tabs):
         if _np_firstgoal and _np_firstgoal.get('_refresh_error'):
             _np_firstgoal_error=_np_firstgoal['_refresh_error']
             _np_firstgoal=None
+        elif _np_firstgoal:
+            _np_firstgoal=injf.filter_firstgoal(_np_firstgoal,_np_injured)
     except (OddsFeedError,ValueError,KeyError,TypeError) as _exc:
         _np_firstgoal_error=str(_exc)
     except Exception as _exc:  # never break the app
