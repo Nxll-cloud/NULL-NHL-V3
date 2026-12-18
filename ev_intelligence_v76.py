@@ -307,15 +307,21 @@ def section_html(cards, *, demo=False):
         if c['watch']:
             content += '<div class="ev-empty"><b>Research only · not a qualifying estimate</b></div>'
             content += ''.join(_row(r, i + 1, True) for i, r in enumerate(c['watch']))
-        if not c.get('injury_verified'):
+        if c.get('lock_unavailable'):
+            content = ('<div class="ev-empty">Locked at game start · unavailable. No pregame EV Intelligence table was '
+                       'saved for this game, so no picks are shown.</div>')
+        elif not c.get('injury_verified'):
             note = ('Injury update pending · last verified exclusions retained.' if c.get('has_injury_report') else
                     'Injury update pending · no verified report yet; check player availability.')
             content = f'<div class="ev-empty">{note}</div>' + content
-        sections.append(f'<div class="ev-game"><div class="ev-gameheader"><b>{e(c["game"])}</b><small>{start}</small></div>{content}</div>')
+        lock = ''
+        if c.get('locked'):
+            lock = ' · 🔒 Locked at game start' + (' (from saved pregame data)' if c.get('lock_source') == 'saved' else '')
+        sections.append(f'<div class="ev-game"><div class="ev-gameheader"><b>{e(c["game"])}</b><small>{start}{lock}</small></div>{content}</div>')
     if not sections:
         sections = ['<div class="ev-empty">No upcoming games with a verified pregame start on this slate.</div>']
     return CSS + f'''<section class="ev76">
-      <div class="ev-head"><div><h2>EV Intelligence · Best per game</h2><p>{'Illustrative preview · fictional prices and players' if demo else 'Anytime goal · highest estimated return per unit · upcoming games only'}</p></div></div>
+      <div class="ev-head"><div><h2>EV Intelligence · Best per game</h2><p>{'Illustrative preview · fictional prices and players' if demo else 'Anytime goal · highest estimated return per unit · upcoming games, plus each started game locked as it stood at puck drop'}</p></div></div>
       <div class="ev-rules"><div class="ev-rule">14% fixed probability haircut</div><div class="ev-rule">Measured vig ≤ 14%</div><div class="ev-rule">Estimated EV ≥ 5%</div><div class="ev-rule">Top 3 / game</div><div class="ev-rule">Known injuries excluded</div></div>
       <p class="ev-note" style="margin:0 0 10px!important"><span class="ev-prob ev-prob-high">High ≥30%</span> <span class="ev-prob ev-prob-moderate">Moderate 20–&lt;30%</span> <span class="ev-prob ev-prob-low">Low &lt;20%</span> &nbsp; Model scoring likelihood, separate from EV.</p>
       <div class="ev-games">{''.join(sections)}</div>

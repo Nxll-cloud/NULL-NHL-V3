@@ -26,11 +26,12 @@ try:
     import ev_intelligence_v76 as _ev76
     import paper_log_v63 as _evpaper
     _ev_saved_paper = _evpaper.load(str(np_day))
-    _ev_cards = _ev76.build_board((np_snapshot or {}).get('games') or globals().get('_games_num') or [],
+    import ev_lock_v82 as _evlock
+    _ev_cards = _evlock.apply_locks((np_snapshot or {}).get('games') or globals().get('_games_num') or [],
                                   globals().get('_np_odds_scorers') or {},
                                   injf.filter_paper_log(_ev_saved_paper, _np_injured),
                                   injf.filter_accuracy_entry(_ag_acc.load_entry(str(np_day)), _np_injured),
-                                  datetime.now(timezone.utc))
+                                  datetime.now(timezone.utc), str(np_day))
     v5.html_block(getattr(st, '_st', st), _ev76.section_html(_ev_cards))
 except Exception as _ev_exc:
     st.caption(f'EV Intelligence is unavailable ({type(_ev_exc).__name__}). Other EdgeLab sections are unaffected.')
