@@ -293,7 +293,7 @@ CSS = """
 @media(prefers-color-scheme:dark){.ev76{--ev-green:#4ade80}.ev-prob-high{color:#86efac}.ev-prob-moderate{color:#fcd34d}}
 @media(max-width:830px){.ev-games{grid-template-columns:1fr}}
 @media(max-width:350px){.ev-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
-/* V8.7: a Numbers card EV badge links to #ev-pid-<pid>; highlight the targeted row without JavaScript. */
+/* V8.7: a Numbers card EV badge links to the row anchor (ev-pid- plus the player id); highlight the targeted row without JavaScript. */
 .ev76 .ev-row{scroll-margin-top:80px}
 .ev76 .ev-row:target{background:rgba(56,225,255,.12);box-shadow:inset 3px 0 0 #38e1ff,0 0 0 1px rgba(56,225,255,.45);border-radius:10px}
 </style>

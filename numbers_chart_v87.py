@@ -6,6 +6,7 @@ Streamlit's sanitised HTML (scripts and inline handlers are stripped there) on d
 """
 from __future__ import annotations
 
+import base64
 import html as _html
 import math
 from datetime import date
@@ -50,8 +51,9 @@ def _chart(games, season, mob):
     n = len(games)
     slot = pw / n
     bw = min(34 if mob else 56, slot * 0.52)
-    o = [f'<svg class="nx-svg{" nx-mob" if mob else " nx-desk"}" viewBox="0 0 {W} {H}" role="img" '
-         f'aria-label="Shots on goal and goals, last {n} games">']
+    label = f'Shots on goal and goals, last {n} games'
+    o = [f'<svg xmlns="http://www.w3.org/2000/svg" class="nx-svg{" nx-mob" if mob else " nx-desk"}" viewBox="0 0 {W} {H}" '
+         f'width="{W}" height="{H}" role="img" aria-label="{label}" font-family="Inter, Segoe UI, Arial, sans-serif">']
     step = 2 if top > 6 else 1
     for t in range(0, top + 1, step):
         yy = y(t)
@@ -102,7 +104,17 @@ def _chart(games, season, mob):
                      f'<text x="{W - R + 5}" y="{sy + 15:.1f}" font-size="9.5" fill="#c9a93f">season avg</text>')
     o.append(f'<line x1="{L}" x2="{W - R}" y1="{y(0):.1f}" y2="{y(0):.1f}" stroke="rgba(148,170,255,.35)" stroke-width="1"/>')
     o.append('</svg>')
-    return ''.join(o)
+    svg = ''.join(o)
+    # Streamlit's st.html sanitiser strips inline <svg>, so ship the chart as a data-URI image (same as v55_ui.sparkline).
+    b64 = base64.b64encode(svg.encode('utf-8')).decode('ascii')
+    cls = 'nx-svg nx-mob' if mob else 'nx-svg nx-desk'
+    return f'<img class="{cls}" src="data:image/svg+xml;base64,{b64}" alt="{_e(label)}" width="{W}" height="{H}" loading="lazy"/>'
+
+
+def decode_chart_images(fragment):
+    """Test helper: the SVG markup carried by the chart <img> data URIs in a fragment."""
+    import re
+    return [base64.b64decode(m).decode('utf-8') for m in re.findall(r'<img class="nx-svg[^"]*" src="data:image/svg\+xml;base64,([^"]+)"', fragment)]
 
 
 def panel_html(games, season_sog):

@@ -33,7 +33,7 @@ RECENT = {'games': {'11': G(5, 2, 3, 4, 3, goals=[1, 0, 0, 2, 0], road=(1, 3)), 
 
 def test_card_face_has_no_strip_or_meter_but_chart_toggle():
     h = ui.boards_html(_board(), 3, show_legend=False, recent=RECENT)
-    assert 'npr-sog' not in h and 'npr-effort' not in h and 'em-pill' not in h
+    assert 'npr-sog' not in h and 'npr-effort' not in h and 'em-gauge' not in h and 'em-spark' not in h  # V8.8: only the tier pill is back
     assert h.count('<details class="npx">') == 4 and h.count('<summary class="npx-sum"') == 4
     assert '<script' not in h and 'onclick' not in h
 
@@ -47,10 +47,15 @@ def test_puck_drop_effort_meter_kept():
 def test_chart_contents_and_fallback():
     h = nx.panel_html(RECENT['games']['11'], 2.22)
     assert 'nx-desk' in h and 'nx-mob' in h
-    assert '⚽ 1G' in h and '⚽ 2G' in h and '#ff5c95' in h          # goal games highlighted pink with tags
-    assert 'stroke-dasharray' in h and '2.22' in h                  # dashed season average
-    assert 'Dec 6' in h and '@BOS' in h                             # short date + opponent, @ road
-    assert '17 SOG' in h and '3 G' in h
+    svgs = nx.decode_chart_images(h)
+    assert len(svgs) == 2 and all(x.startswith('<svg') for x in svgs)
+    for h in svgs:
+        assert '⚽ 1G' in h and '⚽ 2G' in h and '#ff5c95' in h      # goal games highlighted pink with tags
+        assert 'stroke-dasharray' in h and '2.22' in h              # dashed season average
+        assert 'Dec 6' in h and '@BOS' in h                         # short date + opponent, @ road
+        assert '<rect' in h
+    h = nx.panel_html(RECENT['games']['11'], 2.22)
+    assert '17 SOG' in h and '3 G' in h  # summary header
     na = nx.panel_html(None, None)
     assert 'Recent shots unavailable' in na and '<svg' not in na
 

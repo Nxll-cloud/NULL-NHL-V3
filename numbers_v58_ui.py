@@ -332,6 +332,22 @@ def _recent_html(recent_sog, season_sog, show_recent):
         return ''
 
 
+def _effort_pill(recent_sog, season_sog):
+    """Compact Effort Meter tier pill (tier only: no gauge, sparkline or SOG strip) shown beside the score/tier label."""
+    try:
+        import recent_sog as _rs
+        m = _rs.compute_effort_meter(recent_sog, season_sog)
+        icon = (esc(m['icon']) + ' ') if m['icon'] else ''
+        tip = 'Effort Meter: last-5 shots per game vs season shots per game (display only)'
+        if m['tier'] != 'none' and m.get('pct') is not None:
+            pct = m['pct'] * 100
+            tip = f"Effort Meter: last 5 avg {m['l5_avg']:.2f} vs season {m['season']:.2f} SOG/G ({'+' if pct >= 0 else '−'}{abs(pct):.0f}%)"
+        return (f'<span class="npr-empill em-{m["tier"]}" title="{esc(tip)}">'
+                f'<span class="em-pill">{icon}{esc(m["label"])}</span></span>')
+    except Exception:
+        return ''
+
+
 def _chart_panel(recent_sog, season_sog):
     try:
         import numbers_chart_v87 as _nx
@@ -374,7 +390,8 @@ def player_row(p, rank=None, pos_tag='', overlay_reason=None, life_path=False, p
             + ('' if chart_on else _lp.column_html(p))
             + (meta if chart_on else f'<div class="npr-m">{match_chips(p)}</div>')
             + f'<div class="npr-s"><strong class="tn">{p["threat"]}</strong><small>{TIER_ICON.get(p["tier"], "")} {p["tier"]}'
-            + (f' · Eng {int(p["eng_total"])}' if p.get('eng_total') is not None else '') + '</small></div></li>')
+            + (f' · Eng {int(p["eng_total"])}' if p.get('eng_total') is not None else '') + '</small>'
+            + (_effort_pill(recent_sog, season_sog) if chart_on else '') + '</div></li>')
 
 
 def _recent_args(recent, p):

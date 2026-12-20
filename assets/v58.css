@@ -619,3 +619,21 @@
 .v55.v58-num .ngb .npr.npr-trim .mt-badge .mt-ico{color:#c4b5fd;font-size:1.05em;line-height:1}
 @container numbers-card (max-width:639.98px){.v55.v58-num .ngb .npr.npr-trim .ev-jump{font-size:10.5px}.v55.v58-num .ngb .npr.npr-trim .mt-badge{font-size:10px;padding:0 6px}}
 .ev76 .ev-row.ev-hit{background:rgba(56,225,255,.12);box-shadow:inset 3px 0 0 #38e1ff,0 0 0 1px rgba(56,225,255,.45);border-radius:10px}
+
+/* ===== V8.8 Numbers card fixes: ENG/RED/REV kept on the name line and readable; compact Effort tier pill beside the score; chart as data-URI image ===== */
+.v55.v58-num .ngb .npr.npr-trim .npr-nl .npr-name{flex:0 1 auto;max-width:100%}
+.v55.v58-num .ngb .npr.npr-trim .npr-roots,.v55.v58-num .ngb .npr.npr-trim .npr-roots-d{color:#b9c4e2}
+.v55.v58-num .ngb .npr.npr-trim .npr-roots .tn,.v55.v58-num .ngb .npr.npr-trim .npr-roots-d .tn{color:#cfd8f0}
+.v55.v58-num .ngb .npr.npr-trim img.nx-svg{display:block;width:100%;height:auto;max-width:720px}
+.v55.v58-num .ngb .npr.npr-trim img.nx-svg.nx-mob{display:none;max-width:420px}
+@container numbers-card (max-width:639.98px){
+  .v55.v58-num .ngb .npr.npr-trim img.nx-svg.nx-desk{display:none}
+  .v55.v58-num .ngb .npr.npr-trim img.nx-svg.nx-mob{display:block}
+}
+.v55.v58-num .ngb .npr.npr-trim .npr-s .npr-empill{display:inline-flex;margin-top:2px;max-width:100%}
+.v55.v58-num .ngb .npr.npr-trim .npr-s .em-pill{display:inline-flex;align-items:center;gap:3px;padding:0 6px;border-radius:999px;border:1px solid var(--line);font-weight:700;font-size:.62rem;line-height:1.5;white-space:nowrap;letter-spacing:.02em;opacity:.92}
+.v55.v58-num .ngb .npr.npr-trim .npr-s .npr-empill.em-heat .em-pill{color:#2ef2a0;border-color:rgba(46,242,160,.45);background:rgba(46,242,160,.07)}
+.v55.v58-num .ngb .npr.npr-trim .npr-s .npr-empill.em-steady .em-pill{color:#ffd24a;border-color:rgba(255,210,74,.42);background:rgba(255,210,74,.06)}
+.v55.v58-num .ngb .npr.npr-trim .npr-s .npr-empill.em-cool .em-pill{color:#9fc0f0;border-color:rgba(127,166,224,.45);background:rgba(127,166,224,.07)}
+.v55.v58-num .ngb .npr.npr-trim .npr-s .npr-empill.em-none .em-pill{color:var(--dim);border-style:dashed}
+@container numbers-card (max-width:639.98px){.v55.v58-num .ngb .npr.npr-trim .npr-s .em-pill{font-size:10px;padding:0 5px}}

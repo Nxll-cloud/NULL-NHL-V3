@@ -202,9 +202,13 @@ def test_player_row_unchanged_when_omitted():
 def test_player_row_renders_click_to_expand_chart_when_enabled():
     # V8.7: the always-visible Last 5 SOG strip + Effort Meter left the card face; the name opens the last-5 chart instead.
     h = ui.player_row(_p(), recent_sog=G(3, 2, 3, 4, 3, goals=[1, 0, 0, 2, 0]), season_sog=82 / 37, show_recent=True)
-    assert 'npr-sog' not in h and 'npr-effort' not in h
+    assert 'npr-sog' not in h and 'npr-effort' not in h and 'em-gauge' not in h
     assert '<details class="npx">' in h and '<summary class="npx-sum"' in h and 'nx-chev' in h
-    assert h.count('<svg class="nx-svg') == 2 and '⚽ 1G' in h and '⚽ 2G' in h and 'season avg' in h
+    import numbers_chart_v87 as nx
+    svgs = nx.decode_chart_images(h)
+    assert len(svgs) == 2 and '<svg' not in h          # V8.8: chart shipped as data-URI images (st.html strips inline SVG)
+    assert all('⚽ 1G' in x and '⚽ 2G' in x and 'avg' in x and 'stroke-dasharray' in x for x in svgs)
+    assert 'npr-empill' in h                            # V8.8: compact Effort tier pill restored beside the score
     na = ui.player_row(_p(), recent_sog=None, season_sog=None, show_recent=True)
     assert 'Recent shots unavailable' in na and 'npr-effort' not in na
 
