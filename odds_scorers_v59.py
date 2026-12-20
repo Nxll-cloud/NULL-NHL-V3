@@ -220,41 +220,10 @@ def apply_name_suffix(name, team=''):
     return (clean or str(name or '').strip()), (provided or suffix)
 
 
-# Full-name aliases observed in sportsbook feeds; do not rewrite other players'
-# first names just because they use a different transliteration.
-_NAME_VARIANTS = {
-    'brandt clark': 'brandt clarke',
-    'brandt brandt clark': 'brandt clarke',
-    'brandt brandt clarke': 'brandt clarke',
-    'jake trouba': 'jacob trouba',
-    'jake truba': 'jacob trouba',
-    'jacob truba': 'jacob trouba',
-    'theodore blueger': 'teddy blueger',
-    'theodores blueger': 'teddy blueger',
-    'teodors blugers': 'teddy blueger',
-    'teodors blueger': 'teddy blueger',
-    'nicholas paul': 'nick paul',
-    'dmitry voronkov': 'dmitri voronkov',
-    'janis moser': 'jj moser',
-    'janis jerome moser': 'jj moser',
-    'anton silayev': 'anton silaev',
-    'arseny gritsiuk': 'arseny gritsyuk',
-    'arseni gritsyuk': 'arseny gritsyuk',
-    'arseni gritsiuk': 'arseny gritsyuk',
-    'alexey protas': 'aliaksei protas',
-    'alexei protas': 'aliaksei protas',
-    'aleksey protas': 'aliaksei protas',
-    'aleksei protas': 'aliaksei protas',
-    'aliaksey protas': 'aliaksei protas',
-    'elias pettersson nils': 'elias nils pettersson',
-}
-_CANONICAL_NAMES = {
-    'brandt clarke': 'Brandt Clarke',
-    'jacob trouba': 'Jacob Trouba', 'teddy blueger': 'Teddy Blueger', 'nick paul': 'Nick Paul',
-    'dmitri voronkov': 'Dmitri Voronkov', 'jj moser': 'J.J. Moser',
-    'anton silaev': 'Anton Silaev', 'arseny gritsyuk': 'Arseny Gritsyuk',
-    'aliaksei protas': 'Aliaksei Protas', 'elias nils pettersson': 'Elias Nils Pettersson',
-}
+# V8.3: the alias / canonical lookup tables live in player_names (one canonical name module); re-exported here.
+import player_names as pnames
+_NAME_VARIANTS = pnames.NAME_VARIANTS
+_CANONICAL_NAMES = pnames.CANONICAL_NAMES
 
 
 def norm_name(n):
@@ -270,14 +239,7 @@ def _norm_name_str(n):
 
 
 def _norm_name(n):
-    s, _ = split_name_suffix(n)
-    s = s.translate(str.maketrans({'’': "'", '‘': "'", '‐': '-', '‑': '-', 'Ł': 'L', 'ł': 'l', 'Ø': 'O', 'ø': 'o'}))
-    s = unicodedata.normalize('NFKD', s).encode('ascii', 'ignore').decode().lower()
-    # Collapse spaced initials (J. T. Miller / J T Miller) without consuming the surname.
-    s = re.sub(r'^([a-z])\.?\s+([a-z])\.?(?=\s+\S)', r'\1\2', s)
-    s = re.sub(r'[^a-z ]', '', s.replace('-', ' '))
-    key = ' '.join(s.split())
-    return _NAME_VARIANTS.get(key, key)
+    return pnames._match_key(n)
 
 
 def book_player_name(raw, *, jersey=None, player_id=None, position=None):
@@ -291,7 +253,7 @@ def book_player_name(raw, *, jersey=None, player_id=None, position=None):
     if key == 'elias nils pettersson':
         return 'Elias Nils Pettersson'
     if key != 'elias pettersson':
-        return name
+        return pnames.display_spelling(name) if key in pnames.DISPLAY_RESPELL_KEYS else name
     number = str(suffix_number if suffix_number is not None else jersey).removesuffix('.0')
     pid = str(player_id).removesuffix('.0')
     pos = str(position).upper()
@@ -361,7 +323,8 @@ def display_name(*names):
     def score(n):
         return (sum(ord(c) > 127 for c in n), n.count('.'), len(n), n)
     shown = max(opts, key=score)
-    return _CANONICAL_NAMES.get(norm_name(shown), shown)
+    shown = _CANONICAL_NAMES.get(norm_name(shown), shown)
+    return pnames.display_spelling(shown)
 
 
 # ------------------------------------------------------------------------------------------------ aggregation

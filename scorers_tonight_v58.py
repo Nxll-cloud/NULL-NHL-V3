@@ -13,6 +13,7 @@ ranking or a pick: it only decorates player entries with a goal-light badge.
 import html as _html
 import re
 import unicodedata
+import player_names
 
 STATE_KEY = 'v58_scorers'
 COL = '🚨 Tonight'
@@ -23,7 +24,8 @@ _STR = {'PP': 'PPG', 'SH': 'SHG', 'EN': 'ENG'}
 
 def norm(name):
     s = unicodedata.normalize('NFKD', str(name or '')).encode('ascii', 'ignore').decode().lower()
-    return re.sub(r'[^a-z]+', ' ', s).strip()
+    # V8.3: resolve known player spelling variants through the shared player_names lookup table.
+    return player_names.resolve_key(re.sub(r'[^a-z]+', ' ', s).strip())
 
 
 def _pid(v):

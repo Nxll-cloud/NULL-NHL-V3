@@ -15,6 +15,7 @@ import re
 import threading
 import time
 import unicodedata
+import player_names
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
 from functools import lru_cache
@@ -56,7 +57,8 @@ COUNTRY = {'CAN': 'CA', 'USA': 'US'}
 
 def norm(s):
     s = unicodedata.normalize('NFKD', str(s or '')).encode('ascii', 'ignore').decode().lower()
-    return re.sub(r'[^a-z0-9]+', ' ', s).strip()
+    # V8.3: resolve known player spelling variants (e.g. voice-mishear and 'ue' spellings of Tim Stuetzle).
+    return player_names.resolve_key(re.sub(r'[^a-z0-9]+', ' ', s).strip())
 
 
 _NAME_TO_ABBR = {norm(v): k for k, v in TEAM_NAMES.items()}

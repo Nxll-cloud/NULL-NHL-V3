@@ -4,6 +4,7 @@ from functools import lru_cache
 from html import escape
 import re
 import unicodedata
+import player_names
 from zoneinfo import ZoneInfo
 import pandas as pd
 from matchup_center_v54 import TEAM_NAMES
@@ -40,7 +41,8 @@ def name_key(value):
 def _name_key_str(value):
     v = unicodedata.normalize('NFKD', text(value)).casefold()
     v = ''.join(c for c in v if not unicodedata.combining(c))
-    return ' '.join(re.findall(r'[a-z]+', v))
+    # V8.3: resolve known player spelling variants through the shared player_names lookup table.
+    return player_names.resolve_key(' '.join(re.findall(r'[a-z]+', v)))
 
 
 def ident(value):

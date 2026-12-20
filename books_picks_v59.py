@@ -32,6 +32,7 @@ from pathlib import Path
 
 import accuracy_v58 as acc
 import odds_scorers_v59 as oddsc
+import player_names as pnames
 
 HERE = Path(__file__).resolve().parent
 ROOT = Path(os.environ.get('PLAYBOOK_BOOKS_DIR') or HERE / 'snapshots' / 'accuracy_books')   # env override: tests only
@@ -242,7 +243,7 @@ def tonight_rows(day, rec=None, live=None, *, pregame=False):
         sh = ' · '.join(f'{oddsc.BOOK_SHORT.get(b, b)} {oddsc.price_label(a)}' for b, a in (r.get('books') or {}).items())
         g = gap(r)
         extra = f' · range {oddsc.price_label(g["worst"]["american"])} to {oddsc.price_label(g["best"]["american"])}' if g else ''
-        out.append({'rank': i, 'pid': _pid(r['pid']), 'name': r['player'], 'team': r.get('team'), 'pos': r.get('position') or '',
+        out.append({'rank': i, 'pid': _pid(r['pid']), 'name': pnames.canonical_for_id(r['pid'], r['player']), 'team': r.get('team'), 'pos': r.get('position') or '',
                     'stat': f'{100 * r["consensus"]:.1f}%',
                     'layers': f'{r["n_books"]} book{"s" if r["n_books"] != 1 else ""}: {sh}{extra}'})
     return {'source': src, 'rows': out}
