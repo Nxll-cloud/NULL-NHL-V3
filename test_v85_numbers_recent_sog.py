@@ -199,12 +199,14 @@ def test_player_row_unchanged_when_omitted():
     assert 'npr-sog' not in h and 'npr-effort' not in h
 
 
-def test_player_row_renders_strip_and_meter_when_enabled():
+def test_player_row_renders_click_to_expand_chart_when_enabled():
+    # V8.7: the always-visible Last 5 SOG strip + Effort Meter left the card face; the name opens the last-5 chart instead.
     h = ui.player_row(_p(), recent_sog=G(3, 2, 3, 4, 3, goals=[1, 0, 0, 2, 0]), season_sog=82 / 37, show_recent=True)
-    assert 'npr-sog' in h and 'npr-effort' in h and 'Heating Up' in h
-    assert h.index('npr-sog') < h.index('npr-lpcol')
+    assert 'npr-sog' not in h and 'npr-effort' not in h
+    assert '<details class="npx">' in h and '<summary class="npx-sum"' in h and 'nx-chev' in h
+    assert h.count('<svg class="nx-svg') == 2 and '⚽ 1G' in h and '⚽ 2G' in h and 'season avg' in h
     na = ui.player_row(_p(), recent_sog=None, season_sog=None, show_recent=True)
-    assert 'recent shots unavailable' in na and 'No trend' in na
+    assert 'Recent shots unavailable' in na and 'npr-effort' not in na
 
 
 def _board():
@@ -223,34 +225,10 @@ def test_boards_html_recent_is_display_only():
     assert 'npr-sog' not in base
     recent = {'games': {'11': G(3, 2, 3, 4, 3), '12': None}, 'season': {'11': 2.22, '12': 1.0}}
     new = ui.boards_html(b, 3, show_legend=False, recent=recent)
-    assert new.count('class="npr-sog') == 4 and new.count('class="npr-effort') == 4
-    assert 'recent shots unavailable' in new
-    strip = lambda h: re.sub(r'<div class="npr-(sog|effort).*?</div>', '', h)
-    # remove nested strip/meter divs fully
-    def drop(h):
-        out, i = [], 0
-        while True:
-            j = h.find('<div class="npr-sog', i)
-            k = h.find('<div class="npr-effort', i)
-            starts = [x for x in (j, k) if x >= 0]
-            if not starts:
-                out.append(h[i:]); break
-            s0 = min(starts)
-            out.append(h[i:s0])
-            depth, e = 0, s0
-            while True:
-                no, nc = h.find('<div', e + 1), h.find('</div>', e + 1)
-                if no != -1 and no < nc:
-                    depth += 1; e = no
-                else:
-                    if depth == 0:
-                        e = nc + 6; break
-                    depth -= 1; e = nc
-            i = e
-        return ''.join(out)
-    assert drop(new) == base
+    assert 'class="npr-sog' not in new and 'class="npr-effort' not in new
+    assert new.count('<details class="npx">') == 4
+    assert 'Recent shots unavailable' in new
     assert re.findall(r'npr-s"><strong class="tn">(\d+)', new) == re.findall(r'npr-s"><strong class="tn">(\d+)', base)
-    assert re.findall(r'npr-name">([^<]+)', new) == re.findall(r'npr-name">([^<]+)', base)
     assert ('pk1' in new) == ('pk1' in base)
     assert [p['player_id'] for p in ui.displayed_players(b)] == ['11', '12', '13', '14']
 

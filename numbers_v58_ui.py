@@ -322,7 +322,7 @@ import numbers_player_context as _cards_context
 
 
 def _recent_html(recent_sog, season_sog, show_recent):
-    """V8.5: Last 5 SOG strip + Effort Meter (display only). Off unless the By Game board asks for it."""
+    """V8.5 strip + meter kept for compatibility; V8.7 By Game cards no longer show them on the card face."""
     if not show_recent and recent_sog is None:
         return ''
     try:
@@ -332,20 +332,48 @@ def _recent_html(recent_sog, season_sog, show_recent):
         return ''
 
 
+def _chart_panel(recent_sog, season_sog):
+    try:
+        import numbers_chart_v87 as _nx
+        return _nx.panel_html(recent_sog, season_sog)
+    except Exception:
+        return ('<div class="nx-hd"><span class="nx-t">Last 5 games</span></div>'
+                '<p class="nx-na">Recent shots unavailable — no game log to chart yet.</p>')
+
+
 def player_row(p, rank=None, pos_tag='', overlay_reason=None, life_path=False, player_context=(), pp_badge="",
-            recent_sog=None, season_sog=None, show_recent=False):
+            recent_sog=None, season_sog=None, show_recent=False, badges=''):
+    """V8.7 trimmed By Game card: the name is a native <details>/<summary> toggle that opens the last-5 chart.
+    The always-visible Last 5 SOG strip and Effort Meter are no longer rendered on the card face."""
     import lifepath_v61 as _lp
     v = p.get('values') or {}
     roots = ' · '.join(f'{short} {v.get(field, "—")}' for _, field, short in METHOD_FIELD)
     pk = f' {PICK_LABEL[rank][2]}' if rank in PICK_LABEL else ''
-    # life_path is kept for call-site compatibility; the Life Path column is always shown (no duplicate inline tag).
-    return (f'<li class="npr t-{p["tier"]}{pk}" style="--c:{p["colour"]}"><span class="npr-ring" style="--to:{p["threat"] * 3.6:.0f}deg" title="Threat {p["threat"]}/100">'
+    roots_html = f'<small class="npr-roots">{esc(p["team"])} · <span class="tn">{esc(roots)}</span></small>'
+    name = (f'<span class="npr-name">{esc(p["player"])}<span class="nx-chev" aria-hidden="true">▸</span></span>')
+    extra = (pp_badge + (f'<small class="npr-overlay">Overlay match · {esc(overlay_reason)}</small>' if overlay_reason else '')
+             + _cards_context.html(player_context))
+    chart_on = bool(show_recent) or recent_sog is not None
+    summary_tail = roots_html.replace('class="npr-roots"', 'class="npr-roots-d"')
+    badges_d = f'<span class="npr-badges npr-badges-d">{badges}</span>' if badges else ''
+    badges_m = f'<span class="npr-badges npr-badges-m">{badges}</span>' if badges else ''
+    if chart_on:
+        head = (f'<details class="npx"><summary class="npx-sum" title="Show last 5 games: shots and goals">'
+                f'<span class="npr-nl">{name}{_jersey_tag(p)}{pos_tag}{pick_badge(rank)}{summary_tail}</span></summary>'
+                '</details>'
+                + f'<div class="nx-panel">{_chart_panel(recent_sog, season_sog)}</div>' + badges_d)
+    else:
+        head = (f'<span class="npr-nl"><b class="npr-name">{esc(p["player"])}</b>{_jersey_tag(p)}{pos_tag}{pick_badge(rank)}</span>'
+                f'{roots_html}')
+    meta = (f'<div class="npr-meta">{_lp.column_html(p)}'
+            + roots_html.replace('class="npr-roots"', 'class="npr-roots npr-roots-m"')
+            + f'<div class="npr-m">{match_chips(p)}</div>{badges_m}</div>')
+    return (f'<li class="npr t-{p["tier"]}{pk} npr-trim" style="--c:{p["colour"]}"><span class="npr-ring" style="--to:{p["threat"] * 3.6:.0f}deg" title="Threat {p["threat"]}/100">'
             f'<span>{TIER_ICON.get(p["tier"], "")}</span></span>'
-            f'<div class="npr-id"><span class="npr-nl"><b class="npr-name">{esc(p["player"])}</b>{_jersey_tag(p)}{pos_tag}{pick_badge(rank)}</span><small>{esc(p["team"])} · <span class="tn">{esc(roots)}</span></small>'
-            + pp_badge + (f'<small class="npr-overlay">Overlay match · {esc(overlay_reason)}</small>' if overlay_reason else '') + _cards_context.html(player_context) + _recent_html(recent_sog, season_sog, show_recent) + '</div>'
-            + _lp.column_html(p) +
-            f'<div class="npr-m">{match_chips(p)}</div>'
-            f'<div class="npr-s"><strong class="tn">{p["threat"]}</strong><small>{TIER_ICON.get(p["tier"], "")} {p["tier"]}'
+            f'<div class="npr-id">{head}{extra}</div>'
+            + ('' if chart_on else _lp.column_html(p))
+            + (meta if chart_on else f'<div class="npr-m">{match_chips(p)}</div>')
+            + f'<div class="npr-s"><strong class="tn">{p["threat"]}</strong><small>{TIER_ICON.get(p["tier"], "")} {p["tier"]}'
             + (f' · Eng {int(p["eng_total"])}' if p.get('eng_total') is not None else '') + '</small></div></li>')
 
 
@@ -372,8 +400,20 @@ def displayed_players(boards, model_p=None, pin=True, overlay=False, lifepath=No
     return out
 
 
+def _badge_html(badges, g, p):
+    """V8.7: EV Intelligence + Matchup Top Threat badges for one row; '' when badges is None or nothing qualifies."""
+    if not badges:
+        return ''
+    try:
+        import numbers_badges_v87 as _nb
+        pid = _nb.pid_key(p.get('player_id'))
+        return _nb.badges_for(pid, badges.get('ev'), _nb.is_top_threat(badges.get('threat'), g, p))
+    except Exception:
+        return ''
+
+
 def game_board(board, day_num, ranks=None, pin=True, pmap=None, overlay=False, lifepath=None, player_context=None, pp=None,
-               recent=None):
+               recent=None, badges=None):
     g = board['game']
     a, h = g['away'], g['home']
     when = v5.et_time(g.get('start')) if g.get('start') else ''
@@ -395,14 +435,14 @@ def game_board(board, day_num, ranks=None, pin=True, pmap=None, overlay=False, l
         players = [p for p in players if _row_reason(p, overlay, lifepath) is not None]
         rows = ''.join(player_row(p, ranks.get(_pkey(p)), _pos.tag_for(pmap, p.get('player_id'), p.get('team'), p.get('player'), p) if pmap is not None else '',
                                   _row_reason(p, overlay, lifepath), life_path=True,
-                                  player_context=_cards_context.for_player(player_context, g, p), pp_badge=pp_tag(p), **_recent_args(recent, p)) for p in players)
+                                  player_context=_cards_context.for_player(player_context, g, p), pp_badge=pp_tag(p), badges=_badge_html(badges, g, p), **_recent_args(recent, p)) for p in players)
         overlay = overlay or lifepath   # truthy: empty-state and summary text use the overlay wording
     else:
         if overlay:
             players = [p for p in players if _overlay_reason(p, overlay) is not None]
         rows = ''.join(player_row(p, ranks.get(_pkey(p)), _pos.tag_for(pmap, p.get('player_id'), p.get('team'), p.get('player'), p) if pmap is not None else '',
                                   _overlay_reason(p, overlay) if overlay else None,
-                                  player_context=_cards_context.for_player(player_context, g, p), pp_badge=pp_tag(p), **_recent_args(recent, p)) for p in players)
+                                  player_context=_cards_context.for_player(player_context, g, p), pp_badge=pp_tag(p), badges=_badge_html(badges, g, p), **_recent_args(recent, p)) for p in players)
     rows = rows or ('<li class="npr none">0 overlay matches in the current selection.</li>' if overlay else '<li class="npr none">No ranked players.</li>')
     effect = (f'<p class="npr-overlay-summary">Overlay ON · {len(players)} of {baseline_count} current selections shown</p>' if overlay else '')
     return (f'<section class="sec ngb{" ahit" if board["arena_hit"] else ""}"><header class="ngb-h">{v5.logo(a, "tl")}<h4>{esc(a)} <span>@</span> {esc(h)}</h4>{v5.logo(h, "tl")}'
@@ -412,7 +452,7 @@ def game_board(board, day_num, ranks=None, pin=True, pmap=None, overlay=False, l
 
 
 def boards_html(boards, day_num, model_p=None, pin=True, pmap=None, overlay=False, lifepath=None, *, show_legend=True, player_context=None, pp=None,
-                recent=None):
+                recent=None, badges=None):
     """Legend + every game board. Each team's TOP PICK / RUNNER-UP comes from all lists on the page (every board).
     overlay: False/[] = baseline; True = original 4,10,0,9,3,6 root rule; list of daily registry entries = union filter.
     Every player row includes a compact Life Path column (display only; ranking and badges are unchanged)."""
@@ -426,8 +466,8 @@ def boards_html(boards, day_num, model_p=None, pin=True, pmap=None, overlay=Fals
         head += _cards_context.CSS
     if lifepath:   # t210: Life Path overlay on: filter + attribution; the Life Path column is always present
         return (head + '<div class="nbgrid ngrid">'
-                + ''.join(game_board(b, day_num, ranks, pin, pmap, overlay, lifepath, player_context, pp, recent) for b in boards) + '</div>')
-    return head + '<div class="nbgrid ngrid">' + ''.join(game_board(b, day_num, ranks, pin, pmap, overlay, player_context=player_context, pp=pp, recent=recent) for b in boards) + '</div>'
+                + ''.join(game_board(b, day_num, ranks, pin, pmap, overlay, lifepath, player_context, pp, recent, badges) for b in boards) + '</div>')
+    return head + '<div class="nbgrid ngrid">' + ''.join(game_board(b, day_num, ranks, pin, pmap, overlay, player_context=player_context, pp=pp, recent=recent, badges=badges) for b in boards) + '</div>'
 
 
 LP_STYLE = ('<style>.npr-lp{color:#d9caff;font-weight:700;font-size:.74em;margin-left:6px;white-space:nowrap;'

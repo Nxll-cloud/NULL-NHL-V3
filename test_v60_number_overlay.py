@@ -113,4 +113,4 @@ st.markdown(nv.boards_html(boards,9,overlay=on),unsafe_allow_html=True)
 
 
 # Byte-for-byte baseline generated from the original committed renderer (14876ae), same fixture.
-BASELINE_HASH = 'd5bef9a6a7419bea50b4ac7e55e0b78d77aaca3fc573d500ad2f7b018f3a3f7a'
+BASELINE_HASH = 'c596e1cc9bd51cbbdd76b99008c2e0934fdb3ab6faa4ad5b290e6619cb907343'  # V8.7 trimmed By Game cards (was d5bef9a6...)

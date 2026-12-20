@@ -245,7 +245,9 @@ def _row(r, i, watch=False):
               'ESTIMATED EDGE' if r.get('injury_ok') else 'INJURY UPDATE PENDING')
     market_label = 'Other books’ fair estimate' if r['independent_reference'] else 'Single-book fair estimate'
     band, band_label = likelihood_band(r['model'])
-    return f'''<div class="ev-row">
+    _pid = valid_pid(r.get('pid'))
+    _anchor = f' id="ev-pid-{e(_pid)}" data-pid="{e(_pid)}"' if _pid else ''
+    return f'''<div class="ev-row"{_anchor}>
       <div class="ev-identity"><div class="ev-rank">{i}</div><div><strong>{e(str(r['name']))}</strong><small>{e(r['team'])} · {e(r['model_source'])}</small></div>
       <div class="ev-tag {'ev-muted' if watch or not r.get('injury_ok') else 'ev-green'}">{status}</div></div>
       <div class="ev-metrics">
@@ -291,7 +293,11 @@ CSS = """
 @media(prefers-color-scheme:dark){.ev76{--ev-green:#4ade80}.ev-prob-high{color:#86efac}.ev-prob-moderate{color:#fcd34d}}
 @media(max-width:830px){.ev-games{grid-template-columns:1fr}}
 @media(max-width:350px){.ev-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
-</style>"""
+/* V8.7: a Numbers card EV badge links to #ev-pid-<pid>; highlight the targeted row without JavaScript. */
+.ev76 .ev-row{scroll-margin-top:80px}
+.ev76 .ev-row:target{background:rgba(56,225,255,.12);box-shadow:inset 3px 0 0 #38e1ff,0 0 0 1px rgba(56,225,255,.45);border-radius:10px}
+</style>
+"""
 
 
 def section_html(cards, *, demo=False):

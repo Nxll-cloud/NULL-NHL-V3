@@ -48,6 +48,22 @@
       if (++tries !== 25) setTimeout(seek, 120); else tab.scrollIntoView({block: 'start'});
     })();
   });
+  // V8.7: Numbers EV badge -> open the EdgeLab tab (EV Intelligence) and scroll to / highlight that player's EV row.
+  document.addEventListener('click', function(ev){
+    var a = ev.target && ev.target.closest ? ev.target.closest('a[data-evjump]') : null; if (!a) return;
+    var want = a.dataset.evjump, tabTxt = a.dataset.tab || 'EdgeLab', tab = null;
+    document.querySelectorAll('[data-testid=stTabs] [role=tab]').forEach(function(b){ if (!tab && b.textContent.indexOf(tabTxt) !== -1) tab = b; });
+    if (!tab) return;
+    ev.preventDefault();
+    try { if (history.replaceState) history.replaceState(null, '', '#' + want); } catch (e) {}
+    tab.click();
+    var tries = 0;
+    (function seek(){
+      var hit = document.getElementById(want);
+      if (hit && hit.getClientRects().length) { hit.scrollIntoView({behavior: reduce ? 'auto' : 'smooth', block: 'center'}); hit.classList.add('ev-hit'); setTimeout(function(){ hit.classList.remove('ev-hit'); }, 2600); return; }
+      if (++tries !== 40) setTimeout(seek, 150);
+    })();
+  }, true);
   // V5.9: Home Live next goal strip -> open the Live Next Goal tab (same native st.tabs button click as the threat badges).
   function openTab(s){
     var txt = s.dataset.ngtab || 'Live Next Goal', tab = null;

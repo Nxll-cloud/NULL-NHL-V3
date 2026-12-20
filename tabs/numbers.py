@@ -196,8 +196,14 @@ if _analyses:
                     _num_recent={'games':_num_rs.fetch_recent_sog_batch(_num_ids,SEASON,np_day,getter=_num_rq.get),'season':_num_season}
                 except Exception:
                     _num_recent={'games':{},'season':{}}
+                # V8.7: EV Intelligence (High/Moderate model band) + Matchup Top Threat badges; display only, fail open.
+                try:
+                    import numbers_badges_v87 as _num_badges
+                    _num_badge_data=_num_badges.collect(globals())
+                except Exception:
+                    _num_badge_data=None
                 _num_boards_html=_num_partial(numv58.boards_html,
-                                             overlay=_num_sel,lifepath=_num_lp_sel,show_legend=False,player_context=_num_player_context,pp=_num_pp_index,recent=_num_recent)
+                                             overlay=_num_sel,lifepath=_num_lp_sel,show_legend=False,player_context=_num_player_context,pp=_num_pp_index,recent=_num_recent,badges=_num_badge_data)
                 _num_board_html=_num_boards_html(_nb_boards,_day_num,_nb_mp,pmap=_num_pmap)
                 v5.html_block(st,_num_board_html,extra_class='v58-num')
         elif _num_view=='Games':

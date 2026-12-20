@@ -68,8 +68,8 @@ def test_badges_rows_and_pinning():
     assert [p['player'] for p in nv.pin_board(players, allp, ranks, pin=False)][:3] == ['C', 'A', 'D']   # sort active: highlight only
     r1 = nv.player_row(_p(1, 'A', 'BOS', 40), 1)
     r2 = nv.player_row(_p(2, 'B', 'BOS', 30), 2)
-    assert 'class="npr t-hot pk1"' in r1 and '★ TOP PICK' in r1 and 'npk pk1' in r1
-    assert 'class="npr t-hot pk2"' in r2 and '☆ RUNNER-UP' in r2 and 'npk pk2' in r2
+    assert 'class="npr t-hot pk1 npr-trim"' in r1 and '★ TOP PICK' in r1 and 'npk pk1' in r1
+    assert 'class="npr t-hot pk2 npr-trim"' in r2 and '☆ RUNNER-UP' in r2 and 'npk pk2' in r2
     assert 'npk' not in nv.player_row(_p(3, 'C', 'BOS', 20), None)
 
 
@@ -124,10 +124,10 @@ def test_track_record_flag_on(monkeypatch, tmp_path):
 
 def test_numbers_app_one_pick_and_runner_up_per_team(app_off):
     html = _md(_tab(app_off, '🔮 Numbers'))
-    rows = re.findall(r'<li class="npr t-\w+( pk[12])?"[^>]*>.*?</li>', html, flags=re.S)
+    rows = re.findall(r'<li class="npr t-\w+( pk[12])?(?: npr-trim)?"[^>]*>.*?</li>', html, flags=re.S)
     assert rows
     per = {}
-    for m in re.finditer(r'<li class="npr t-\w+ (pk[12])".*?<small>([A-Z]{3}) ·', html, flags=re.S):
+    for m in re.finditer(r'<li class="npr t-\w+ (pk[12])[^"]*".*?<small[^>]*>([A-Z]{3}) ·', html, flags=re.S):
         per.setdefault(m.group(2), []).append(m.group(1))
     assert per and set(per) <= {'NSH', 'BOS', 'NYR', 'TOR', 'SJS', 'OTT'}
     for team, got in per.items():
