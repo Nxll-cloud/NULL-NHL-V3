@@ -79,8 +79,12 @@ with _num_primary:
 with _num_primary:
     if _analyses and _nb_ok:
         import puck_drop_overlaps as _pdo
+        def _pdo_recent(_ids):   # V8.6: Effort Meter on puck-drop overlap cards; same recent_sog cache as By Game (no duplicate fetches)
+            import recent_sog as _pdo_rs
+            import requests as _pdo_rq
+            return _pdo_rs.prefetch(_ids, _nb_ranked, SEASON, np_day, getter=_pdo_rq.get)
         _pdo.render(st, np_day, _gm_targets, getattr(globals().get('_sl_job'), 'result', None) or {},
-                    numboard, numv58, globals().get('_v56_results') or [])
+                    numboard, numv58, globals().get('_v56_results') or [], recent=_pdo_recent)
     elif _analyses:
         st.caption('Puck-drop overlaps: load the slate snapshot first.')
 

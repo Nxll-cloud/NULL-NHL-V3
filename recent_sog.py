@@ -265,6 +265,38 @@ def meter_html(games, season_sog):
             f'<span class="em-l">Effort</span>{gauge}{spark}{pill}{rest}</div>')
 
 
+def season_map(rankings):
+    """{pid: season SOG/G} from a rankings DataFrame / list of row dicts (first row per player wins). Never raises."""
+    out = {}
+    try:
+        rows = rankings.to_dict('records') if hasattr(rankings, 'to_dict') else list(rankings or [])
+        for r in rows:
+            if isinstance(r, dict):
+                out.setdefault(pid_key(r.get('Player ID')), season_rate(r))
+    except Exception:
+        pass
+    return out
+
+
+def prefetch(player_ids, rankings, season, slate_day, getter=None, max_workers=8, cache=None):
+    """{'games': {pid: [...] | None}, 'season': {pid: rate}} for any tab. Shares the module cache with the Numbers By Game
+    rows, so a player already fetched there (same season + slate day) costs no second request. Never raises."""
+    try:
+        games = fetch_recent_sog_batch(player_ids, season, slate_day, max_workers=max_workers, getter=getter, cache=cache)
+    except Exception:
+        games = {}
+    return {'games': games, 'season': season_map(rankings)}
+
+
+def pdo_meter_html(pid, recent):
+    """V8.6 puck-drop overlap card: the same Effort Meter (gauge + sparkline + tier pill) for one player.
+    recent=None -> '' (feature off, card unchanged). A missing player / failed fetch renders the 'No trend' meter."""
+    if recent is None:
+        return ''
+    k = pid_key(pid)
+    return meter_html((recent.get('games') or {}).get(k), (recent.get('season') or {}).get(k))
+
+
 def row_html(games, season_sog):
     """Strip + meter for one Numbers row."""
     return strip_html(games) + meter_html(games, season_sog)

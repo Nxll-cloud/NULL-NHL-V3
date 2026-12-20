@@ -194,3 +194,11 @@
   .v58-num .em-pill{font-size:12px}
   .v58-num .em-gauge{width:96px}
 }
+
+/* V8.6 puck-drop overlap Effort Meter on phones/tablets: compact, wraps inside the card. */
+@media (max-width:1279.98px){
+  .pdo .npr-effort{font-size:12px}
+  .pdo .em-pill{font-size:11.5px}
+  .pdo .em-gauge{width:64px}
+  .pdo .em-l{display:none}
+}

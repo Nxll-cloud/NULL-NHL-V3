@@ -24,7 +24,11 @@ def clock(day,start):
 def path(ns):
     return '→'.join(map(str,ns))
 
-def render(st,day,targets,story,board,ui,results):
+MAX_EFFORT=120   # V8.6: most meters (= NHL game-log fetches) per render; later cards simply omit the meter
+
+def render(st,day,targets,story,board,ui,results,recent=None):
+    """recent=None keeps the section byte-identical. recent may be a {'games','season'} dict or a callable(ids)->that dict
+    (V8.6 Effort Meter on each card; display only, never changes which players match, their lines, order or counts)."""
     st.subheader('Puck-drop overlaps')
     st.caption('GEM · name gematria | LP · Life Path | # · jersey | H · birthplace within 300 km | MS · milestone | N1/N2 · Numbers top pick/runner-up; D/A/T/J · day/arena/team/jersey.')
     st.caption('Clock = digit sum of slate YYYYMMDD + scheduled ET HHMM (24-hour), retaining every reduction step. Symbolic coincidences, not predictions.')
@@ -44,6 +48,7 @@ def render(st,day,targets,story,board,ui,results):
     selected=st.selectbox('Puck-drop matchup',games,key='pdo_game')
     only=st.checkbox('Multiple matching categories only',key='pdo_multi')
     h=['<style>.pdo{background:#142135;color:#f1f5ff;border-radius:12px;padding:10px;margin:10px 0;font-family:inherit}.pdo-head{background:#204354;color:#8ce5d5;border-radius:8px;padding:9px;font-weight:800;display:flex;flex-wrap:wrap;justify-content:space-between;gap:5px}.pdo-sub{color:#c4d1e2;font-size:.85rem;padding:8px 0}.pdo-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.pdo-card{background:#1c3045;border-radius:8px;padding:8px;overflow-wrap:anywhere;min-width:0}.pdo-card.gem{background:#302842}.pdo-name{font-weight:800;display:flex;justify-content:space-between;gap:5px;flex-wrap:wrap}.pdo-team{font-size:.8rem;color:#c4d1e2}.pdo-line{font-size:.85rem;line-height:1.35;margin-top:3px}.pdo-GEM{color:#d8baf8}.pdo-LP,.pdo-J{color:#9ed4ff}.pdo-MS{color:#ffd47c}.pdo-H{color:#ffb79e}.pdo-N{color:#c4d1e2}</style>']
+    budget=MAX_EFFORT
     for b in boards:
         g=b['game']; label=g['away']+' @ '+g['home']
         if selected!='All games' and label!=selected: continue
@@ -87,8 +92,18 @@ def render(st,day,targets,story,board,ui,results):
             if marks:lines.append(('N','NUMBERS · '+' · '.join(marks)))
             body=''.join('<div class="pdo-line pdo-'+k+'">'+escape(s)+'</div>' for k,s in lines)
             card='<div class="pdo-card'+(' gem' if 'GEM' in categories else '')+'"><div class="pdo-name"><span>'+escape(p['player'])+'</span><span class="pdo-team">'+escape(p['team'])+'</span></div>'+body+'</div>'
-            cards.append((len(categories),p['player'],card))
-        h.extend(x[2] for x in sorted(cards,key=lambda x:(-x[0],x[1])))
+            cards.append((len(categories),p['player'],card,p.get('player_id')))
+        cards=sorted(cards,key=lambda x:(-x[0],x[1]))
+        if recent is not None and cards:
+            shown=cards[:max(0,budget)]; budget-=len(shown)
+            try:
+                import recent_sog as _rs
+                data=recent([_rs.pid_key(x[3]) for x in shown if _rs.pid_key(x[3])]) if callable(recent) else recent
+                if not isinstance(data,dict):data={}
+                cards=[(x[0],x[1],x[2][:-6]+_rs.pdo_meter_html(x[3],data)+'</div>' if i<len(shown) else x[2],x[3]) for i,x in enumerate(cards)]
+            except Exception:
+                pass   # display only: a failure leaves the cards exactly as before
+        h.extend(x[2] for x in cards)
         if not cards:h.append('<div class="pdo-sub">No matches with available data.</div>')
         h.append('</div></div>')
     st.markdown(''.join(h),unsafe_allow_html=True)
