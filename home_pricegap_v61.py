@@ -13,13 +13,14 @@ import pandas as pd
 import edgelab_prices_v60 as elp
 from playbook_odds import compare_odds
 from v55_ui import game_state
+import team_names   # V8.4: canonical team abbreviations
 
 ANYTIME = {elp.name_key(m) for m in elp.MARKETS}
 TEAM_ALIASES = {'utahhockeyclub': 'UTA', 'utahhc': 'UTA', 'utah': 'UTA'}   # provider names the NHL table lacks
 
 
 def _team(value):
-    return elp.team(value) or TEAM_ALIASES.get(elp.name_key(value).replace(' ', ''), '')
+    return team_names.canonical_abbr(value) or elp.team(value) or TEAM_ALIASES.get(elp.name_key(value).replace(' ', ''), '')
 
 
 def _slate_games(games):

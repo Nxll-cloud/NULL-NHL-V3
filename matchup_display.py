@@ -1,4 +1,5 @@
 """Matchup Center display-only responsive cards; none of these helpers change rankings."""
+import team_names   # V8.4: canonical team abbreviations / names
 import math
 from pathlib import Path
 
@@ -57,7 +58,7 @@ def goalie_card(summary, goalies, threat_html='', position=None, extra=''):
     rows = ''.join(ui._gk_line(g) for g in goalies) or '<p class="np-gk-empty">No season goalie stats for this team.</p>'
     detail = threat_html or '<p class="np-gk-empty">No opposing threat preview for this team.</p>'
     return (f'<details class="np-gk np-gk-{tone} mc-goalie"><summary class="np-gk-head">{rank}{ui.logo(team, 30)}'
-            f'<span class="mc-goalie-title"><b>{ui.esc(mc.TEAM_NAMES.get(team, team))}</b>'
+            f'<span class="mc-goalie-title"><b>{ui.esc(team_names.canonical_name(team))}</b>'
             f'<small>{ui.esc(team)} · {tag}</small></span><span class="mc-goalie-totals"><b>{ga} GA</b><b>{gaa} GAA</b></span>'
             f'<span class="mc-disclosure-arrow" aria-hidden="true">›</span></summary>'
             f'<div class="mc-goalie-detail"><h4>Season goals allowed by goalie</h4>{rows}{extra}'

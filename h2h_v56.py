@@ -14,6 +14,7 @@ Cache: one compact JSON per game in ``data/h2h_cache`` (gitignored, excluded fro
 """
 from __future__ import annotations
 
+import team_names   # V8.4: canonical team abbreviations / names
 import json
 import os
 from concurrent.futures import ThreadPoolExecutor
@@ -49,7 +50,7 @@ def coverage_label(current, first=FIRST_SEASON, games=None):
 def extract_pairs(pbp):
     """PBP payload -> compact meeting record: [[shooter_id, goalie_id, is_goal, shooter_team], ...]."""
     away, home = pbp.get('awayTeam') or {}, pbp.get('homeTeam') or {}
-    ids = {away.get('id'): away.get('abbrev'), home.get('id'): home.get('abbrev')}
+    ids = {away.get('id'): team_names.code_or_raw(away.get('abbrev')), home.get('id'): team_names.code_or_raw(home.get('abbrev'))}
     rows = []
     for p in pbp.get('plays') or []:
         kind = p.get('typeDescKey')
@@ -74,7 +75,7 @@ def meetings(schedule_payloads, team, opp, before_day):
     out = {}
     for payload in schedule_payloads:
         for g in (payload or {}).get('games') or []:
-            a, h = (g.get('awayTeam') or {}).get('abbrev'), (g.get('homeTeam') or {}).get('abbrev')
+            a, h = team_names.code_or_raw((g.get('awayTeam') or {}).get('abbrev')), team_names.code_or_raw((g.get('homeTeam') or {}).get('abbrev'))
             if {a, h} != {team, opp} or g.get('gameType') not in (2, 3):
                 continue
             if g.get('gameState') not in DONE or str(g.get('gameDate', '')) >= str(before_day):

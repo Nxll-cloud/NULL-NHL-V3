@@ -95,7 +95,10 @@ def test_record_contents_match_the_numbers_page_and_carry_method_hash():
 
 def test_numbers_page_team_names_are_the_same_dict():
     src = (HERE / 'tabs' / 'research.py').read_text()
-    assert eval(re.search(r"_TEAM_NAMES = (\{.*?\})", src).group(1)) == gl.team_names()
+    # V8.4: the Numbers page's _TEAM_NAMES is derived from the shared team_names table (no second literal).
+    import team_names
+    assert re.search(r"_TEAM_NAMES = dict\(_team_names\.TEAM_NAMES\)", src)
+    assert team_names.TEAM_NAMES == gl.team_names()
 
 
 def test_freeze_once_never_overwritten(dirs):

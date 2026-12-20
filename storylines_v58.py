@@ -16,6 +16,7 @@ import threading
 import time
 import unicodedata
 import player_names
+import team_names
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
 from functools import lru_cache
@@ -41,17 +42,10 @@ ARENAS = {'ANA': (33.808, -117.877), 'BOS': (42.366, -71.062), 'BUF': (42.875, -
           'STL': (38.627, -90.203), 'TBL': (27.943, -82.452), 'TOR': (43.643, -79.379), 'UTA': (40.768, -111.901),
           'VAN': (49.278, -123.109), 'VGK': (36.103, -115.178), 'WSH': (38.898, -77.021), 'WPG': (49.893, -97.144)}
 
-TEAM_NAMES = {'ANA': 'Anaheim Ducks', 'BOS': 'Boston Bruins', 'BUF': 'Buffalo Sabres', 'CAR': 'Carolina Hurricanes',
-              'CBJ': 'Columbus Blue Jackets', 'CGY': 'Calgary Flames', 'CHI': 'Chicago Blackhawks', 'COL': 'Colorado Avalanche',
-              'DAL': 'Dallas Stars', 'DET': 'Detroit Red Wings', 'EDM': 'Edmonton Oilers', 'FLA': 'Florida Panthers',
-              'LAK': 'Los Angeles Kings', 'MIN': 'Minnesota Wild', 'MTL': 'Montreal Canadiens', 'NJD': 'New Jersey Devils',
-              'NSH': 'Nashville Predators', 'NYI': 'New York Islanders', 'NYR': 'New York Rangers', 'OTT': 'Ottawa Senators',
-              'PHI': 'Philadelphia Flyers', 'PIT': 'Pittsburgh Penguins', 'SEA': 'Seattle Kraken', 'SJS': 'San Jose Sharks',
-              'STL': 'St Louis Blues', 'TBL': 'Tampa Bay Lightning', 'TOR': 'Toronto Maple Leafs', 'UTA': 'Utah Mammoth',
-              'VAN': 'Vancouver Canucks', 'VGK': 'Vegas Golden Knights', 'WPG': 'Winnipeg Jets', 'WSH': 'Washington Capitals'}
+TEAM_NAMES = dict(team_names.TEAM_NAMES)   # V8.4: one shared canonical table (same content as the old literal)
 _EXTRA_NAMES = {'Utah Hockey Club': 'UTA', 'Utah HC': 'UTA', 'Arizona Coyotes': 'ARI', 'Phoenix Coyotes': 'ARI',
                 'Atlanta Thrashers': 'ATL', 'Mighty Ducks of Anaheim': 'ANA'}
-ESPN_ABBR = {'TB': 'TBL', 'NJ': 'NJD', 'SJ': 'SJS', 'LA': 'LAK', 'UTAH': 'UTA', 'WAS': 'WSH', 'VEG': 'VGK', 'MON': 'MTL'}
+ESPN_ABBR = dict(team_names.ESPN_ABBR)
 COUNTRY = {'CAN': 'CA', 'USA': 'US'}
 
 
@@ -70,6 +64,9 @@ def team_abbr(name):
     n = norm(name)
     if not n:
         return ''
+    code = team_names.canonical_abbr(name)   # V8.4: shared alias table (cities, ESPN codes, voice mishearings)
+    if code:
+        return code
     if n in _NAME_TO_ABBR:
         return _NAME_TO_ABBR[n]
     return _NAME_TO_ABBR.get(n.replace('saint ', 'st '), '')
@@ -307,7 +304,7 @@ def age_label(ts, now):
 
 def espn_team(abbr):
     a = str(abbr or '').upper()
-    return ESPN_ABBR.get(a, a)
+    return team_names.canonical_abbr(a) or ESPN_ABBR.get(a, a)
 
 
 def news_rows(injuries, transactions, articles, players_by_name, slate_teams, now, hours=NEWS_HOURS):

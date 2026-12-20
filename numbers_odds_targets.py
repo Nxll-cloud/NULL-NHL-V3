@@ -13,6 +13,7 @@ import live_nextgoal_v56 as goal_model
 import numbers_v58_ui as numbers
 import odds_board_v61 as board
 import odds_scorers_v59 as odds
+import team_names   # V8.4: canonical team abbreviations
 
 VISIBLE_SYSTEMS = ('model', 'np', 'books')
 
@@ -23,7 +24,7 @@ def _text(v):
 
 def _team(v):
     code = _text(v).upper()
-    return odds.suffix_team_code(code) or code
+    return team_names.canonical_abbr(code) or odds.suffix_team_code(code) or code   # V8.4
 
 
 def _pid(v):

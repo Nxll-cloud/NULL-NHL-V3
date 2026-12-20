@@ -4,12 +4,27 @@ import re
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
+import team_names   # V8.4: canonical team abbreviations
+
 SCHEMA = 1
 ROOT = Path(__file__).parent / "snapshots"
 
 def snapshot_path(day, root=ROOT):
     datetime.strptime(day, "%Y-%m-%d")
     return Path(root) / f"{day}.json"
+
+def _normalize_teams(data):
+    """V8.4: team codes are canonicalised on read (team_names); the saved file is never rewritten, so hashes stay valid."""
+    for g in data.get("games") or []:
+        if isinstance(g, dict):
+            for k in ("Away", "Home"):
+                if k in g:
+                    g[k] = team_names.code_or_raw(g[k])
+    for r in data.get("rankings") or []:
+        if isinstance(r, dict) and "Team" in r:
+            r["Team"] = team_names.code_or_raw(r["Team"])
+    return data
+
 
 def load_snapshot(day, root=ROOT):
     path = snapshot_path(day, root)
@@ -26,7 +41,7 @@ def load_snapshot(day, root=ROOT):
         if data["games"] and not data["rankings"]:
             return None
         datetime.fromisoformat(data["updated_at"].replace("Z", "+00:00"))
-        return data
+        return _normalize_teams(data)
     except (ValueError, TypeError, KeyError, OSError, AttributeError):
         return None
 

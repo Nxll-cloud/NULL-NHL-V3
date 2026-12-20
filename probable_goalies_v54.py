@@ -28,12 +28,12 @@ from datetime import datetime, timezone
 import requests
 
 from odds_intelligence_v46 import normalized_name
+import team_names   # V8.4: canonical team abbreviations
 
 STARTER_TTL_SECONDS = 300
 TIMEOUT_SECONDS = 8
 ESPN_URL = 'https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/scoreboard'
-ESPN_TO_NHL = {'SJ': 'SJS', 'NJ': 'NJD', 'LA': 'LAK', 'TB': 'TBL', 'UTAH': 'UTA', 'UTH': 'UTA', 'WAS': 'WSH',
-               'MON': 'MTL', 'NAS': 'NSH', 'CLB': 'CBJ', 'LV': 'VGK', 'VEG': 'VGK', 'STLB': 'STL'}
+ESPN_TO_NHL = {**team_names.ABBR_ALIASES, 'STLB': 'STL'}   # V8.4: shared abbreviation aliases (+ one ESPN quirk)
 STATUS_LABEL = {'confirmed': 'Confirmed starter', 'probable': 'Probable starter'}
 STATS_ONLY_LABEL = 'Team goalie stats — starter not yet announced'
 
@@ -59,7 +59,7 @@ def unknown(game_id, team, source='none', fetched_at=None):
 
 def espn_team(code):
     code = str(code or '').upper()
-    return ESPN_TO_NHL.get(code, code)
+    return ESPN_TO_NHL.get(code) or team_names.canonical_abbr(code) or code   # V8.4
 
 
 def parse_nhl_boxscore(payload, fetched_at=None):
@@ -72,7 +72,7 @@ def parse_nhl_boxscore(payload, fetched_at=None):
     stats = stats if isinstance(stats, dict) else {}
     for side in ('awayTeam', 'homeTeam'):
         info = payload.get(side)
-        team = str((info.get('abbrev') if isinstance(info, dict) else '') or '').upper()
+        team = team_names.canonical_abbr(info) or str((info.get('abbrev') if isinstance(info, dict) else '') or '').upper()   # V8.4
         block = stats.get(side)
         goalies = (block.get('goalies') if isinstance(block, dict) else None) or []
         goalies = goalies if isinstance(goalies, list) else []

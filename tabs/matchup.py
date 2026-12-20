@@ -1,4 +1,5 @@
 """Null's Playbook · matchup tab. Executed by tabs.run_tab() inside the app's namespace."""
+import team_names   # V8.4: canonical team abbreviations / names
 from collections import Counter as _mc_counter
 
 import matchup_display as _mc_ui
@@ -216,7 +217,7 @@ elif _game is not None:
     _target_panels, _mc_extra, _mc_threat_html = [], {}, {}
     for _team in _order:
         _opp = _game['home'] if _team == _game['away'] else _game['away']
-        _target_head = ui.team_head(_team, mc.TEAM_NAMES.get(_team, _team), f'Shooters facing {_opp} goaltending')
+        _target_head = ui.team_head(_team, team_names.canonical_name(_team), f'Shooters facing {_opp} goaltending')
         if _team == _weak:
             _target_head += '<span class="np-mc-side">▲ FACES THE LEAKIER GOALIE (BY GAA)</span>'
         _s = _starters.get(_opp)

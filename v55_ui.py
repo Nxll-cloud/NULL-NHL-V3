@@ -25,6 +25,7 @@ import goalie_pos_v59 as gpos   # V5.9: goalie weakness by shooter position chip
 import pos_tag_v59 as ptag   # V5.9: C/LW/RW/D tag after Matchup targets names (goalies keep the 'G' pill)
 import winprob_v59 as wp   # V5.9: board favorite pill (model estimate)
 import venue_v58 as vn
+import team_names   # V8.4: canonical team abbreviations / names
 
 HERE = Path(__file__).resolve().parent
 ASSETS = HERE / 'assets'
@@ -52,7 +53,7 @@ TEAM_COLORS = {
     'UTA': ('#6CACE4', '#010101'), 'VAN': ('#00205B', '#00843D'), 'VGK': ('#B4975A', '#333F42'),
     'WSH': ('#041E42', '#C8102E'), 'WPG': ('#041E42', '#004C97'),
 }
-TEAM_NAMES = {'ANA': 'Anaheim Ducks', 'BOS': 'Boston Bruins', 'BUF': 'Buffalo Sabres', 'CAR': 'Carolina Hurricanes', 'CBJ': 'Columbus Blue Jackets', 'CGY': 'Calgary Flames', 'CHI': 'Chicago Blackhawks', 'COL': 'Colorado Avalanche', 'DAL': 'Dallas Stars', 'DET': 'Detroit Red Wings', 'EDM': 'Edmonton Oilers', 'FLA': 'Florida Panthers', 'LAK': 'Los Angeles Kings', 'MIN': 'Minnesota Wild', 'MTL': 'Montreal Canadiens', 'NJD': 'New Jersey Devils', 'NSH': 'Nashville Predators', 'NYI': 'New York Islanders', 'NYR': 'New York Rangers', 'OTT': 'Ottawa Senators', 'PHI': 'Philadelphia Flyers', 'PIT': 'Pittsburgh Penguins', 'SEA': 'Seattle Kraken', 'SJS': 'San Jose Sharks', 'STL': 'St Louis Blues', 'TBL': 'Tampa Bay Lightning', 'TOR': 'Toronto Maple Leafs', 'UTA': 'Utah Mammoth', 'VAN': 'Vancouver Canucks', 'VGK': 'Vegas Golden Knights', 'WPG': 'Winnipeg Jets', 'WSH': 'Washington Capitals'}
+TEAM_NAMES = dict(team_names.TEAM_NAMES)   # V8.4: one shared canonical table (same content as the old literal)
 DEFAULT_COLORS = ('#38bdf8', '#8b7bff')
 POS = {'L': 'Left wing', 'R': 'Right wing', 'C': 'Centre', 'D': 'Defence', 'G': 'Goalie'}
 LIVE_STATUSES = {'LIVE', 'CRIT'}
@@ -193,7 +194,7 @@ def esc(v, default='—'):
 
 def team_code(t):
     t = str(t or '').strip().upper()
-    return t if _TEAM_RE.match(t) else ''
+    return team_names.canonical_abbr(t) or (t if _TEAM_RE.match(t) else '')   # V8.4: LA/TB/MON/... -> LAK/TBL/MTL
 
 
 def pid_str(pid):
@@ -510,9 +511,9 @@ def hero(data, now):
     return f'''<section class="hero" style="--pa:{colors(a)[0]};--pa2:{colors(a)[1]};--ph:{colors(h)[0]};--ph2:{colors(h)[1]}">
 <div class="hero-bg"><i class="beam b1"></i><i class="beam b2"></i><i class="ice"></i>{logo(a, "wm wm-a")}{logo(h, "wm wm-h")}</div>
 <div class="hero-top"><span class="hero-brand">{logo_mark()}<span class="kicker">Featured matchup · {esc(data.get("day"))}</span></span>{when}</div>
-<div class="versus"><div class="side" style="{team_vars(a)}">{logo(a, "hlogo")}<div><small>Away</small><h2>{esc(TEAM_NAMES.get(a, a))}</h2></div></div>
+<div class="versus"><div class="side" style="{team_vars(a)}">{logo(a, "hlogo")}<div><small>Away</small><h2>{esc(team_names.canonical_name(a))}</h2></div></div>
 <div class="vs"><b>VS</b><span>{et_time(fg.get("start"))}</span>{_vs_arena(fg)}</div>
-<div class="side home" style="{team_vars(h)}"><div><small>Home</small><h2>{esc(TEAM_NAMES.get(h, h))}</h2></div>{logo(h, "hlogo")}</div></div>
+<div class="side home" style="{team_vars(h)}"><div><small>Home</small><h2>{esc(team_names.canonical_name(h))}</h2></div>{logo(h, "hlogo")}</div></div>
 {vn.tag(fg.get("venue"), "vn hvn")}{feature}
 <div class="duel"><span class="lbl">Goalie duel · {esc(src.get("source"), "no starter feed yet")}</span>{duel(a)}<b class="dvs">vs</b>{duel(h)}</div></section>'''
 
@@ -660,7 +661,7 @@ def matchup_section(data, title=None, limit=5):
         lst = (data.get('targets') or {}).get(t, [])[:limit]
         rows = ''.join(target_row(season, i, p) for i, p in enumerate(lst, 1)) or \
             '<li class="tr none"><span>Player targets appear once this slate’s rankings load.</span></li>'
-        cols.append(f'''<div class="mcol" style="{team_vars(t)}"><div class="mhead">{logo(t, "ml")}<div><h4>{esc(TEAM_NAMES.get(t, t))} shooters</h4><p>vs {esc(opp)} goaltending</p></div>
+        cols.append(f'''<div class="mcol" style="{team_vars(t)}"><div class="mhead">{logo(t, "ml")}<div><h4>{esc(team_names.canonical_name(t))} shooters</h4><p>vs {esc(opp)} goaltending</p></div>
 {'<span class="chip leak">▲ Faces the leakier goalie (by GAA)</span>' if t == weak else ''}{gw.team_chip(og.get('weak_team'))}</div>
 <div class="gcs">{goalie_card(season, opp, og, "starter")}{goalie_card(season, opp, og, "leaky")}</div><ol class="tl">{rows}</ol></div>''')
     head = title or f'Matchup targets · {esc(fg["away"])} @ {esc(fg["home"])}{vn.tag(fg.get("venue"))}'
@@ -682,9 +683,9 @@ def versus_bar(game, now):
     return f'''<section class="hero vbar" style="--pa:{colors(a)[0]};--pa2:{colors(a)[1]};--ph:{colors(h)[0]};--ph2:{colors(h)[1]}">
 <div class="hero-bg"><i class="beam b1"></i><i class="beam b2"></i><i class="ice"></i>{logo(a, "wm wm-a")}{logo(h, "wm wm-h")}</div>
 <div class="hero-top"><span class="kicker">Matchup Center</span>{when}</div>
-<div class="versus"><div class="side" style="{team_vars(a)}">{logo(a, "hlogo")}<div><small>Away</small><h2>{esc(TEAM_NAMES.get(a, a))}</h2></div></div>
+<div class="versus"><div class="side" style="{team_vars(a)}">{logo(a, "hlogo")}<div><small>Away</small><h2>{esc(team_names.canonical_name(a))}</h2></div></div>
 <div class="vs"><b>VS</b><span>{et_time(game.get("start"))}</span>{_vs_arena(game)}</div>
-<div class="side home" style="{team_vars(h)}"><div><small>Home</small><h2>{esc(TEAM_NAMES.get(h, h))}</h2></div>{logo(h, "hlogo")}</div></div>{vn.tag(game.get("venue"), "vn hvn")}</section>'''
+<div class="side home" style="{team_vars(h)}"><div><small>Home</small><h2>{esc(team_names.canonical_name(h))}</h2></div>{logo(h, "hlogo")}</div></div>{vn.tag(game.get("venue"), "vn hvn")}</section>'''
 
 
 def footer(data):

@@ -27,6 +27,7 @@ import math
 import re
 from functools import lru_cache
 import statistics
+import team_names   # V8.4: canonical team abbreviations / names
 import unicodedata
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
@@ -45,7 +46,7 @@ ESPN_SB = 'https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/scoreboard?d
 ESPN_ROSTER = 'https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/teams/{}/roster'
 ESPN_PROPS = ('https://sports.core.api.espn.com/v2/sports/hockey/leagues/nhl/events/{0}/competitions/{0}/odds/100/'
               'propBets?limit=1000')
-ESPN_ABBR = {'TB': 'TBL', 'LA': 'LAK', 'SJ': 'SJS', 'NJ': 'NJD', 'UTAH': 'UTA', 'WAS': 'WSH', 'MON': 'MTL'}
+ESPN_ABBR = dict(team_names.ESPN_ABBR)   # V8.4: one shared table
 
 
 # ------------------------------------------------------------------------------------------------ prices
@@ -110,6 +111,9 @@ def suffix_team_code(value):
     raw = str(value or '').strip()
     if not raw:
         return ''
+    code = team_names.canonical_abbr(raw)   # V8.4: shared alias table
+    if code:
+        return code
     try:
         from home_pricegap_v61 import _team
         code = _team(raw)
@@ -388,11 +392,18 @@ def by_game(rows, n=None):
 
 
 # ------------------------------------------------------------------------------------------------ slate mapping
+class _TeamLookup(dict):
+    """{lower-case team name: code} whose .get() also resolves any other spelling through team_names (V8.4)."""
+
+    def get(self, key, default=None):
+        hit = dict.get(self, key)
+        return hit or team_names.canonical_abbr(key) or default
+
+
 def slate_index(games, rankings):
     """Snapshot games + ranking rows -> lookups used to attach team / game / NHL id / position to provider names."""
     from home_leaders_v52 import TEAM_NAMES
-    full = {v.lower(): k for k, v in TEAM_NAMES.items()}
-    full.update({'utah hockey club': 'UTA', 'st. louis blues': 'STL', 'montréal canadiens': 'MTL'})
+    full = _TeamLookup({v.lower(): k for k, v in TEAM_NAMES.items()})   # V8.4: misses fall back to team_names (any spelling / code)
     gl = {}
     for g in games or []:
         a, h = str(g.get('Away') or ''), str(g.get('Home') or '')
@@ -508,7 +519,7 @@ def fetch_espn(day, idx, getter=None, timeout=12, workers=6):
         try:
             c = e['competitions'][0]
             t = {x['homeAway']: x['team'] for x in c['competitors']}
-            ab = {k: ESPN_ABBR.get(v.get('abbreviation'), v.get('abbreviation')) for k, v in t.items()}
+            ab = {k: team_names.code_or_raw(v.get('abbreviation')) for k, v in t.items()}
             events.append({'id': str(e['id']), 'away': ab['away'], 'home': ab['home'],
                            'team_ids': {str(v['id']): ab[k] for k, v in t.items() if v.get('id')}})
         except (KeyError, IndexError, TypeError, AttributeError):

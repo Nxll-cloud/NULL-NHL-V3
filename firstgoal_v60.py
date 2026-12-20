@@ -14,6 +14,7 @@ the NHL play-by-play: a game is a hit when the market favourite for that game sc
 """
 from __future__ import annotations
 
+import team_names   # V8.4: canonical team abbreviations / names
 import hashlib
 import json
 import os
@@ -73,7 +74,7 @@ def quotes_from_records(records, idx=None):
         name = oddsc.book_player_name(raw, player_id=r.get('player_id'))
         if price is None or not name:
             continue
-        a, h = str(r.get('away_team') or ''), str(r.get('home_team') or '')
+        a, h = team_names.code_or_raw(str(r.get('away_team') or '')), team_names.code_or_raw(str(r.get('home_team') or ''))   # V8.4
         game, teams = f'{a} @ {h}', ()
         if idx:
             aa, hh = idx['full'].get(a.lower()), idx['full'].get(h.lower())

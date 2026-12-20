@@ -1,4 +1,5 @@
 """Deterministic recreational numerology and gematria; not predictive analytics."""
+import team_names   # V8.4: canonical team abbreviations / names
 from datetime import date
 import re
 import unicodedata
@@ -56,7 +57,8 @@ def alignment(day_number, *names):
 
 
 def analyze_game(game, day, names):
-    away, home = _clean_text(game.get('Away')).upper(), _clean_text(game.get('Home')).upper()
+    away = team_names.canonical_abbr(game.get('Away')) or _clean_text(game.get('Away')).upper()   # V8.4: any source spelling -> NHL code
+    home = team_names.canonical_abbr(game.get('Home')) or _clean_text(game.get('Home')).upper()
     arena = _clean_text(game.get('Venue'))
     universal = universal_day(day)
     away_name = names.get(away, away)

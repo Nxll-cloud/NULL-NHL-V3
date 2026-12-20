@@ -11,6 +11,7 @@ import math
 import re
 from pathlib import Path as _Path
 import venue_v58 as vn
+import team_names   # V8.4: canonical team abbreviations / names
 
 NHL_SEASON_DEFAULT = '20262027'
 _TEAM_RE = re.compile(r'^[A-Z]{2,3}$')
@@ -35,7 +36,7 @@ def team_code(value):
     code = str(value).strip().upper()
     if code in ('NAN', 'NA', 'NONE'):
         return ''
-    return code if _TEAM_RE.match(code) else ''
+    return team_names.canonical_abbr(code) or (code if _TEAM_RE.match(code) else '')   # V8.4
 
 
 def player_id(value):

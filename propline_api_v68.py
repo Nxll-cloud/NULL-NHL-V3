@@ -26,6 +26,7 @@ same Yes quote for EV research only. Standalone No legs and other rungs remain e
 """
 from __future__ import annotations
 
+import team_names   # V8.4: canonical team abbreviations / names
 from collections.abc import Mapping
 from datetime import datetime, timezone
 import json
@@ -568,7 +569,7 @@ def normalize_event(event, back):
             out_books.append({'key': book.get('key'), 'title': book.get('title') or book.get('key'),
                               'last_update': book.get('last_update'), 'markets': markets})
     return {'id': str(event.get('id') or ''), 'sport_key': event.get('sport_key') or SPORT,
-            'home_team': event.get('home_team') or '', 'away_team': event.get('away_team') or '',
+            'home_team': team_names.canonical_name(event.get('home_team')), 'away_team': team_names.canonical_name(event.get('away_team')),
             'commence_time': event.get('commence_time') or '', 'live': bool(event.get('live')),
             'bookmakers': out_books}
 

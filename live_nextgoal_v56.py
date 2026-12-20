@@ -22,6 +22,7 @@ Heuristic priors (documented, not fitted): see the constants below. Probabilitie
 """
 from __future__ import annotations
 
+import team_names   # V8.4: canonical team abbreviations / names
 import math
 import random
 import time
@@ -137,7 +138,7 @@ def parse_pbp(payload):
     if not isinstance(payload, dict):
         raise ValueError('play-by-play payload is not an object')
     away, home = payload.get('awayTeam') or {}, payload.get('homeTeam') or {}
-    ids = {away.get('id'): away.get('abbrev'), home.get('id'): home.get('abbrev')}
+    ids = {away.get('id'): team_names.code_or_raw(away.get('abbrev')), home.get('id'): team_names.code_or_raw(home.get('abbrev'))}
     home_id = home.get('id')
     roster = {}
     for spot in payload.get('rosterSpots') or []:

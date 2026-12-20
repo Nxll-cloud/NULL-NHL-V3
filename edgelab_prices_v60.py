@@ -5,6 +5,7 @@ from html import escape
 import re
 import unicodedata
 import player_names
+import team_names   # V8.4: canonical team abbreviations / names / cities
 from zoneinfo import ZoneInfo
 import pandas as pd
 from matchup_center_v54 import TEAM_NAMES
@@ -95,6 +96,9 @@ def _team_index():
 
 
 def team(value):
+    code = team_names.canonical_abbr(value)   # V8.4: shared alias table (ESPN codes, cities, Utah / St. Louis spellings, mishears)
+    if code:
+        return code
     key = name_key(value).replace(' ', '')
     if not key:
         return ''

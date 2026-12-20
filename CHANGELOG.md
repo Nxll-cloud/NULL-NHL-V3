@@ -2,6 +2,16 @@
 
 Newest first. Model details: [MODEL_CARD.md](MODEL_CARD.md). Older release notes: [docs/notes/](docs/notes/).
 
+## Canonical team names (2026-12-20)
+
+* New team_names.py (parallel to player_names.py): one lookup table + bounded-cache fallback normalizer for all 32 NHL teams.
+  canonical_abbr / canonical_name / official_name / canonical_city / nickname / match_key / code_or_raw. Handles ESPN and book codes
+  (LA, SJ, NJ, TB, WAS, MON, VEG, CLS, UTAH, PHX, ARI), city spellings (Montréal, St. Louis / Saint Louis, Las Vegas), diacritics,
+  punctuation and voice-dictation mishearings (Montreal Canadians, Vegas Golden Night, Tampa Bay Lightening, Seattle Cracken ...).
+* The five copies of the team-name table and the ESPN alias dicts now come from it; odds boards, EdgeLab prices, storylines, injury filter,
+  goalie / matchup / live / first-goal modules, Numbers and the snapshot reader route team codes and names through it.
+  Display spellings are unchanged (Numbers gematria still scores the same text); saved snapshot files are normalized on read, not rewritten.
+
 ## Layout overflow guard (2026-12-12)
 
 * New layer assets/overflow_guard.css (loaded before the theme-contrast layer; theme tokens and the 13px floor unchanged).

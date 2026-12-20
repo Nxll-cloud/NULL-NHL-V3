@@ -28,6 +28,7 @@ import pandas as pd
 import frame_attrs_v79 as _fa
 import odds_scorers_v59 as oddsc
 import storylines_v58 as slx
+import team_names
 
 LOG = logging.getLogger('nulls.injury_filter')
 
@@ -42,6 +43,9 @@ def _norm_team(value) -> str:
     raw = str(value or '').strip()
     if not raw:
         return ''
+    code = team_names.canonical_abbr(raw)   # V8.4: shared alias table (abbreviations, ESPN codes, cities, full names, mishears)
+    if code:
+        return code
     up = raw.upper()
     if len(up) <= 4 and up.isalpha():
         mapped = slx.espn_team(up)

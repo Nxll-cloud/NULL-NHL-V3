@@ -4,6 +4,7 @@ The module name is historical: since V6.8 every request goes to PropLine through
 PROPLINE_API_KEY secret, sent only as the X-API-Key header). This file keeps the app-facing helpers the rest of the
 code imports (OddsFeedError, KeyPool status, fetch_odds -> the shared quote schema) so the UI is unchanged.
 """
+import team_names   # V8.4: canonical team abbreviations / names
 from datetime import datetime, timezone
 from hashlib import sha256
 import math
@@ -320,7 +321,7 @@ def fetch_odds(api_key, *, regions=None, markets=DEFAULT_MARKETS, bookmakers=Non
                                  'line': str(outcome.get('point')) if outcome.get('point') is not None else '',
                                  'sportsbook': str(book.get('title') or book.get('key') or ''),
                                  'american_odds': int(price), 'updated_at': updated,
-                                 'home_team': str(event.get('home_team') or ''), 'away_team': str(event.get('away_team') or ''),
+                                 'home_team': team_names.canonical_name(event.get('home_team')), 'away_team': team_names.canonical_name(event.get('away_team')),
                                  'commence_time': str(event.get('commence_time') or ''), 'source': PROVIDER})
                     no = outcome.get('no_american_odds')
                     if market.get('key') == DEFAULT_MARKETS and selection.casefold() == 'yes' and _valid_price(no):

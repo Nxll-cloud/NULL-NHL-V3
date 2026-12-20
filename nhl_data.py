@@ -1,4 +1,5 @@
 """NHL public API client. Historical features use only games before selected date."""
+import team_names   # V8.4: canonical team abbreviations / names
 from datetime import datetime, timezone
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import requests
@@ -23,8 +24,8 @@ def get_schedule(day):
         if item.get('date') != day:
             continue
         for game in item.get('games', []):
-            games.append({'Game ID': game.get('id'), 'Away': game.get('awayTeam', {}).get('abbrev'),
-                          'Home': game.get('homeTeam', {}).get('abbrev'),
+            games.append({'Game ID': game.get('id'), 'Away': team_names.code_or_raw(game.get('awayTeam', {}).get('abbrev')),
+                          'Home': team_names.code_or_raw(game.get('homeTeam', {}).get('abbrev')),
                           'Start (UTC)': game.get('startTimeUTC'), 'Status': game.get('gameState'),
                           'Venue': venue_v58.from_api(game) or None})
     return games

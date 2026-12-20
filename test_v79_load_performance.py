@@ -1,5 +1,6 @@
 """V7.9 load-time regressions: identical outputs from the memoized name parsers, parallel goalie logs and the
 cross-goalie play-by-play warm-up, plus the Storylines wait that no longer blocks every rerun. Fixtures only, no network."""
+import team_names   # V8.4: canonical team abbreviations / names
 import re
 import threading
 from pathlib import Path
@@ -26,7 +27,7 @@ def test_team_index_matches_old_linear_scan():
     values += [v.lower() for v in values] + [v.upper() + '  ' for v in values]
     values += ['', ' ', 'nan', None, 3.0, float('nan'), 'Montréal Canadiens', 'St. Louis Blues', 'Utah', 'Nowhere FC', 'NYR ']
     for v in values:
-        assert elp.team(v) == _old_team(v), v
+        assert elp.team(v) == (_old_team(v) or team_names.canonical_abbr(v)), v   # V8.4: the shared table adds city / alias spellings
 
 
 def test_name_key_memo_is_identical_and_bounded():

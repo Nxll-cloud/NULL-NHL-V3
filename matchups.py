@@ -1,4 +1,5 @@
 """Pregame opponent defense from completed NHL boxscores; descriptive adjustment only."""
+import team_names   # V8.4: canonical team abbreviations / names
 from datetime import date
 import math
 import requests
@@ -12,8 +13,8 @@ def prior_team_games(schedule, team, cutoff_day, limit=10):
             day = date.fromisoformat(game["gameDate"])
             gid = game["id"]
             state = game.get("gameState")
-            away = game.get("awayTeam", {}).get("abbrev")
-            home = game.get("homeTeam", {}).get("abbrev")
+            away = team_names.code_or_raw(game.get("awayTeam", {}).get("abbrev"))
+            home = team_names.code_or_raw(game.get("homeTeam", {}).get("abbrev"))
             if day < cutoff and state in ("OFF", "FINAL") and team in (away, home):
                 games.append((day, gid))
         except (KeyError, ValueError, TypeError):
@@ -29,9 +30,9 @@ def defense_summary(team, cutoff_day, season):
         try:
             box = fetch_json(f"gamecenter/{gid}/boxscore")
             away, home = box["awayTeam"], box["homeTeam"]
-            if away.get("abbrev") == team:
+            if team_names.code_or_raw(away.get("abbrev")) == team:
                 opp = home
-            elif home.get("abbrev") == team:
+            elif team_names.code_or_raw(home.get("abbrev")) == team:
                 opp = away
             else:
                 raise ValueError("Team missing from boxscore")

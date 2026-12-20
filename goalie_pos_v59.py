@@ -26,6 +26,7 @@ Marker (shrinkage, so small samples never trigger):
 """
 from __future__ import annotations
 
+import team_names   # V8.4: canonical team abbreviations / names
 import html as _html
 import os
 from concurrent.futures import ThreadPoolExecutor
@@ -78,7 +79,7 @@ def extract(pbp):
     for side in ('awayTeam', 'homeTeam'):
         t = pbp.get(side) or {}
         if t.get('id') is not None:
-            abbr[t['id']] = t.get('abbrev') or ''
+            abbr[t['id']] = team_names.code_or_raw(t.get('abbrev')) or ''
     pos, names, rteam = {}, {}, {}
     for s in pbp.get('rosterSpots') or []:
         try:

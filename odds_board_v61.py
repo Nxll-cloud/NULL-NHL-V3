@@ -60,6 +60,7 @@ import odds_api_v45 as oapi
 import propline_api_v68 as pl
 from odds_api_v45 import (OddsFeedError, _items, _valid_price, _usage, scope_credits, key_status_text, _role_label)
 import odds_scorers_v59 as oddsc
+import team_names   # V8.4: canonical team abbreviations / names
 from v55_ui import game_state
 
 TIGHT_DEFAULT, DISC_DEFAULT, RED_DEFAULT = 5, 20, 40
@@ -474,7 +475,7 @@ def fetch_game_lines(api_key, *, regions=None, markets=GAME_MARKETS, timeout=15,
         eid = str(ev.get('id') or '').strip()
         if not eid or (keep_event is not None and not keep_event(ev)):
             continue
-        home, away = str(ev.get('home_team') or ''), str(ev.get('away_team') or '')
+        home, away = team_names.canonical_name(ev.get('home_team')), team_names.canonical_name(ev.get('away_team'))
         for book in _items(ev.get('bookmakers')):
             for m in _items(book.get('markets')):
                 key = str(m.get('key') or '')
@@ -757,7 +758,7 @@ def team_choices(games, quotes=None):
     codes = sorted({t for s in board_slate(games, quotes) for t in (s['away'], s['home'])})
     out = [TEAM_ALL]
     for c in codes:
-        name = elp.TEAM_NAMES.get(c) or ''
+        name = team_names.canonical_name(c) if team_names.is_team(c) else (elp.TEAM_NAMES.get(c) or '')
         out.append(f'{c} · {name}' if name else c)
     return out
 
@@ -1130,7 +1131,7 @@ def filter_rows(rows, flag_filter='All', search='', game_key='', pregame_only=Fa
             continue
         if q:
             names = ' '.join([r['away'], r['home'], f"{r['away']}@{r['home']}", f"{r['away']} @ {r['home']}", r['label'],
-                              elp.TEAM_NAMES.get(r['away'], ''), elp.TEAM_NAMES.get(r['home'], '')]).casefold()
+                              team_names.canonical_name(r['away']), team_names.canonical_name(r['home'])]).casefold()
             if q not in names:
                 continue
         out.append(r)
@@ -1721,7 +1722,7 @@ def load_lines(cache_get, primary, extra, regions=None, *, key_pool=None, budget
 
 ESPN_SOURCE = 'ESPN (DraftKings)'
 ESPN_SCOREBOARD = 'https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/scoreboard?dates={}'
-ESPN_ABBR = {'TB': 'TBL', 'LA': 'LAK', 'SJ': 'SJS', 'NJ': 'NJD', 'UTAH': 'UTA', 'WAS': 'WSH', 'MON': 'MTL'}
+ESPN_ABBR = dict(team_names.ESPN_ABBR)   # V8.4: one shared table
 PROP_FILTERS = ('Anytime goal (Yes)', 'All player props', 'Everything')
 
 
@@ -1762,7 +1763,7 @@ def espn_lines_frame(scoreboard, fetched_at=None):
             if ((comp.get('status') or {}).get('type') or {}).get('state', 'pre') != 'pre':
                 continue
             teams = {c['homeAway']: c['team'] for c in comp['competitors']}
-            code = {k: ESPN_ABBR.get(v.get('abbreviation'), v.get('abbreviation')) for k, v in teams.items()}
+            code = {k: team_names.code_or_raw(v.get('abbreviation')) for k, v in teams.items()}
             home, away = code['home'], code['away']
         except (KeyError, IndexError, TypeError, AttributeError):
             continue

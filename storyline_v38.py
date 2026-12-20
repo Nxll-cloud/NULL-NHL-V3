@@ -4,6 +4,7 @@ No injuries, trades, former-team or news inference. Facts must be sourced to NHL
 regular-season game logs and restricted to dates strictly before the slate.
 """
 from datetime import date
+import team_names   # V8.4: canonical team abbreviations
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from functools import lru_cache
@@ -33,10 +34,9 @@ def normalize_team(value):
     if not isinstance(value, str):
         return None
     value = value.strip().upper()
-    # Known historical/alternate NHL codes only; do not remap other teams.
-    aliases = {'ARI': 'UTA', 'PHX': 'UTA', 'UTH': 'UTA', 'S.J': 'SJS',
-               'N.J': 'NJD', 'L.A': 'LAK', 'T.B': 'TBL'}
-    return aliases.get(value, value) if value else None
+    # V8.4: known NHL / ESPN / historical codes resolve through the shared team_names table; unknown values are
+    # returned as given (upper-cased), never guessed.
+    return (team_names.canonical_abbr(value) or value) if value else None
 
 
 def historical_facts(row, day, opponent, log, season=SEASON):

@@ -30,6 +30,7 @@ and, if a date's log is missing, computes the same entry on the fly from the sav
 """
 from __future__ import annotations
 
+import team_names   # V8.4: canonical team abbreviations / names
 import json
 import math
 import os
@@ -383,7 +384,7 @@ def positions_from_pbp(payload):
 
 def goals_from_pbp(payload):
     """Play-by-play -> [(pid, name, team)] per non-shootout goal."""
-    teams = {(payload.get(k) or {}).get('id'): (payload.get(k) or {}).get('abbrev') for k in ('awayTeam', 'homeTeam')}
+    teams = {(payload.get(k) or {}).get('id'): team_names.code_or_raw((payload.get(k) or {}).get('abbrev')) for k in ('awayTeam', 'homeTeam')}
     names = {s.get('playerId'): f"{(s.get('firstName') or {}).get('default', '')} {(s.get('lastName') or {}).get('default', '')}".strip()
              for s in payload.get('rosterSpots') or []}
     out = []
@@ -427,7 +428,7 @@ def results_from_score(payload, pbp_fn=None, box_fn=None):
                 pass
         # Additional strategy evidence from the SAME already-fetched final payloads, no extra network call.
         import probable_goalies_v54 as _pg
-        _teams = [(g.get(k) or {}).get('abbrev') for k in ('awayTeam', 'homeTeam')]
+        _teams = [team_names.code_or_raw((g.get(k) or {}).get('abbrev')) for k in ('awayTeam', 'homeTeam')]
         _counts = {t: sum(r[2] == t for r in rows) for t in _teams}
         _expected = [a - (so if a > h else 0), h - (so if h > a else 0)]
         strict_games[str(g['id'])] = {'final': True, 'verified': all(t and _counts[t] == v for t, v in zip(_teams, _expected)),

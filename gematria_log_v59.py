@@ -65,8 +65,8 @@ def first_start(snapshot):
 
 
 def team_names():
-    from home_leaders_v52 import TEAM_NAMES   # same dict as the Numbers page's _TEAM_NAMES (tabs/research.py)
-    return dict(TEAM_NAMES)
+    import team_names as _tn   # V8.4: the one canonical table the Numbers page's _TEAM_NAMES (tabs/research.py) also copies
+    return dict(_tn.TEAM_NAMES)
 
 
 def method_hash():

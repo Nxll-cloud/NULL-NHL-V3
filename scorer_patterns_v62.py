@@ -23,6 +23,7 @@ see CHANGELOG (V6.2 anytime-goal engine). It is an estimate, not a guarantee; ca
 """
 from __future__ import annotations
 
+import team_names   # V8.4: canonical team abbreviations / names
 import html
 import json
 import math
@@ -139,8 +140,8 @@ def parse_score(payload, day):
         el = None
         if per:
             el = min(60.0, (min(int(per), 3) - 1) * 20 + (20 - (left or 0) / 60 if int(per) <= 3 else 20))
-        games[gid] = {'state': str(g.get('gameState') or ''), 'away': (g.get('awayTeam') or {}).get('abbrev', ''),
-                      'home': (g.get('homeTeam') or {}).get('abbrev', ''), 'elapsed': el}
+        games[gid] = {'state': str(g.get('gameState') or ''), 'away': team_names.code_or_raw((g.get('awayTeam') or {}).get('abbrev', '')),
+                      'home': team_names.code_or_raw((g.get('homeTeam') or {}).get('abbrev', '')), 'elapsed': el}
         for go in g.get('goals') or []:
             if (go.get('periodDescriptor') or {}).get('periodType') == 'SO' or go.get('playerId') is None:
                 continue
