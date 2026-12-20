@@ -485,3 +485,44 @@
 .v55[data-theme=light] .v61-obd .obd-t td.obd-mgm333-price{outline-color:#672b8a}
 .v55[data-theme=contrast] .v61-obd .obd-mgm333{color:#fff;background:#000}
 .v55[data-theme=contrast] .v61-obd .obd-t td.obd-mgm333-price{outline-color:#fff}
+
+/* V8.5 Numbers By Game: Last 5 SOG strip + Effort Meter (display only). */
+.v58-num .npr-sog{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;margin-top:5px;min-width:0;max-width:100%;font-size:.74rem;color:var(--mut);font-variant-numeric:tabular-nums}
+.v58-num .sog-l{font-weight:700;letter-spacing:.02em;color:var(--mut)}
+.v58-num .sog-l i{font-style:normal;font-weight:500;color:var(--dim)}
+.v58-num .sog-c{display:inline-flex;flex-wrap:wrap;align-items:center;gap:3px;min-width:0}
+.v58-num .sg{display:inline-flex;align-items:baseline;gap:3px;padding:1px 7px;border-radius:7px;border:1px solid var(--line);background:rgba(56,225,255,.05);white-space:nowrap}
+.v58-num .sg small{font-size:.66rem;font-weight:700;letter-spacing:.04em;color:var(--mut)}
+.v58-num .sg b{color:var(--ink);font-weight:800;font-size:.82rem}
+.v58-num .sg.scored{border-color:rgba(255,61,127,.45);background:rgba(255,61,127,.08)}
+.v58-num .sg .rd{font-style:normal;color:var(--neon);font-weight:800}
+.v58-num .sg .gl{font-style:normal;font-size:.7rem}
+.v58-num .npr-sog .dot{font-style:normal;color:var(--dim);padding:0 1px}
+.v58-num .sog-avg{white-space:nowrap;color:var(--mut)}
+.v58-num .sog-avg b{color:var(--neon);font-weight:800}
+.v58-num .npr-sog.none .sog-na{color:var(--dim);font-style:italic}
+.v58-num .npr-effort{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-top:5px;min-width:0;max-width:100%;font-size:.72rem;color:var(--mut);font-variant-numeric:tabular-nums}
+.v58-num .em-l{font:800 .66rem var(--fd);letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+.v58-num .em-gauge{position:relative;display:inline-block;width:120px;max-width:100%;height:8px;border-radius:999px;background:rgba(148,170,255,.10);border:1px solid var(--line);flex:none}
+.v58-num .em-fill{position:absolute;left:0;top:0;bottom:0;border-radius:999px}
+.v58-num .em-heat .em-fill{background:linear-gradient(90deg,#1fbf7a,#2ef2a0);box-shadow:0 0 8px rgba(46,242,160,.45)}
+.v58-num .em-steady .em-fill{background:linear-gradient(90deg,#d9a62a,#ffd24a)}
+.v58-num .em-cool .em-fill{background:linear-gradient(90deg,#4c6a9c,#7fa6e0)}
+.v58-num .em-gauge.none{background:repeating-linear-gradient(135deg,rgba(148,170,255,.06) 0 4px,transparent 4px 8px);border-style:dashed}
+.v58-num .em-tick{position:absolute;top:-3px;bottom:-3px;width:2px;margin-left:-1px;background:rgba(244,247,255,.75);border-radius:1px}
+.v58-num .em-spark{position:relative;display:inline-flex;align-items:flex-end;gap:2px;width:44px;height:18px;flex:none;border-bottom:1px solid var(--line)}
+.v58-num .em-spark .sb{display:block;flex:1;border-radius:2px 2px 0 0;background:rgba(148,170,255,.45)}
+.v58-num .em-spark .sb.goal{background:#ff7aa8}
+.v58-num .em-spark .sb-season{position:absolute;left:0;right:0;border-top:1px dashed rgba(244,247,255,.55)}
+.v58-num .em-spark.empty{border-bottom-style:dashed;opacity:.5}
+.v58-num .em-pill{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;border:1px solid var(--line);font-weight:800;font-size:.7rem;white-space:nowrap}
+.v58-num .em-heat .em-pill{color:#2ef2a0;border-color:rgba(46,242,160,.55);background:rgba(46,242,160,.09)}
+.v58-num .em-steady .em-pill{color:#ffd24a;border-color:rgba(255,210,74,.5);background:rgba(255,210,74,.08)}
+.v58-num .em-cool .em-pill{color:#9fc0f0;border-color:rgba(127,166,224,.55);background:rgba(127,166,224,.09)}
+.v58-num .em-none .em-pill{color:var(--dim);border-style:dashed}
+.v58-num .em-delta{white-space:nowrap;font-weight:700;color:var(--ink)}
+.v58-num .em-none .em-delta{color:var(--dim);font-weight:500;font-style:italic}
+.v58-num .em-vals{color:var(--mut)}
+.v58-num .em-vals b{color:var(--ink)}
+.v55[data-theme=light] .v58-num .em-tick{background:rgba(11,18,38,.7)}
+.v55[data-theme=light] .v58-num .em-spark .sb-season{border-top-color:rgba(11,18,38,.5)}

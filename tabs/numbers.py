@@ -177,8 +177,23 @@ if _analyses:
                 _num_pp_index = _num_pp.load(np_day, _games_num)
                 _num_story_data = getattr(globals().get('_sl_job'), 'result', None) or {}
                 _num_player_context = _num_context.build(_games_num, _num_story_data.get('rows'), globals().get('_mc_numbers_top'))
+                # V8.5: Last 5 SOG strip + Effort Meter on the By Game rows (display only). Fetches only the player IDs
+                # actually rendered; any failure leaves the rows as 'recent shots unavailable'. Never blocks scoring.
+                _num_recent=None
+                try:
+                    import recent_sog as _num_rs
+                    import requests as _num_rq
+                    _num_shown=numv58.displayed_players(_nb_boards,_nb_mp,overlay=_num_sel or False,lifepath=_num_lp_sel)
+                    _num_ids=[_num_rs.pid_key(_p.get('player_id')) for _p in _num_shown if _num_rs.pid_key(_p.get('player_id'))]
+                    _num_season={}
+                    if isinstance(_nb_ranked,pd.DataFrame) and 'Player ID' in _nb_ranked:
+                        for _r in _nb_ranked.to_dict('records'):
+                            _num_season.setdefault(_num_rs.pid_key(_r.get('Player ID')),_num_rs.season_rate(_r))
+                    _num_recent={'games':_num_rs.fetch_recent_sog_batch(_num_ids,SEASON,np_day,getter=_num_rq.get),'season':_num_season}
+                except Exception:
+                    _num_recent={'games':{},'season':{}}
                 _num_boards_html=_num_partial(numv58.boards_html,
-                                             overlay=_num_sel,lifepath=_num_lp_sel,show_legend=False,player_context=_num_player_context,pp=_num_pp_index)
+                                             overlay=_num_sel,lifepath=_num_lp_sel,show_legend=False,player_context=_num_player_context,pp=_num_pp_index,recent=_num_recent)
                 _num_board_html=_num_boards_html(_nb_boards,_day_num,_nb_mp,pmap=_num_pmap)
                 v5.html_block(st,_num_board_html,extra_class='v58-num')
         elif _num_view=='Games':

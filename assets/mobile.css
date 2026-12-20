@@ -184,3 +184,13 @@
 }
 
 /* ===== end Numbers tab tablet/phone layer ===== */
+
+/* V8.5 Numbers: Last 5 SOG strip + Effort Meter stay readable and wrap on phones/tablets. */
+@media (max-width:1279.98px){
+  .v58-num .npr-sog{font-size:13px}
+  .v58-num .sg b{font-size:14px}
+  .v58-num .sg small{font-size:12px}
+  .v58-num .npr-effort{font-size:12.5px}
+  .v58-num .em-pill{font-size:12px}
+  .v58-num .em-gauge{width:96px}
+}

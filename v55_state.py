@@ -33,9 +33,11 @@ def fetch_roster_numbers(team, getter, timeout=10):
 def fetch_game_log(pid, season, getter, timeout=10, last=10):
     r = getter(NHL_GAMELOG.format(pid=pid, season=season), timeout=timeout)
     r.raise_for_status()
-    gl = sorted((r.json() or {}).get('gameLog') or [], key=lambda g: str(g.get('gameDate')))[-last:]
+    gl = sorted((r.json() or {}).get('gameLog') or [], key=lambda g: str(g.get('gameDate')))
+    gl = gl[-last:] if last else gl   # V8.5: last=None -> the whole season log (recent_sog filters by slate date)
     return [{'date': g.get('gameDate'), 'opp': g.get('opponentAbbrev'), 'shots': g.get('shots') or 0,
-             'goals': g.get('goals') or 0, 'points': g.get('points') or 0} for g in gl]
+             'goals': g.get('goals') or 0, 'points': g.get('points') or 0,
+             'home_road': g.get('homeRoadFlag')} for g in gl]
 
 
 def safe_many(fn, keys, workers=8):
