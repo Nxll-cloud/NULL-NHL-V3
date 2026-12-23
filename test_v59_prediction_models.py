@@ -8,6 +8,7 @@ import pytest
 
 import accuracy_v58 as acc
 import prediction_models_v59 as pm
+from test_snapshot_fixture_oct23 import load_oct23_snapshot
 
 ROOT = Path(__file__).resolve().parent
 SNAP = ROOT / 'snapshots'
@@ -75,7 +76,7 @@ def test_documented_weights_are_in_the_grid_and_footnote():
 
 # ------------------------------------------------------------------ layers reuse the Numbers code
 def test_layers_reuse_all_layers_evaluate():
-    snap = acc._load_snap('2026-10-23', SNAP)
+    snap = load_oct23_snapshot()
     lay = pm.layers_for(snap, '2026-10-23')
     assert lay and all(0 <= v['n'] <= 5 and v['n'] == sum(v['met'].values()) for v in lay.values())
     assert set(next(iter(lay.values()))['met']) == {'day', 'position', 'arena', 'reverse', 'english'}
@@ -84,7 +85,7 @@ def test_layers_reuse_all_layers_evaluate():
 
 # ------------------------------------------------------------------ frozen log
 def _fake_snap(day='2026-10-23', at='2026-10-23T15:00:00+00:00', start='2026-10-23T23:00:00Z'):
-    s = acc._load_snap('2026-10-23', SNAP)
+    s = load_oct23_snapshot()
     return dict(s, day=day, updated_at=at, games=[dict(g, **{'Start (UTC)': start}) for g in s['games']])
 
 
@@ -135,7 +136,9 @@ def test_update_catch_up_is_labelled_rebuilt(tmp_path):
     acc_root, root = tmp_path / 'acc', tmp_path / 'snapshots' / 'accuracy_blend'
     acc_root.mkdir()
     acc.save_entry(acc.load_entry('2026-10-23', SNAP / 'accuracy'), acc_root)
-    done = pm.update(datetime(2026, 10, 24, 12, tzinfo=timezone.utc), SNAP, root, acc_root, log=lambda *_: None)
+    snap_root = tmp_path / 'archived_slates'; snap_root.mkdir()
+    (snap_root / '2026-10-23.json').write_text(json.dumps(load_oct23_snapshot()))
+    done = pm.update(datetime(2026, 10, 24, 12, tzinfo=timezone.utc), snap_root, root, acc_root, log=lambda *_: None)
     assert 'rebuilt 2026-10-23' in done and pm.load('2026-10-23', root)['kind'] == 'rebuilt'
 
 
@@ -193,7 +196,7 @@ def test_nights_prefers_saved_accuracy_numbers():
 
 def test_tonight_four_lists_from_frozen_logs():
     day = '2026-10-23'
-    snap = acc._load_snap(day, SNAP)
+    snap = load_oct23_snapshot()
     ent = acc.load_entry(day, SNAP / 'accuracy')
     rec = pm.build(ent, snap, 'rebuilt', 'test')
     t = pm.tonight(day, snap['rankings'], snap['games'], ent, rec)
@@ -321,3 +324,4 @@ def test_model_and_np_show_ten_without_dropdown():
     result = {k: {'source': 'test', 'rows': rows} for k in ('model', 'np', 'books')}
     h = pm.compact_picks_html(result)
     assert '<details>' not in h and h.count('>Player 10') == 3
+

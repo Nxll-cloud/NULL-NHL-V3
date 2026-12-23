@@ -182,6 +182,87 @@ try:
         _fg_firsts = fgv.settled_firsts(globals().get('_v56_pbp'), _fg_record, demo=bool((_pm_sc_rec or {}).get('demo')))
         v5.html_block(getattr(st, '_st', st), fgv.section_html(_fg_src, _fg_rows, _fg_recs, _fg_firsts,
                                                              globals().get('_np_firstgoal_error') or ''))
+    with st.expander('Null Adaptive Engine · research only'):
+        try:
+            import null_adaptive_v90 as _adaptive
+            _ar = _adaptive.load_report()
+            if not _ar or not _ar.get('adaptive'):
+                st.caption('Not enough verified settled pregame slates for adaptive evaluation yet.')
+            else:
+                st.caption(f"{_ar['status'].capitalize()} · {_ar['evaluated_slates']} walk-forward slates · "
+                           f"{_ar['excluded_slates']} archive slates excluded. Production predictions unchanged.")
+                st.dataframe(pd.DataFrame([
+                    {'Model': _label, 'Brier': round(_m['brier'], 5),
+                     'Log loss': round(_m['log_loss'], 5),
+                     'Top 10 hits': f"{_m['hits']}/{_m['slots']}",
+                     'Mean probability': f"{_m['mean_p']:.1%}"}
+                    for _label, _m in [('Frozen model', _ar['base']),
+                                      ('Calibration only', _ar['calibrated']),
+                                      ('Probability-band calibration', _ar.get('band_calibrated')),
+                                      ('Adaptive', _ar['adaptive'])] if _m
+                ]), hide_index=True, use_container_width=True)
+                st.caption(f"Observed scoring frequency: {_ar['adaptive']['observed']:.1%}. "
+                           "Lower Brier and log loss are better. " + _ar['note'])
+                st.dataframe(pd.DataFrame([
+                    {'Week as of': _w['as_of'], 'Training through': _w['through'],
+                     'Training slates': _w['n_slates'], **{_k: round(_v, 4)
+                     for _k, _v in _w['weights'].items()}}
+                    for _w in _ar['weekly']
+                ]), hide_index=True, use_container_width=True)
+                st.caption('Coefficients are research weights, not percentages or causal feature importance.')
+                if _ar.get('feature_study'):
+                    st.markdown('**Verified pregame feature experiments**')
+                    st.dataframe(pd.DataFrame([
+                        {'Feature': _k.replace('_', ' '), 'Covered rows': _v['covered_rows'],
+                         'Test slates': _v['test_slates'],
+                         'Log loss change': round(_v['candidate']['log_loss'] - _v['baseline']['log_loss'], 5)
+                             if _v['candidate'] else None,
+                         'Status': 'Evaluation only' if _v['candidate'] else 'Collecting evidence'}
+                        for _k, _v in _ar['feature_study'].items()
+                    ]), hide_index=True, use_container_width=True)
+                    st.caption('Each feature is tested on identical covered players, against a calibrated baseline; '
+                               'no automatically applied weights. Missing values are not estimated. '
+                               'Power-play labels are projections, not confirmed lineups. Shooting-zone data: MoneyPuck.com.')
+
+        except Exception:
+            st.caption('Adaptive research report unavailable; existing predictions unaffected.')
+    with st.expander('Null Elite 3 + Opportunity Spike · research only'):
+        try:
+            import elite_three_v94 as _elite
+            _er = _elite.read(np_day)
+            _es = _elite.load(_elite.ROOT / 'elite_three' / 'summary.json')
+            st.caption('Frozen pregame research, not a change to production rankings. '
+                       'Power-play roles are projections; missing features are not estimated.')
+            if _er and getattr(_np_injured, 'verified', False):
+                for _label, _rows in [('Elite 3', _er['elite']),
+                                      ('Opportunity Spike', _er['variants']['spike']['candidate']),
+                                      ('Opportunity Spike + PP', _er['variants']['spike_pp']['candidate'])]:
+                    st.markdown(f'**{_label}**')
+                    _visible = [dict(Player=r[1], Team=r[2], Probability=f'{r[3]:.1%}')
+                                for r in _rows if not _np_injured.is_injured(r[1], r[2])]
+                    if _visible:
+                        st.dataframe(pd.DataFrame(_visible), hide_index=True, use_container_width=True)
+                    if len(_visible) < 3:
+                        st.caption('Collecting evidence or a verified injured player was excluded; frozen archive unchanged.')
+            else:
+                st.caption('No verified pregame research forecast or current verified injury feed available.')
+            if _es:
+                st.caption(f"Settled research slates: {_es['settled_slates']}. Candidate and baseline use identical covered pools.")
+                st.dataframe(pd.DataFrame([
+                    {'Model': 'Elite 3', 'Hits': f"{_es['elite']['hits']}/{_es['elite']['slots']}", 'Baseline': 'Original rank'},
+                    *[{'Model': _k.replace('_', ' '),
+                       'Hits': f"{_v['candidate']['hits']}/{_v['candidate']['slots']}",
+                       'Baseline': f"{_v['baseline']['hits']}/{_v['baseline']['slots']}"}
+                      for _k, _v in _es['variants'].items()]
+                ]), hide_index=True, use_container_width=True)
+        except Exception:
+            st.caption('Elite research unavailable; production rankings unaffected.')
+    with st.expander('Null Market Convergence · research only'):
+        try:
+            import market_research_view_v95 as _market_view
+            _market_view.render(st, np_day, _np_injured)
+        except Exception:
+            st.caption('Market research unavailable; existing predictions unaffected.')
     with st.expander('Model history'):
         v5.html_block(st, pmv.summary_html(_pm_ns, systems=_npo.VISIBLE_SYSTEMS))
         st.markdown(v5.sec_head('Model accuracy · detailed record', ''), unsafe_allow_html=True)
@@ -198,3 +279,4 @@ try:
 except Exception as _pm_exc:  # never break the app
     st.markdown(v5.empty_state('Prediction models unavailable', f'{type(_pm_exc).__name__}: the frozen logs could not be read.'),
                 unsafe_allow_html=True)
+

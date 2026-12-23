@@ -629,7 +629,7 @@ def update(now=None, getter=None, snap_root=SNAP_DIR, root=LOG_DIR, injuries_fn=
         fs = first_start(snap) if snap else None
         if (snap and snap.get('rankings') and fs and now < fs and is_pregame(snap) and not (cur and cur.get('results'))
                 and not (cur and cur.get('final'))):
-            out, note = set(), None
+            out, note, inj = set(), None, None
             try:
                 inj = injuries_fn() if injuries_fn else __import__('storylines_v58').espn_fetch('injuries')
                 out = out_ids_now(snap, inj)
@@ -645,6 +645,36 @@ def update(now=None, getter=None, snap_root=SNAP_DIR, root=LOG_DIR, injuries_fn=
                 strict.capture_inputs(snap, _freeze_entry, _freeze_situ, Path(root).parent / 'strict_card_inputs', out)
             except Exception as exc:
                 log(f'strict card inputs skipped ({type(exc).__name__})')
+            # Research capture only: reuse existing inputs and verified injury payload.
+            try:
+                import adaptive_features_v91 as adaptive_features
+                import injury_filter as adaptive_inj
+                import pp_lineups as adaptive_pp
+                import strict_card_v60 as adaptive_strict
+                _capture_at = datetime.now(timezone.utc)
+                _pp = adaptive_pp.load(today, snap.get('games') or [], now=_capture_at)
+                _ctx = _freeze_situ.ctx if _freeze_situ is not None else {}
+                _adaptive_index = adaptive_inj.from_payload(inj)
+                _adaptive_root = Path(root).parent
+                _adaptive_goalie = lambda c: adaptive_strict.goalie_evidence(c, _ctx)[0]
+                _basic = adaptive_features.capture(snap, _freeze_entry, _ctx,
+                    _adaptive_index, _adaptive_root, now=_capture_at,
+                    pp_lookup=_pp.assignment, goalie_lookup=_adaptive_goalie)
+                # The daily public shot download is research-only, after the
+                # existing prediction and basic research evidence are saved.
+                if _basic and root == LOG_DIR:
+                    import zone_profiles_v92 as _zones
+                    _z = _zones.prepare(today, season_of(today), _adaptive_root, fs)
+                    if _z:
+                        adaptive_features.capture(snap, _freeze_entry, _ctx,
+                            _adaptive_index, _adaptive_root, now=datetime.now(timezone.utc),
+                            pp_lookup=_pp.assignment, goalie_lookup=_adaptive_goalie,
+                            zone_lookup=lambda pid, team, opp, goalie: _zones.lookup(
+                                _z["profiles"], pid, team, opp, goalie),
+                            zone_source={"source": _z["source"], "captured_at": _z["captured_at"],
+                                         "profile_hash": _z["hash"], "cutoff": today})
+            except Exception as exc:
+                log(f'adaptive feature capture skipped ({type(exc).__name__})')
             done.append(f'froze {today}')
     except Exception as exc:
         log(f'accuracy: freeze skipped ({type(exc).__name__}: {exc})')
@@ -1048,3 +1078,4 @@ if __name__ == '__main__':
     else:
         print(json.dumps({k: v for k, v in view().items() if k != 'shown'}, indent=1, default=str)[:4000])
     sys.exit(0)
+

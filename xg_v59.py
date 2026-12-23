@@ -286,7 +286,9 @@ def fetch_game_dates(season, getter=None):
 
 
 SHOT_COLUMNS = ('game_id', 'shooterPlayerId', 'xGoal', 'goal', 'shotWasOnGoal', 'homeSkatersOnIce', 'awaySkatersOnIce',
-                'isHomeTeam', 'shotOnEmptyNet', 'isPlayoffGame', 'season')   # all aggregate_shots reads
+                'isHomeTeam', 'shotOnEmptyNet', 'isPlayoffGame', 'season',
+                'shotID', 'goalieIdForShot', 'homeTeamCode', 'awayTeamCode', 'teamCode',
+                'arenaAdjustedXCord', 'arenaAdjustedYCord', 'xCordAdjusted', 'yCordAdjusted')   # all aggregate_shots reads
 
 
 def _trim(rows, columns):
@@ -346,3 +348,4 @@ def aggregate_shots(rows, before, game_dates, season=''):
     out = {**empty('' if players else 'no shots before date', season, f'{cut}T00:00+00:00'), 'players': players}
     out['league'] = _league(players)
     return out
+

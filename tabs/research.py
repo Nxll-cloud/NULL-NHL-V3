@@ -498,6 +498,29 @@ else:
     st.info('Run Rank Entire Slate for this date to populate the experimental signals table.')
 
 
+# V95: independent research, always visible even if legacy extras are disabled.
+with storyline_top:
+    st.subheader('Null Market Convergence')
+    try:
+        import market_research_view_v95 as _market_view
+        _market_view.render(st, np_day, _np_injured)
+    except Exception:
+        st.caption('Market research unavailable; existing predictions unaffected.')
+    st.subheader('Null Scoring Opportunity Intelligence')
+    try:
+        import opportunity_research_view_v96 as _opp_view
+        _opp_view.render(st)
+    except Exception:
+        st.caption('V96 historical research unavailable; existing predictions unaffected.')
+    st.subheader('Null Selective Confidence')
+    try:
+        import selective_confidence_view_v97 as _select_view
+        _select_view.render(st, np_day, _np_injured)
+    except Exception:
+        st.caption('Selective Confidence research unavailable; existing predictions unaffected.')
+
+
 # V4.8 recreational number analysis; not used by statistical rankings.
 import team_names as _team_names
 _TEAM_NAMES = dict(_team_names.TEAM_NAMES)   # V8.4: one shared canonical table (same content as the old literal)
+
