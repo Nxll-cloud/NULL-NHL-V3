@@ -63,6 +63,8 @@ jobs:
         run: timeout 30s python ev_calibration_v77.py update || echo "EV calibration skipped; last report retained"
       - name: Null Adaptive Engine research report (offline, no production changes)
         run: timeout 60s python null_adaptive_v90.py || echo "Adaptive research skipped; last report retained"
+      - name: Elite 3 and Opportunity Spike shadow research
+        run: timeout 60s python elite_three_v94.py || echo "Elite research skipped; last report retained"
       - name: Freeze and grade Numbers Longshot benchmarks (paper only)
         run: python numbers_longshot.py || echo "Numbers Longshot update skipped"
       - name: First goal market log (V6.8 PropLine; snapshots/accuracy_firstgoal/; freezes only if the PROPLINE_API_KEY repo secret is set; 1 request per freeze, at most every 3 h; shares the workflow daily budget)

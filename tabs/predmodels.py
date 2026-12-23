@@ -226,6 +226,37 @@ try:
 
         except Exception:
             st.caption('Adaptive research report unavailable; existing predictions unaffected.')
+    with st.expander('Null Elite 3 + Opportunity Spike · research only'):
+        try:
+            import elite_three_v94 as _elite
+            _er = _elite.read(np_day)
+            _es = _elite.load(_elite.ROOT / 'elite_three' / 'summary.json')
+            st.caption('Frozen pregame research, not a change to production rankings. '
+                       'Power-play roles are projections; missing features are not estimated.')
+            if _er and getattr(_np_injured, 'verified', False):
+                for _label, _rows in [('Elite 3', _er['elite']),
+                                      ('Opportunity Spike', _er['variants']['spike']['candidate']),
+                                      ('Opportunity Spike + PP', _er['variants']['spike_pp']['candidate'])]:
+                    st.markdown(f'**{_label}**')
+                    _visible = [dict(Player=r[1], Team=r[2], Probability=f'{r[3]:.1%}')
+                                for r in _rows if not _np_injured.is_injured(r[1], r[2])]
+                    if _visible:
+                        st.dataframe(pd.DataFrame(_visible), hide_index=True, use_container_width=True)
+                    if len(_visible) < 3:
+                        st.caption('Collecting evidence or a verified injured player was excluded; frozen archive unchanged.')
+            else:
+                st.caption('No verified pregame research forecast or current verified injury feed available.')
+            if _es:
+                st.caption(f"Settled research slates: {_es['settled_slates']}. Candidate and baseline use identical covered pools.")
+                st.dataframe(pd.DataFrame([
+                    {'Model': 'Elite 3', 'Hits': f"{_es['elite']['hits']}/{_es['elite']['slots']}", 'Baseline': 'Original rank'},
+                    *[{'Model': _k.replace('_', ' '),
+                       'Hits': f"{_v['candidate']['hits']}/{_v['candidate']['slots']}",
+                       'Baseline': f"{_v['baseline']['hits']}/{_v['baseline']['slots']}"}
+                      for _k, _v in _es['variants'].items()]
+                ]), hide_index=True, use_container_width=True)
+        except Exception:
+            st.caption('Elite research unavailable; production rankings unaffected.')
     with st.expander('Model history'):
         v5.html_block(st, pmv.summary_html(_pm_ns, systems=_npo.VISIBLE_SYSTEMS))
         st.markdown(v5.sec_head('Model accuracy · detailed record', ''), unsafe_allow_html=True)
