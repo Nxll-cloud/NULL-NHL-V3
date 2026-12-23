@@ -222,7 +222,7 @@ try:
                     ]), hide_index=True, use_container_width=True)
                     st.caption('Each feature is tested on identical covered players, against a calibrated baseline; '
                                'no automatically applied weights. Missing values are not estimated. '
-                               'Power-play labels are projections, not confirmed lineups.')
+                               'Power-play labels are projections, not confirmed lineups. Shooting-zone data: MoneyPuck.com.')
 
         except Exception:
             st.caption('Adaptive research report unavailable; existing predictions unaffected.')

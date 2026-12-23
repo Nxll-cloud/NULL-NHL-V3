@@ -22,7 +22,7 @@ WINDOW = 28
 MIN_TRAIN = 14
 EVAL_DAYS = 21
 MIN_REVIEW = 20
-VERSION = "v91.0"
+VERSION = "v92.0"
 import adaptive_features_v91 as feature
 
 
@@ -206,7 +206,7 @@ def evaluate(records, payloads=None):
                 base=base, calibrated=cal, band_calibrated=band_cal, adaptive=ada, weekly=weekly[-6:],
                 feature_study=feature.feature_study(slates, records, payloads or {}, metrics, summarize, history_for),
                 nights=nights, note="Archive population; participation not independently verified. "
-                "Feature tests use verified complete-case pregame inputs; no market, Numbers, or shooting-zone values assumed.")
+                "Feature tests use verified complete-case pregame inputs; zone features use MoneyPuck.com data when available; no market or Numbers inputs assumed.")
 
 
 def load_records(root=ROOT):

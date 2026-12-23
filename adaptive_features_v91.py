@@ -11,14 +11,16 @@ import json
 import math
 import os
 
-FEATURES = (
+LEGACY_FEATURES = (
     "shots_l5", "shots_l10", "season_shots_pg", "recent_goals_pg",
     "ixg_pg", "ixg_per_shot", "ev_toi_min", "recent_ev_toi_min",
     "pp_toi_pg_min", "pp_shots_pg", "projected_pp_unit",
     "opp_confirmed_goalie_sv", "opp_shots_allowed_l10",
     "opp_goals_allowed_l10",
 )
-SCHEMA = 1
+from zone_profiles_v92 import FEATURES as ZONE_FEATURES
+FEATURES = LEGACY_FEATURES + ZONE_FEATURES
+SCHEMA = 2
 
 
 def digest(value):
@@ -47,7 +49,7 @@ def ratio(n, d, high=100):
 
 
 def capture(snapshot, entry, context, injured, root, *, now=None,
-            pp_lookup=None, goalie_lookup=None):
+            pp_lookup=None, goalie_lookup=None, zone_lookup=None, zone_source=None):
     """Fail closed if injury feed is missing or the actual capture is late.
 
     pp_lookup and goalie_lookup consume already-loaded local evidence. The
@@ -65,6 +67,13 @@ def capture(snapshot, entry, context, injured, root, *, now=None,
             model_digest(entry) != entry.get("content_hash") or
             not getattr(injured, "verified", False)):
         return None
+    if zone_source:
+        zs_at = time(zone_source.get("captured_at"))
+        if (zone_source.get("source") != "MoneyPuck.com" or not zs_at or not zs_at <= now < start
+                or zone_source.get("cutoff") != entry["day"] or not zone_source.get("profile_hash")):
+            zone_lookup = zone_source = None
+    else:
+        zone_lookup = None
     rankings = {}
     counts = Counter(r.get("Player ID") for r in snapshot.get("rankings", []))
     for r in snapshot.get("rankings", []):
@@ -121,6 +130,12 @@ def capture(snapshot, entry, context, injured, root, *, now=None,
                 stamp <= now and g.get("source") and numeric(g.get("sa")) and
                 numeric(g.get("gp"))):
             vals["opp_confirmed_goalie_sv"] = numeric(g.get("sv"), high=1)
+        if zone_lookup:
+            # A goalie profile is used only if the same confirmed, timestamped evidence passed above.
+            goalie_id = g.get("goalie_id") if "opp_confirmed_goalie_sv" in vals and vals["opp_confirmed_goalie_sv"] is not None else None
+            zs = zone_lookup(pid, team, opp, goalie_id)
+            vals.update({k: numeric(v, low=-1 if k == "confirmed_goalie_zone_ga_minus_xg" else 0)
+                         for k,v in zs.items() if k in ZONE_FEATURES and (k != "confirmed_goalie_zone_ga_minus_xg" or goalie_id)})
         rows.append([pid, *[vals.get(k) for k in FEATURES]])
     payload = dict(schema=SCHEMA, day=entry["day"], model_hash=entry["content_hash"],
                    captured_at=now.isoformat(), frozen_at=entry["frozen_at"],
@@ -128,7 +143,8 @@ def capture(snapshot, entry, context, injured, root, *, now=None,
                    excluded_injured=sorted(excluded), columns=list(FEATURES), rows=rows,
                    xg_as_of=xg.get("as_of") if xg_ok else None,
                    xg_source=xg.get("source") if xg_ok else None,
-                   unavailable=["shooting_zone_matchup", "market_consensus", "confirmed_skater_lineup"])
+                   zone_source=zone_source,
+                   unavailable=([] if zone_source else ["shooting_zone_matchup"])+["market_consensus", "confirmed_skater_lineup"])
     payload["hash"] = digest(payload)
     path = Path(root)/"adaptive_inputs"/(entry["day"]+".json")
     data = json.dumps(payload, separators=(",", ":"), allow_nan=False)
@@ -145,19 +161,21 @@ def validated(payload, record):
     try:
         when, freeze, start = (time(payload[k]) for k in
                                ("captured_at", "frozen_at", "first_start"))
-        if (payload["schema"] != SCHEMA or payload["hash"] != digest(payload)
+        if (payload["schema"] not in (1,SCHEMA) or payload["hash"] != digest(payload)
                 or payload["day"] != record["day"] or payload["model_hash"] != record["content_hash"]
                 or payload["frozen_at"] != record["frozen_at"]
                 or payload["first_start"] != record["first_start"]
                 or not (when and freeze and start and freeze <= when < start)
-                or payload["injury_verified"] is not True or payload["columns"] != list(FEATURES)):
+                or payload["injury_verified"] is not True or payload["columns"] != list(LEGACY_FEATURES if payload["schema"]==1 else FEATURES)):
             return {}
         known = {r[0] for r in record["players"]} - set(payload["excluded_injured"])
         rows = payload["rows"]
         if len({r[0] for r in rows}) != len(rows) or any(
-                len(r) != len(FEATURES)+1 or r[0] not in known for r in rows):
+                len(r) != len(payload["columns"])+1 or r[0] not in known for r in rows):
             return {}
-        return {r[0]: [numeric(v) for v in r[1:]] for r in rows}
+        return {r[0]: [numeric(v, low=-1 if k=="confirmed_goalie_zone_ga_minus_xg" else 0)
+                         for k,v in zip(payload["columns"],r[1:])] +
+                        [None]*(len(FEATURES)-len(payload["columns"])) for r in rows}
     except (KeyError, TypeError, ValueError, IndexError):
         return {}
 
