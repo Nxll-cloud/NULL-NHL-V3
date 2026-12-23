@@ -182,6 +182,24 @@ try:
         _fg_firsts = fgv.settled_firsts(globals().get('_v56_pbp'), _fg_record, demo=bool((_pm_sc_rec or {}).get('demo')))
         v5.html_block(getattr(st, '_st', st), fgv.section_html(_fg_src, _fg_rows, _fg_recs, _fg_firsts,
                                                              globals().get('_np_firstgoal_error') or ''))
+    with st.expander('Model quality research'):
+        import model_quality_research_v89 as _quality
+        _qr = _quality.read(_quality.ROOT / 'model_quality' / 'latest.json')
+        if not _qr or _qr.get('mode') != 'research_only':
+            st.caption('Research report pending. No production probabilities were changed.')
+        else:
+            st.caption(f"Saved report: {_qr.get('as_of')} ET · {_qr.get('status')} · research only")
+            _base, _candidate = _qr.get('baseline'), _qr.get('candidate')
+            if _base:
+                st.write(f"Holdout: {_base['n']} observations · predicted {_base['mean_probability']:.1%} · scored {_base['realized']:.1%}")
+            if _base and _candidate:
+                st.table([{'Model':'Original','Brier':round(_base['brier'],5),'Log loss':round(_base['log_loss'],5)},
+                          {'Model':'Calibration candidate','Brier':round(_candidate['brier'],5),'Log loss':round(_candidate['log_loss'],5)}])
+            _num_rows = [{'Group': k.replace('_',' ').title(), 'Players': v['n'], 'Predicted': f"{v['mean_probability']:.1%}", 'Scored': f"{v['realized']:.1%}"}
+                         for k,v in (_qr.get('numbers_holdout') or {}).items() if v]
+            if _num_rows:
+                st.table(_num_rows)
+            st.caption(_qr.get('limitations',''))
     with st.expander('Model history'):
         v5.html_block(st, pmv.summary_html(_pm_ns, systems=_npo.VISIBLE_SYSTEMS))
         st.markdown(v5.sec_head('Model accuracy · detailed record', ''), unsafe_allow_html=True)
@@ -198,3 +216,4 @@ try:
 except Exception as _pm_exc:  # never break the app
     st.markdown(v5.empty_state('Prediction models unavailable', f'{type(_pm_exc).__name__}: the frozen logs could not be read.'),
                 unsafe_allow_html=True)
+

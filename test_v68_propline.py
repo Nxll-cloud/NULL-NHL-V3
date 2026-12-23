@@ -395,3 +395,17 @@ def test_every_missing_key_message_names_propline_api_key():
     assert 'PROPLINE_API_KEY' in elp.STATES['missing_key'] and 'PROPLINE_API_KEY' in ob.diag_caption({'state': 'missing_key'})
     assert plog._legacy_note('no ODDS_API_KEY in the workflow; ESPN DraftKings fallback') == \
         'no PROPLINE_API_KEY in the workflow; ESPN DraftKings fallback'
+
+
+
+def test_extreme_novig_yes_is_quarantined_before_consumers():
+    data = [event([
+        book('novig', 'Novig', [goals({'name':'Yes','description':'Lucas Mercuri','price':-3233})]),
+        book('fanduel', 'FanDuel', [goals({'name':'Yes','description':'Lucas Mercuri','price':500})]),
+        book('draftkings', 'DraftKings', [goals({'name':'Yes','description':'Lucas Mercuri','price':350})]),
+    ])]
+    frame, warnings = oa.fetch_odds(K, session=S(R(data)))
+    assert len(frame) == 2
+    assert set(frame['american_odds']) == {350,500}
+    assert frame.attrs['feed_status']['issues']['quarantined_anytime_quotes'] == 1
+    assert any('quarantined' in w for w in warnings)

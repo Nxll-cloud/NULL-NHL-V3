@@ -292,11 +292,13 @@ def fetch_odds(api_key, *, regions=None, markets=DEFAULT_MARKETS, bookmakers=Non
     pool = key_pool if (key_pool is not None and key_pool.has_keys()) else None
     rows, warnings, attempted = [], [], 0
     ev_no_prices = {}
+    quarantined = 0
     fetched_at = datetime.now(timezone.utc).isoformat()
     for event in events:
         if keep_event is not None and not keep_event(event):
             continue
         attempted += 1
+        quarantined += int(event.get('quarantined_anytime_quotes') or 0)
         for book in _items(event.get('bookmakers')):
             for market in _items(book.get('markets')):
                 for outcome in _items(market.get('outcomes')):
@@ -327,6 +329,8 @@ def fetch_odds(api_key, *, regions=None, markets=DEFAULT_MARKETS, bookmakers=Non
                     if market.get('key') == DEFAULT_MARKETS and selection.casefold() == 'yes' and _valid_price(no):
                         k = ev_quote_key(rows[-1])
                         ev_no_prices[k] = int(no) if k not in ev_no_prices or ev_no_prices[k] == int(no) else None
+    if quarantined:
+        warnings.append(f'{quarantined} anomalous anytime-goal quote(s) quarantined; no price inferred.')
     frame = pd.DataFrame(rows, columns=COLUMNS)
     if ev_no_prices:
         frame.attrs['ev_no_prices'] = ev_no_prices
@@ -335,9 +339,10 @@ def fetch_odds(api_key, *, regions=None, markets=DEFAULT_MARKETS, bookmakers=Non
     frame.attrs['feed_status'] = {
         'state': 'ok' if rows else 'empty', 'provider': PROVIDER, 'events': len(events),
         'attempted_events': attempted, 'failed_events': 0, 'event_requests': 1,
-        'issues': {}, 'quotes': len(rows), 'fetched_at': fetched_at, 'books': n_books,
+        'issues': {'quarantined_anytime_quotes': quarantined} if quarantined else {}, 'quotes': len(rows), 'fetched_at': fetched_at, 'books': n_books,
         **scope, **use, 'keys': keys, 'key_line': key_status_text(keys) if keys else '',
     }
     from frame_attrs_v79 import share_attrs   # V7.9: pandas deep-copies attrs on every derived frame; share them instead
     return share_attrs(frame), warnings
+
 
