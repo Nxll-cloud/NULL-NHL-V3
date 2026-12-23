@@ -1,4 +1,4 @@
-name: One-off V94 Elite 3 opportunity research
+name: One-off V96 additional opportunity research
 on:
   push:
     branches: [dot/zone-backtest-v92]
@@ -17,4 +17,4 @@ jobs:
           python-version: '3.11'
       - run: pip install requests
       - name: Historical research only
-        run: python -u elite_backtest_v94.py
+        run: python -u opportunity_backtest_v96.py
