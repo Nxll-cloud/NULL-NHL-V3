@@ -1,4 +1,4 @@
-name: One-off V92 historical shooting zone research
+name: One-off V93 combination accuracy research
 on:
   push:
     branches: [dot/zone-backtest-v92]
@@ -17,4 +17,4 @@ jobs:
           python-version: '3.11'
       - run: pip install requests
       - name: Historical research only
-        run: python -u zone_backtest_v92.py
+        run: python -u combination_backtest_v93.py
