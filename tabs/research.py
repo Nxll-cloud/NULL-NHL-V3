@@ -506,6 +506,12 @@ with storyline_top:
         _market_view.render(st, np_day, _np_injured)
     except Exception:
         st.caption('Market research unavailable; existing predictions unaffected.')
+    st.subheader('Null Scoring Opportunity Intelligence')
+    try:
+        import opportunity_research_view_v96 as _opp_view
+        _opp_view.render(st)
+    except Exception:
+        st.caption('V96 historical research unavailable; existing predictions unaffected.')
 
 
 # V4.8 recreational number analysis; not used by statistical rankings.

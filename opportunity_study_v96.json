@@ -1,0 +1,122 @@
+{
+  "dated_games": 325,
+  "note": "Reconstructed prior covered team games; incomplete dates, no shift time, penalty count, true market team totals or line chemistry. No automatic promotion.",
+  "shot_rows": 49634,
+  "source": "MoneyPuck.com",
+  "variants": {
+    "allocation": {
+      "available_rows": 7508,
+      "base10": 67,
+      "base3": 24,
+      "candidate10": 67,
+      "candidate3": 24,
+      "recent7": {
+        "base10": 24,
+        "base3": 8,
+        "candidate10": 23,
+        "candidate3": 8,
+        "rows": 1719,
+        "slates": 7
+      },
+      "rows": 4124,
+      "slates": 18
+    },
+    "combined": {
+      "available_rows": 1573,
+      "base10": 42,
+      "base3": 15,
+      "candidate10": 40,
+      "candidate3": 16,
+      "recent7": {
+        "base10": 26,
+        "base3": 8,
+        "candidate10": 24,
+        "candidate3": 10,
+        "rows": 690,
+        "slates": 7
+      },
+      "rows": 963,
+      "slates": 11
+    },
+    "danger_momentum": {
+      "available_rows": 4416,
+      "base10": 41,
+      "base3": 15,
+      "candidate10": 39,
+      "candidate3": 15,
+      "recent7": {
+        "base10": 26,
+        "base3": 8,
+        "candidate10": 24,
+        "candidate3": 8,
+        "rows": 1475,
+        "slates": 7
+      },
+      "rows": 2165,
+      "slates": 11
+    },
+    "drought": {
+      "available_rows": 7508,
+      "base10": 67,
+      "base3": 24,
+      "candidate10": 66,
+      "candidate3": 25,
+      "recent7": {
+        "base10": 24,
+        "base3": 8,
+        "candidate10": 23,
+        "candidate3": 9,
+        "rows": 1719,
+        "slates": 7
+      },
+      "rows": 4124,
+      "slates": 18
+    },
+    "finishing": {
+      "available_rows": 1678,
+      "base10": 48,
+      "base3": 19,
+      "candidate10": 47,
+      "candidate3": 19,
+      "recent7": {
+        "base10": 24,
+        "base3": 8,
+        "candidate10": 23,
+        "candidate3": 8,
+        "rows": 709,
+        "slates": 7
+      },
+      "rows": 1134,
+      "slates": 13
+    },
+    "pp_matchup": {
+      "available_rows": 7508,
+      "base10": 67,
+      "base3": 24,
+      "candidate10": 67,
+      "candidate3": 24,
+      "recent7": {
+        "base10": 24,
+        "base3": 8,
+        "candidate10": 24,
+        "candidate3": 8,
+        "rows": 1719,
+        "slates": 7
+      },
+      "rows": 4124,
+      "slates": 18
+    }
+  },
+  "verified_slates": 43,
+  "version": "v96.0",
+  "workflow_run": 51278727681,
+  "limitations": [
+    "Shot histories reconstructed from MoneyPuck.com; only verified prior game dates included, with partial season coverage.",
+    "Each variant uses the same covered players for baseline and candidate; different variants have different evaluation slates.",
+    "Power-play matchup is a shot-based proxy for opponent PP xG allowed, not verified penalties or line assignments.",
+    "Team allocation uses prior team xG and opponent xG allowed, not true market team totals.",
+    "Drought uses zero goals in covered prior team-game shot data, not confirmed five consecutive appearances.",
+    "Actual shifts, line chemistry, market team totals and confirmed player participation are unavailable; combined model does not include Market Convergence.",
+    "No automatic promotion; prospective capture of V96-specific features not yet enabled."
+  ]
+}

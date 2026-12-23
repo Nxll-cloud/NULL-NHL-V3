@@ -7,7 +7,7 @@ import feature_flags_v58 as flags
 from v54_testkit import HERE, run_app
 
 VISIBLE = ['Top 10 Statistical', 'Top 10 Storylines', 'Top 10 Overlap', 'Top 10 Statistical Sleepers',
-           '🥅 First Goal Intelligence', 'Null Market Convergence']
+           '🥅 First Goal Intelligence', 'Null Market Convergence', 'Null Scoring Opportunity Intelligence']
 REMOVED_LIST = 'Best Bets to Score'
 HIDDEN = ['Full NHL Slate', 'Player Statistics Explorer', 'V3.2 Goal-Scorer Rankings', 'V3.3 Historical Backtesting',
           'V3.5 Auto Storyline, Numerology & Gematria', 'V3.8 Opponent History & Season Milestone Evidence',
@@ -59,6 +59,7 @@ def test_research_default_sections(research_off):
     assert 'Player Intelligence' in text and 'Historical Data Coverage' in text
     assert 'Historical multi-book backtest' in text and 'Prospective tracking' in text
     assert '247 player observations' in text
+    assert '49,634 MoneyPuck.com shot records' in text
     assert REMOVED_LIST not in ' '.join(heads + [text])
     for gone in ('🏒 Matchup Center', 'Data updated:', 'Goalies: Goals Allowed now lives', 'Scheduled 30-minute snapshots',
                  'Universal day (YYYYMMDD', 'players evaluated. Pattern overlap'):
