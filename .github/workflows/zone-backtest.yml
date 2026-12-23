@@ -17,4 +17,4 @@ jobs:
           python-version: '3.11'
       - run: pip install requests
       - name: Historical research only
-        run: python -u zone_backtest_v92.py
+        run: python -u elite_backtest_v94.py
