@@ -198,7 +198,8 @@ try:
                      'Mean probability': f"{_m['mean_p']:.1%}"}
                     for _label, _m in [('Frozen model', _ar['base']),
                                       ('Calibration only', _ar['calibrated']),
-                                      ('Adaptive', _ar['adaptive'])]
+                                      ('Probability-band calibration', _ar.get('band_calibrated')),
+                                      ('Adaptive', _ar['adaptive'])] if _m
                 ]), hide_index=True, use_container_width=True)
                 st.caption(f"Observed scoring frequency: {_ar['adaptive']['observed']:.1%}. "
                            "Lower Brier and log loss are better. " + _ar['note'])
@@ -209,6 +210,20 @@ try:
                     for _w in _ar['weekly']
                 ]), hide_index=True, use_container_width=True)
                 st.caption('Coefficients are research weights, not percentages or causal feature importance.')
+                if _ar.get('feature_study'):
+                    st.markdown('**Verified pregame feature experiments**')
+                    st.dataframe(pd.DataFrame([
+                        {'Feature': _k.replace('_', ' '), 'Covered rows': _v['covered_rows'],
+                         'Test slates': _v['test_slates'],
+                         'Log loss change': round(_v['candidate']['log_loss'] - _v['baseline']['log_loss'], 5)
+                             if _v['candidate'] else None,
+                         'Status': 'Evaluation only' if _v['candidate'] else 'Collecting evidence'}
+                        for _k, _v in _ar['feature_study'].items()
+                    ]), hide_index=True, use_container_width=True)
+                    st.caption('Each feature is tested on identical covered players, against a calibrated baseline; '
+                               'no automatically applied weights. Missing values are not estimated. '
+                               'Power-play labels are projections, not confirmed lineups.')
+
         except Exception:
             st.caption('Adaptive research report unavailable; existing predictions unaffected.')
     with st.expander('Model history'):

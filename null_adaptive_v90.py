@@ -22,7 +22,8 @@ WINDOW = 28
 MIN_TRAIN = 14
 EVAL_DAYS = 21
 MIN_REVIEW = 20
-VERSION = "v90.1"
+VERSION = "v91.0"
+import adaptive_features_v91 as feature
 
 
 def time(value):
@@ -145,7 +146,7 @@ def summarize(nights, key):
                 slots=sum(x["slots"] for x in rows))
 
 
-def evaluate(records):
+def evaluate(records, payloads=None):
     """Walk forward with weekly frozen weights; every training label precedes
     the first forecast freeze that uses it. No holdout-based feature selection."""
     checked = [v for r in records if (v := verified(r)) is not None]
@@ -157,7 +158,7 @@ def evaluate(records):
                     key=lambda s: s["day"])
     by_day = {s["day"]: examples(s, history_for(slates, s)) for s in slates}
     nights, weekly = [], []
-    week, weights, calibration = None, None, None
+    week, weights, calibration, offsets = None, None, None, None
     # Only fit weeks intersecting the evaluation window, not every older week.
     # If the first week starts before the window, fit on its original first day.
     first_eval = slates[-EVAL_DAYS]["day"] if len(slates) >= EVAL_DAYS else (slates[0]["day"] if slates else None)
@@ -170,11 +171,12 @@ def evaluate(records):
         if key != week:
             week = key
             train = history_for(slates, s)
-            weights = calibration = None
+            weights = calibration = offsets = None
             if len(train) >= MIN_TRAIN:
                 training = [r for t in train for r in by_day[t["day"]]]
                 weights = fit(training, 4)
                 calibration = fit(training, 2)
+                offsets = feature.fit_bands(training)
                 weekly.append(dict(as_of=s["day"].isoformat(),
                                    through=train[-1]["day"].isoformat(),
                                    n_slates=len(train), n_players=len(training),
@@ -187,21 +189,24 @@ def evaluate(records):
         nights.append(dict(day=s["day"].isoformat(),
                            base=metrics(rows, [r[1] for r in rows], True),
                            calibrated=metrics(rows,predict(calibration)),
+                           band_calibrated=metrics(rows,[feature.calibrate(r[1], offsets) for r in rows]),
                            adaptive=metrics(rows,predict(weights))))
     nights = nights[-EVAL_DAYS:]
     base, cal, ada = (summarize(nights, k) for k in ("base","calibrated","adaptive"))
+    band_cal = summarize(nights,"band_calibrated")
     status = "insufficient evidence"
     if len(nights) >= MIN_REVIEW:
         status = ("eligible for manual review" if
-                  ada["log_loss"] < min(base["log_loss"],cal["log_loss"]) and
-                  ada["brier"] < min(base["brier"],cal["brier"]) and
+                  ada["log_loss"] < min(base["log_loss"],cal["log_loss"],band_cal["log_loss"]) and
+                  ada["brier"] < min(base["brier"],cal["brier"],band_cal["brier"]) and
                   ada["hits"] >= base["hits"] else "retain existing engine")
     return dict(version=VERSION, mode="research only", status=status,
                 archive_slates=len(records), verified_slates=len(slates),
                 excluded_slates=len(records)-len(slates), evaluated_slates=len(nights),
-                base=base, calibrated=cal, adaptive=ada, weekly=weekly[-6:],
+                base=base, calibrated=cal, band_calibrated=band_cal, adaptive=ada, weekly=weekly[-6:],
+                feature_study=feature.feature_study(slates, records, payloads or {}, metrics, summarize, history_for),
                 nights=nights, note="Archive population; participation not independently verified. "
-                "No market, Numbers, or raw situational inputs are assumed.")
+                "Feature tests use verified complete-case pregame inputs; no market, Numbers, or shooting-zone values assumed.")
 
 
 def load_records(root=ROOT):
@@ -216,16 +221,17 @@ def load_records(root=ROOT):
 
 def update(root=ROOT):
     records = load_records(root)
+    payloads = feature.load_inputs(root)
     # Ignore changes to today's unfrozen/unsettled input. Settlement or
     # correction of any completed log changes this fingerprint.
     fingerprint = hashlib.sha256(json.dumps(
-        [(r.get("day"), r.get("content_hash"), r.get("results"))
+        [(r.get("day"), r.get("content_hash"), r.get("results"), payloads.get(r.get("day")))
          for r in records if r.get("results")], sort_keys=True,
         separators=(",", ":")).encode()).hexdigest()
     existing = load_report(root)
     if existing and existing.get("version") == VERSION and existing.get("input_hash") == fingerprint:
         return existing
-    report = evaluate(records)
+    report = evaluate(records, payloads)
     report["input_hash"] = fingerprint
     path = Path(root)/"adaptive"/"report.json"
     path.parent.mkdir(parents=True, exist_ok=True)
