@@ -1,0 +1,236 @@
+{
+  "slates": 2,
+  "games": 7,
+  "population": {
+    "n": 247,
+    "hits": 49
+  },
+  "slate_top10": {
+    "model": {
+      "hits": 8,
+      "slots": 20
+    },
+    "market": {
+      "hits": 7,
+      "slots": 20
+    },
+    "blend": {
+      "hits": 9,
+      "slots": 20
+    },
+    "market_tight": {
+      "hits": 8,
+      "slots": 20
+    },
+    "blend_tight": {
+      "hits": 9,
+      "slots": 20
+    }
+  },
+  "slate_top3": {
+    "model": {
+      "hits": 4,
+      "slots": 6
+    },
+    "market": {
+      "hits": 4,
+      "slots": 6
+    },
+    "blend": {
+      "hits": 4,
+      "slots": 6
+    },
+    "market_tight": {
+      "hits": 4,
+      "slots": 6
+    },
+    "blend_tight": {
+      "hits": 4,
+      "slots": 6
+    }
+  },
+  "game_top3": {
+    "model": {
+      "hits": 8,
+      "slots": 21
+    },
+    "market": {
+      "hits": 6,
+      "slots": 21
+    },
+    "blend": {
+      "hits": 8,
+      "slots": 21
+    },
+    "market_tight": {
+      "hits": 7,
+      "slots": 21
+    },
+    "blend_tight": {
+      "hits": 7,
+      "slots": 21
+    }
+  },
+  "game_top1": {
+    "model": {
+      "hits": 5,
+      "slots": 7
+    },
+    "market": {
+      "hits": 3,
+      "slots": 7
+    },
+    "blend": {
+      "hits": 3,
+      "slots": 7
+    },
+    "market_tight": {
+      "hits": 3,
+      "slots": 7
+    },
+    "blend_tight": {
+      "hits": 3,
+      "slots": 7
+    }
+  },
+  "agreement": {
+    "both": {
+      "n": 13,
+      "hits": 5
+    },
+    "model_only": {
+      "n": 7,
+      "hits": 3
+    },
+    "market_only": {
+      "n": 7,
+      "hits": 2
+    }
+  },
+  "per_day": {
+    "2026-12-21": {
+      "population": {
+        "n": 140,
+        "hits": 28
+      },
+      "top10": {
+        "model": {
+          "hits": 3,
+          "slots": 10
+        },
+        "market": {
+          "hits": 4,
+          "slots": 10
+        },
+        "blend": {
+          "hits": 4,
+          "slots": 10
+        },
+        "market_tight": {
+          "hits": 4,
+          "slots": 10
+        },
+        "blend_tight": {
+          "hits": 4,
+          "slots": 10
+        }
+      },
+      "top3": {
+        "model": {
+          "hits": 1,
+          "slots": 3
+        },
+        "market": {
+          "hits": 2,
+          "slots": 3
+        },
+        "blend": {
+          "hits": 1,
+          "slots": 3
+        },
+        "market_tight": {
+          "hits": 2,
+          "slots": 3
+        },
+        "blend_tight": {
+          "hits": 1,
+          "slots": 3
+        }
+      }
+    },
+    "2026-12-22": {
+      "population": {
+        "n": 107,
+        "hits": 21
+      },
+      "top10": {
+        "model": {
+          "hits": 5,
+          "slots": 10
+        },
+        "market": {
+          "hits": 3,
+          "slots": 10
+        },
+        "blend": {
+          "hits": 5,
+          "slots": 10
+        },
+        "market_tight": {
+          "hits": 4,
+          "slots": 10
+        },
+        "blend_tight": {
+          "hits": 5,
+          "slots": 10
+        }
+      },
+      "top3": {
+        "model": {
+          "hits": 3,
+          "slots": 3
+        },
+        "market": {
+          "hits": 2,
+          "slots": 3
+        },
+        "blend": {
+          "hits": 3,
+          "slots": 3
+        },
+        "market_tight": {
+          "hits": 2,
+          "slots": 3
+        },
+        "blend_tight": {
+          "hits": 3,
+          "slots": 3
+        }
+      }
+    }
+  },
+  "note": "Retrospective game-close quotes; different game cutoff times, participation-conditioned. Paper-only labels allowed for finalized participation-verified games when full model results absent. Do not treat as pre-slate forecasts.",
+  "model_15_25_band": {
+    "market_favored": {
+      "hits": 8,
+      "slots": 17
+    },
+    "within_5pp": {
+      "hits": 14,
+      "slots": 62
+    },
+    "model_favored": {
+      "hits": 0,
+      "slots": 4
+    }
+  },
+  "period": "December 21\u201322, 2026",
+  "version": "v95.0",
+  "limitations": [
+    "Retrospective game-close observations, not a single pre-slate freeze; outcomes conditional on verified participation.",
+    "December 22 used finalized Paper Log results because the full model results were unavailable; other games had no qualifying per-book timestamp metadata.",
+    "The market probability is a median implied price \u00d7 0.86, not a verified no-vig probability. Only 7 games qualify.",
+    "One additional Top 10 scorer in 20 selections does not establish improvement; per-game top-one performance was worse for the combined ranking.",
+    "No archived same-book opening series; movement cannot be tested."
+  ]
+}

@@ -7,7 +7,7 @@ import feature_flags_v58 as flags
 from v54_testkit import HERE, run_app
 
 VISIBLE = ['Top 10 Statistical', 'Top 10 Storylines', 'Top 10 Overlap', 'Top 10 Statistical Sleepers',
-           '🥅 First Goal Intelligence']
+           '🥅 First Goal Intelligence', 'Null Market Convergence']
 REMOVED_LIST = 'Best Bets to Score'
 HIDDEN = ['Full NHL Slate', 'Player Statistics Explorer', 'V3.2 Goal-Scorer Rankings', 'V3.3 Historical Backtesting',
           'V3.5 Auto Storyline, Numerology & Gematria', 'V3.8 Opponent History & Season Milestone Evidence',
@@ -48,15 +48,17 @@ def research_off(mp, tmp_path_factory):
     return run_app(mp, tmp_path_factory.mktemp('rx_off'))
 
 
-def test_sleepers_is_the_last_research_section_by_default(research_off):
+def test_research_default_sections(research_off):
     at = research_off
     assert not at.exception
     tab = _research(at)
     heads = _heads(tab)
-    assert heads == VISIBLE, heads                         # Sleepers, then only the V6.0 First Goal board
+    assert heads == VISIBLE, heads                         # Sleepers, first-goal intelligence and V95 market research
     assert not set(HIDDEN) & set(heads)
     text = _text(tab)
     assert 'Player Intelligence' in text and 'Historical Data Coverage' in text
+    assert 'Historical multi-book backtest' in text and 'Prospective tracking' in text
+    assert '247 player observations' in text
     assert REMOVED_LIST not in ' '.join(heads + [text])
     for gone in ('🏒 Matchup Center', 'Data updated:', 'Goalies: Goals Allowed now lives', 'Scheduled 30-minute snapshots',
                  'Universal day (YYYYMMDD', 'players evaluated. Pattern overlap'):
@@ -114,3 +116,4 @@ def test_ranking_state_writes_are_never_gated():
             p = parents.get(p)
     critical = targets | calls
     assert found == set(critical), found
+

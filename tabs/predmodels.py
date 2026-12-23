@@ -259,26 +259,8 @@ try:
             st.caption('Elite research unavailable; production rankings unaffected.')
     with st.expander('Null Market Convergence · research only'):
         try:
-            import market_convergence_v95 as _mc
-            import elite_three_v94 as _mr
-            _mcf = _mr.load(_mc.ROOT / 'market_convergence' / (np_day + '.json'))
-            _mcs = _mr.load(_mc.ROOT / 'market_convergence' / 'summary.json')
-            st.caption('Independent timestamped sportsbook quotes, at least three sources. '
-                       'Research scores are not calibrated probabilities; no automatic promotion.')
-            if (_mcf and _mcf.get('hash') == _mr.digest(_mcf)
-                    and getattr(_np_injured, 'verified', False)):
-                _mcr = [{'Player': r[1], 'Team': r[2], 'Research score': round(r[3], 3)}
-                        for r in _mcf['top']['blend'] if not _np_injured.is_injured(r[1],r[2])]
-                if _mcr:
-                    st.dataframe(pd.DataFrame(_mcr), hide_index=True, use_container_width=True)
-            else:
-                st.caption('Waiting for verified pregame market and injury evidence.')
-            if _mcs:
-                st.caption(f"Settled research slates: {_mcs['settled']}")
-                st.dataframe(pd.DataFrame([
-                    {'Method': k.replace('_',' '), 'Hits': f"{v['hits']}/{v['slots']}"}
-                    for k,v in _mcs['top10'].items()
-                ]), hide_index=True, use_container_width=True)
+            import market_research_view_v95 as _market_view
+            _market_view.render(st, np_day, _np_injured)
         except Exception:
             st.caption('Market research unavailable; existing predictions unaffected.')
     with st.expander('Model history'):
