@@ -1,0 +1,20 @@
+name: One-off V92 historical shooting zone research
+on:
+  push:
+    branches: [dot/zone-backtest-v92]
+permissions:
+  contents: read
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests
+      - name: Historical research only
+        run: python -u zone_backtest_v92.py
