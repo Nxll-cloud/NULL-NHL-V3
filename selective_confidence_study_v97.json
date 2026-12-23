@@ -1,0 +1,57 @@
+{
+  "version": "v97.0",
+  "period": "December 1\u201321, 2026",
+  "slates": 21,
+  "total": {
+    "elite3": {
+      "hits": 27,
+      "slots": 63,
+      "no_selection": 0
+    },
+    "strong": {
+      "hits": 17,
+      "slots": 35,
+      "no_selection": 4
+    },
+    "elite": {
+      "hits": 8,
+      "slots": 14,
+      "no_selection": 10
+    }
+  },
+  "first14": {
+    "elite3": {
+      "hits": 19,
+      "slots": 42,
+      "no_selection": 0
+    },
+    "strong": {
+      "hits": 10,
+      "slots": 21,
+      "no_selection": 3
+    },
+    "elite": {
+      "hits": 5,
+      "slots": 9,
+      "no_selection": 7
+    }
+  },
+  "last7": {
+    "elite3": {
+      "hits": 8,
+      "slots": 21,
+      "no_selection": 0
+    },
+    "strong": {
+      "hits": 7,
+      "slots": 14,
+      "no_selection": 1
+    },
+    "elite": {
+      "hits": 3,
+      "slots": 5,
+      "no_selection": 3
+    }
+  },
+  "note": "Exploratory thresholds chosen for research, not prospective proof. Same verified injury-filtered candidate inputs; actual participation not separately verified. Market-confirmation variant not historically evaluated."
+}

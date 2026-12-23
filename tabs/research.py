@@ -512,6 +512,12 @@ with storyline_top:
         _opp_view.render(st)
     except Exception:
         st.caption('V96 historical research unavailable; existing predictions unaffected.')
+    st.subheader('Null Selective Confidence')
+    try:
+        import selective_confidence_view_v97 as _select_view
+        _select_view.render(st, np_day, _np_injured)
+    except Exception:
+        st.caption('Selective Confidence research unavailable; existing predictions unaffected.')
 
 
 # V4.8 recreational number analysis; not used by statistical rankings.
