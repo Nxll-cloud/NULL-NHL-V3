@@ -81,7 +81,20 @@ def main():
     season="20262027"
     # One official public shot ZIP; no secrets. Match dates to NHL records.
     dates=xg.fetch_game_dates(season)
-    if not dates: raise SystemExit("Official NHL game date feed unavailable")
+    if not dates:
+        # The original archived game-ID/day records are authoritative for these
+        # slates, and unmatched games are excluded instead of inferred.
+        dates={}
+        conflicts=set()
+        for r in records:
+            if not a.verified(r): continue
+            for g in r["games"]:
+                gid=int(g)
+                if gid in dates and dates[gid]!=r["day"]: conflicts.add(gid)
+                dates[gid]=r["day"]
+        for gid in conflicts: dates.pop(gid,None)
+        if not dates: raise SystemExit("No verified game ID/date mapping")
+        print("Official date feed unavailable; using archived verified game IDs, incomplete season coverage",flush=True)
     raw=xg._default_get(xg.SHOTS_URL.format(yr=xg.mp_year(season))).content
     rows=xg.read_shots(raw,xg.SHOT_COLUMNS)
     if not rows: raise SystemExit("MoneyPuck shot file unavailable")
