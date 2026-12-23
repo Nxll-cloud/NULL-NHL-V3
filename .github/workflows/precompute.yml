@@ -69,6 +69,8 @@ jobs:
         run: timeout 60s python market_convergence_v95.py || echo "Market research skipped; last report retained"
       - name: Selective Confidence shadow research (saved evidence only)
         run: timeout 60s python selective_confidence_v97.py || echo "Selective Confidence research skipped; last report retained"
+      - name: Precision Target 70 shadow research (saved evidence only)
+        run: timeout 60s python target_precision_v98.py || echo "Precision Target research skipped; last report retained"
       - name: Freeze and grade Numbers Longshot benchmarks (paper only)
         run: python numbers_longshot.py || echo "Numbers Longshot update skipped"
       - name: First goal market log (V6.8 PropLine; snapshots/accuracy_firstgoal/; freezes only if the PROPLINE_API_KEY repo secret is set; 1 request per freeze, at most every 3 h; shares the workflow daily budget)

@@ -518,6 +518,12 @@ with storyline_top:
         _select_view.render(st, np_day, _np_injured)
     except Exception:
         st.caption('Selective Confidence research unavailable; existing predictions unaffected.')
+    st.subheader('Null Precision Target 70')
+    try:
+        import target_precision_view_v98 as _target_view
+        _target_view.render(st, np_day, _np_injured)
+    except Exception:
+        st.caption('Precision Target research unavailable; existing predictions unaffected.')
 
 
 # V4.8 recreational number analysis; not used by statistical rankings.
