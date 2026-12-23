@@ -6,6 +6,7 @@ The gaps made ranking_integrity_v3871.validate_statistical_ranks raise
 Home tab with 'The Home tab could not load right now.'
 """
 import json
+from datetime import date
 from pathlib import Path
 
 import pandas as pd
@@ -95,6 +96,7 @@ def test_home_tab_loads_in_apptest_with_injured_ranked_players(monkeypatch):
     idx = injf.from_payload({'injuries': [{'displayName': 'NHL', 'injuries': [_inj(r['Player'], r['Team']) for r in hurt]}]})
     monkeypatch.setattr(injf, 'current_injured', lambda *a, **k: idx)
     at = AppTest.from_file(str(ROOT / 'app.py'), default_timeout=240)
+    at.session_state['playbook_v42_date'] = date.fromisoformat(day)
     at.run()
     assert not at.exception
     alerts = [a.value for a in at.warning] + [a.value for a in at.error]
@@ -104,3 +106,4 @@ def test_home_tab_loads_in_apptest_with_injured_ranked_players(monkeypatch):
     ranked = at.session_state['signals_ranked']
     validate_statistical_ranks(ranked)
     assert not set(ranked['Player']) & {r['Player'] for r in hurt}
+

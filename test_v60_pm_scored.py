@@ -7,6 +7,7 @@ from pathlib import Path
 import accuracy_v58 as acc
 import prediction_models_v59 as pm
 import scorers_tonight_v58 as sctn
+from test_snapshot_fixture_oct23 import load_oct23_snapshot
 
 ROOT = Path(__file__).resolve().parent
 
@@ -81,7 +82,7 @@ def test_real_frozen_lists_badge_scorers_and_leave_frozen_data_unchanged():
     """Oct 23's frozen pre-game lists + that night's real scorers: every listed scorer (by id) gets a pill; the
     frozen entry / blend record and their hashes are untouched by rendering."""
     day = '2026-10-23'
-    snap = acc._load_snap(day, ROOT / 'snapshots')
+    snap = load_oct23_snapshot()
     ent = acc.load_entry(day, ROOT / 'snapshots' / 'accuracy')
     rec = pm.build(ent, snap, 'rebuilt', 'test')
     before = json.dumps([ent, rec], sort_keys=True, default=str)
@@ -152,3 +153,4 @@ def test_live_stat_leaves_night_record_and_frozen_logs_unchanged():
     for s, col in zip(pm.SYSTEMS, _cols(h)):
         assert lines[s] in col and col.index('Tonight (live)') < col.index('class="pmacc"')
     assert pm.nights_table(ns) == pm.nights_table(ns) and 'Tonight' not in pm.nights_table(ns) and 'Tonight' not in pm.summary_html(ns)
+
