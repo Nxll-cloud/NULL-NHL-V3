@@ -119,6 +119,7 @@ def test_failed_injury_refresh_retains_last_verified_report(tmp_path):
     rec = _load(tmp_path)
     assert rec['injury_filter'] == 'unavailable'
     assert rec['injury_check'] == first
+    assert '3' not in rec['players']  # last verified exclusion survives failed refresh
 
 
 def test_close_is_last_pre_start_scan_and_frozen_after_puck_drop(tmp_path):
@@ -448,4 +449,5 @@ def test_real_paper_writer_feeds_frozen_books_snapshot(tmp_path, monkeypatch):
     # Generic historical API rows do not identify the provider. Don't relabel or freeze them.
     legacy = dict(paper, scans=[[at, 'api'] for at, _ in paper['scans']])
     assert bp.from_paper(DAY, legacy, datetime.fromisoformat(START), NOW) is None
+
 

@@ -14,7 +14,10 @@ import accuracy_v58 as acc
 HERE = Path(__file__).resolve().parent
 DAY = '2026-10-23'
 ENTRY = json.loads((HERE / 'snapshots' / 'accuracy' / f'{DAY}.json').read_text())
-SNAP = json.loads((HERE / 'snapshots' / f'{DAY}.json').read_text())
+# Minimal immutable copy of the actual top ten rank/ID fields from the archived
+# snapshot at commit 47b3c4d15748a80362c27c61373bac39d6e4ef60. Rolling slate
+# retention prunes the original file; preserve the original fallback assertion.
+SNAP = {'rankings': [{"Statistical rank":1,"Player ID":8479542},{"Statistical rank":2,"Player ID":8481540},{"Statistical rank":3,"Player ID":8480018},{"Statistical rank":4,"Player ID":8477492},{"Statistical rank":5,"Player ID":8476453},{"Statistical rank":6,"Player ID":8477476},{"Statistical rank":7,"Player ID":8476981},{"Statistical rank":8,"Player ID":8483493},{"Statistical rank":9,"Player ID":8477404},{"Statistical rank":10,"Player ID":8484144}]}
 SIDS = {s[0] for s in ENTRY['results']['scorers']}
 NOW = datetime(2026, 10, 24, 16, 0, tzinfo=timezone.utc)
 MACK, LEHK, GUENTZEL, BEDARD = 8477492, 8477476, 8477404, 8484144

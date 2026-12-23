@@ -551,7 +551,9 @@ def update(now=None, root=None, snap_root=None, api_key=None, fetch_api=None, fe
             else:
                 rows, source, note = price_rows(key, today, snap, games, fetch_api, fetch_espn, regions, log, key_pool=key_pool)
                 injured = injured_set(injuries_fetch, log)
-                merge(rec, games, eng, rows, source, now, injured)
+                # A failed refresh is not proof of recovery; retain the last verified exclusions.
+                effective = injured if injured is not None else {tuple(x) for x in (rec.get('injury_check') or {}).get('excluded', []) if isinstance(x, (list, tuple)) and len(x) == 2}
+                merge(rec, games, eng, rows, source, now, effective)
                 rec['last_note'] = note.strip('; ')
                 rec['last_source'] = source
                 rec['injury_filter'] = 'ok' if injured is not None else 'unavailable'
@@ -573,7 +575,9 @@ def update(now=None, root=None, snap_root=None, api_key=None, fetch_api=None, fe
             rec = load(day, root)
             if not rec:
                 continue
-            close_started(rec, now)
+            newly_closed = close_started(rec, now)
+            if newly_closed:
+                save(rec, root)  # persist the freeze even when no result is available yet
             pending = [g for g, m in rec['games'].items() if m.get('closed') and not m.get('final')]
             if not pending:
                 continue
@@ -801,4 +805,5 @@ if __name__ == '__main__':   # python paper_log_v63.py update | prune [--keep-da
         print('paper prune:', [p.name for p in prune(kd)])
     elif cmd == 'backtest':
         print(json.dumps(backtest(sys.argv[2], sys.argv[3], int(sys.argv[4]) if len(sys.argv) > 4 else 10), indent=1))
+
 

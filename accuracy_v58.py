@@ -682,6 +682,12 @@ def update(now=None, getter=None, snap_root=SNAP_DIR, root=LOG_DIR, injuries_fn=
         if res['complete']:
             save_entry(score(e, res, now), root)
             done.append(f'scored {e["day"]}')
+    # Research only: use already-settled archives, never modify model weights.
+    try:
+        import model_quality_research_v89 as quality
+        quality.update(Path(root).parent, today)
+    except Exception as exc:
+        log(f'model quality research skipped ({type(exc).__name__})')
     log('accuracy: ' + (', '.join(done) or 'nothing to do'))
     return done
 
@@ -1048,3 +1054,4 @@ if __name__ == '__main__':
     else:
         print(json.dumps({k: v for k, v in view().items() if k != 'shown'}, indent=1, default=str)[:4000])
     sys.exit(0)
+
