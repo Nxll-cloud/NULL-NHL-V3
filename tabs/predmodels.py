@@ -182,6 +182,35 @@ try:
         _fg_firsts = fgv.settled_firsts(globals().get('_v56_pbp'), _fg_record, demo=bool((_pm_sc_rec or {}).get('demo')))
         v5.html_block(getattr(st, '_st', st), fgv.section_html(_fg_src, _fg_rows, _fg_recs, _fg_firsts,
                                                              globals().get('_np_firstgoal_error') or ''))
+    with st.expander('Null Adaptive Engine · research only'):
+        try:
+            import null_adaptive_v90 as _adaptive
+            _ar = _adaptive.load_report()
+            if not _ar or not _ar.get('adaptive'):
+                st.caption('Not enough verified settled pregame slates for adaptive evaluation yet.')
+            else:
+                st.caption(f"{_ar['status'].capitalize()} · {_ar['evaluated_slates']} walk-forward slates · "
+                           f"{_ar['excluded_slates']} archive slates excluded. Production predictions unchanged.")
+                st.dataframe(pd.DataFrame([
+                    {'Model': _label, 'Brier': round(_m['brier'], 5),
+                     'Log loss': round(_m['log_loss'], 5),
+                     'Top 10 hits': f"{_m['hits']}/{_m['slots']}",
+                     'Mean probability': f"{_m['mean_p']:.1%}"}
+                    for _label, _m in [('Frozen model', _ar['base']),
+                                      ('Calibration only', _ar['calibrated']),
+                                      ('Adaptive', _ar['adaptive'])]
+                ]), hide_index=True, use_container_width=True)
+                st.caption(f"Observed scoring frequency: {_ar['adaptive']['observed']:.1%}. "
+                           "Lower Brier and log loss are better. " + _ar['note'])
+                st.dataframe(pd.DataFrame([
+                    {'Week as of': _w['as_of'], 'Training through': _w['through'],
+                     'Training slates': _w['n_slates'], **{_k: round(_v, 4)
+                     for _k, _v in _w['weights'].items()}}
+                    for _w in _ar['weekly']
+                ]), hide_index=True, use_container_width=True)
+                st.caption('Coefficients are research weights, not percentages or causal feature importance.')
+        except Exception:
+            st.caption('Adaptive research report unavailable; existing predictions unaffected.')
     with st.expander('Model history'):
         v5.html_block(st, pmv.summary_html(_pm_ns, systems=_npo.VISIBLE_SYSTEMS))
         st.markdown(v5.sec_head('Model accuracy · detailed record', ''), unsafe_allow_html=True)
@@ -198,3 +227,4 @@ try:
 except Exception as _pm_exc:  # never break the app
     st.markdown(v5.empty_state('Prediction models unavailable', f'{type(_pm_exc).__name__}: the frozen logs could not be read.'),
                 unsafe_allow_html=True)
+
