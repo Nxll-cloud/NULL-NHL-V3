@@ -35,6 +35,55 @@ def _sr_boxes_cached(games):
     with ThreadPoolExecutor(max_workers=min(3,len(games))) as pool:
         return list(pool.map(one,games))
 
+@st.cache_data(ttl=21600,show_spinner=False,max_entries=160)
+def _sr_official_game(gid):
+    try:
+        return _sr.official_game(_sr_fetch(f'gamecenter/{gid}/play-by-play'),_sr_team)
+    except Exception:
+        return {}
+
+@st.cache_data(ttl=3600,show_spinner=False,max_entries=40)
+def _sr_opponent_games(team,day,season):
+    from matchups import prior_team_games
+    try:
+        return tuple(prior_team_games(_sr_fetch(f'club-schedule-season/{team}/{season}'),team,day,limit=7))
+    except Exception:
+        return ()
+
+@st.cache_data(ttl=3600,show_spinner=False,max_entries=4)
+def _sr_reference_games(day):
+    from datetime import date,timedelta
+    try:
+        prior=date.fromisoformat(day)
+        found={}
+        for offset in (4,8,12):
+            payload=_sr_fetch(f'schedule/{(prior-timedelta(days=offset)).isoformat()}')
+            for week in payload.get('gameWeek',[]):
+                gd=week.get('date','')
+                if not gd or gd>=day:
+                    continue
+                for g in week.get('games',[]):
+                    if g.get('gameState') in ('OFF','FINAL') and g.get('gameType')==2 and g.get('id'):
+                        found[int(g['id'])]=gd
+            if len(found)>=16:
+                break
+        return tuple(sorted(found,key=lambda gid:(found[gid],gid),reverse=True)[:16])
+    except Exception:
+        return ()
+
+def _sr_official_fallback(players,candidates,stats,day,season):
+    player_games={(candidates[p]['team'],p):tuple(g['id'] for g in (stats.get(p) or [])[:15]) for p in players}
+    opponent_games={o:_sr_opponent_games(o,day,season) for o in sorted({candidates[p]['opp'] for p in players})}
+    ref=_sr_reference_games(day)
+    ids=list(dict.fromkeys([gid for groups in (player_games,opponent_games) for games in groups.values() for gid in games]+list(ref)))
+    if not ids:
+        return {},opponent_games
+    # Bounded NHL PBP requests, cached individual compact records; never fetch all season plays.
+    with ThreadPoolExecutor(max_workers=min(6,len(ids))) as pool:
+        parsed=list(pool.map(_sr_official_game,ids))
+    data=_sr.official_summary(parsed,player_games,opponent_games,ref,day)
+    return data if data.get('covered') else {},opponent_games
+
 def _sr_render():
     st.markdown(v5.tab_head('NULL’S PLAYBOOK · SHOT INTELLIGENCE','Scouting Reports',
         'Compare skaters, shot volume, shooting locations, and matchup context.'),unsafe_allow_html=True)
@@ -128,23 +177,6 @@ def _sr_render():
             st.caption('SOG sportsbook feed is unavailable. No prices will be fabricated.')
     if frames:
         canon,_=_sr_ob.normalize(pd.concat(frames,ignore_index=True),games,np_day,market_filter='All player props')
-    data={}
-    if detail:
-        with st.spinner('Loading cached pre-slate shot map and opponent context…'):
-            data=_sr_zones_cached(np_day,SEASON)
-        if not data:
-            st.warning('Detailed shot data unavailable or incomplete for this slate; the NHL game-log reports remain available.')
-        else:
-            st.caption(f'Shot-map data: MoneyPuck.com · {len(data["covered"])} covered regular-season games before the slate.')
-    else:
-        st.caption('Enable detailed rink and opponent analysis for the seven-area maps, man-advantage shot share and comparable-shooter samples.')
-    totals=_sr.shot_totals(data,np_day) if data else {}
-    opponents={}
-    if data:
-        for opp in {candidates[p]['opp'] for p in players}:
-            ids=sorted((gid for gid,(d,a,h) in data['covered'].items() if opp in (a,h)),
-                key=lambda gid:(data['covered'][gid][0],gid),reverse=True)[:7]
-            opponents[opp]=_sr_boxes_cached(tuple(ids))
     stats={}
     with ThreadPoolExecutor(max_workers=min(3,len(players))) as pool:
         jobs={pool.submit(_sr_logs_cached,p,SEASON,np_day):p for p in players}
@@ -153,6 +185,29 @@ def _sr_render():
                 stats[jobs[job]]=job.result()
             except Exception:
                 stats[jobs[job]]=None
+    data={}
+    opponent_ids={}
+    if detail:
+        with st.spinner('Loading cached pre-slate shot map and opponent context…'):
+            data=_sr_zones_cached(np_day,SEASON)
+        if not data:
+            with st.spinner('MoneyPuck unavailable; loading bounded official NHL recent-game sample…'):
+                data,opponent_ids=_sr_official_fallback(players,candidates,stats,np_day,SEASON)
+            if data:
+                st.caption(f'Official NHL fallback: selected skaters’ last 15 games; opponents’ last seven; league reference up to 16 recent games ({data["reference_games"]} loaded). Not season-wide.')
+            else:
+                st.warning('Detailed shot data unavailable or incomplete; the NHL game-log reports remain available.')
+        else:
+            st.caption(f'Shot-map data: MoneyPuck.com · {len(data["covered"])} covered regular-season games before the slate.')
+    else:
+        st.caption('Enable detailed rink and opponent analysis for the seven-area maps, man-advantage shot share and comparable-shooter samples.')
+    totals=_sr.shot_totals(data,np_day) if data else {}
+    opponents={}
+    if data:
+        for opp in {candidates[p]['opp'] for p in players}:
+            ids=opponent_ids.get(opp,()) if data.get('fallback') else sorted((gid for gid,(d,a,h) in data['covered'].items() if opp in (a,h)),
+                key=lambda gid:(data['covered'][gid][0],gid),reverse=True)[:7]
+            opponents[opp]=_sr_boxes_cached(tuple(ids))
     html=[]
     for p in players:
         r=candidates[p]
@@ -172,7 +227,11 @@ def _sr_render():
             tied=sum(totals.get((r['team'],o['id']),0)==score for o in cohort)
             if tied==1:
                 rank=above+1
-        tiers,failed=_sr.comparable(data,r['opp'],group,opponents.get(r['opp'],[])) if data else (None,0)
+        if data.get('fallback'):
+            tiers=_sr.position_peers(r['opp'],group,opponents.get(r['opp'],[]),np_day)
+            failed=tiers['failed']
+        else:
+            tiers,failed=_sr.comparable(data,r['opp'],group,opponents.get(r['opp'],[])) if data else (None,0)
         opp_rates=data.get('rates',{}).get(r['opp'],{})
         lg=data.get('league',{})
         opp_rate=sum(opp_rates.values()) if opp_rates else None

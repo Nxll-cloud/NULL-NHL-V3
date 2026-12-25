@@ -224,19 +224,19 @@ def load_zones(day, season):
 def player_zone(data, team, player, opponent):
     counts=data.get("players",{}).get((team,player),{})
     mapped=sum(counts.get(z,0) for z in ZONES)
-    if mapped<20 or mapped/max(1,counts.get("total",0))<.9:
+    if mapped<(10 if data.get("fallback") else 20) or mapped/max(1,counts.get("total",0))<.9:
         return None
     rates=data.get("rates",{}).get(opponent, {})
     league=data.get("league",{})
     return dict(mapped=mapped, shares={z:counts.get(z,0)/mapped for z in ZONES},
                 rates=rates, league=league, games=data.get("rate_samples",{}).get(opponent,0),
-                league_n=len(data.get("rates",{})))
+                league_n=data.get("league_n",len(data.get("rates",{}))),fallback=data.get("fallback",False))
 
 
 def pp_share(data, team, player):
     p=data.get("pp",{}).get((team,player),{})
     n=p.get("total",0)
-    if n<20 or p.get("known",0)!=n:
+    if n<(10 if data.get("fallback") else 20) or p.get("known",0)!=n:
         return None
     return p.get("pp",0)/n
 
@@ -373,7 +373,7 @@ def section(title,body):
 
 def rink(z):
     if not z:
-        return '<p class="sr-muted">Shot map unavailable. Load detailed data; at least 20 mapped SOG and 90% coordinate coverage are required.</p>'
+        return '<p class="sr-muted">Shot map unavailable. Load detailed data; at least 20 season SOG or 10 recent NHL SOG, with 90% coordinate coverage, are required.</p>'
     share, rates, league=z["shares"],z["rates"],z["league"]
     tiles=[]
     for key in ("Left circle","Net front","Right circle","Slot","Left point","Middle point","Right point"):
@@ -382,9 +382,9 @@ def rink(z):
         area=key.lower().replace(" ","_")
         tiles.append(f'<div class="sr-zone {mood} {area}"><small>{key}</small><b>{share[key]:.0%}</b><small>{fmt(rate)} / {fmt(avg)}</small></div>')
     most=max(ZONES,key=share.get)
-    return (f'<p class="sr-muted">{z["mapped"]} mapped SOG · opponent / league per game</p><div class="sr-rink">{"".join(tiles)}</div>'
+    return (f'<p class="sr-muted">{z["mapped"]} mapped SOG · {"recent NHL games" if z.get("fallback") else "season to date"} · opponent / {"league sample" if z.get("fallback") else "league"} per game</p><div class="sr-rink">{"".join(tiles)}</div>'
             f'<p><b>{most}</b> · {share[most]:.1%} of mapped shots. Other locations: {share["Other"]:.1%}.</p>'
-            f'<p class="sr-muted">Opponent sample: {z["games"]} games · league: {z["league_n"]} teams. Teal: more allowed, red: fewer, gray: average or unavailable.</p>')
+            f'<p class="sr-muted">Opponent sample: {z["games"]} games · reference: {z["league_n"]} teams. Teal: more allowed, red: fewer, gray: average or unavailable.</p>')
 
 
 def report_html(p,rows,line,prices,z,tiers,rank,group,pp,opp_rate,league_rate,game_time,failed=0):
@@ -397,7 +397,18 @@ def report_html(p,rows,line,prices,z,tiers,rank,group,pp,opp_rate,league_rate,ga
     kpis=f'<div class="sr-kpis"><div><small>Projected SOG</small><strong>{fmt(m["projection"])}</strong><small>baseline model</small></div><div><small>Over {line:g}</small><strong>{fmt(100*chance)+"%" if chance is not None else "N/A"}</strong><small>estimated chance</small></div><div><small>Best observed</small><strong>{price_text}</strong><small>{esc(best) or "No fresh quote"}</small><small>{"Break-even "+fmt(100*be)+"%" if be is not None else ""}</small></div></div>'
     hit=f'<p><b>{m["hits"]}/{m["sample"]}</b> over {line:g} in prior games</p>' if m["sample"] else ""
     tiers_html='<p class="sr-muted">Comparable matchup sample unavailable. Load detailed data.</p>'
-    if tiers:
+    if isinstance(tiers,dict):
+        sample=tiers["samples"]
+        n=len(sample)
+        if n:
+            tiers_html=(f'<p>{"Defensemen" if group=="D" else "Forwards"} vs {esc(p["opp"])} · {n} dressed skaters across {len(tiers["averages"])} prior games.</p>'
+                f'<div class="sr-kpis"><div><small>Peer SOG/game</small><strong>{fmt(mean(sample))}</strong></div>'
+                f'<div><small>Over {line:g}</small><strong>{sum(s>line for s in sample)}/{n}</strong></div></div>'
+                '<p class="sr-muted">Per-game peer average (not individual results):</p>'+bars(tiers["averages"],line,7)
+                +'<p class="sr-muted">Official NHL boxscores; pregame season rank unavailable, so no rank tiers are inferred.</p>')
+        else:
+            tiers_html='<p class="sr-muted">No verified same-position boxscore sample.</p>'
+    elif tiers:
         labels=("No. 1","No. 2","No. 3+" if group=="D" else "No. 3–6")
         tiles=[]
         for i,sample in enumerate(tiers):
@@ -458,3 +469,120 @@ CSS = """<style>
 .sr-plus{color:#26c6ad}.sr-minus{color:#fa8499}.sr-usage{display:grid;grid-template-columns:76px 1fr auto auto;align-items:center;gap:5px;margin:8px 0}.sr-usage i{height:6px;background:rgba(115,132,155,.3);border-radius:5px}.sr-usage em{display:block;height:6px;background:var(--v5-neon,#40bfff);border-radius:5px}
 @media(max-width:700px){.sr-grid{grid-template-columns:minmax(0,1fr)}.sr-card{padding:10px}.sr-kpis strong{font-size:23px}}
 </style>"""
+
+
+def official_game(payload, canonical):
+    """Compact official NHL completed regular-season PBP; rotate to attacking end.
+    Keep only confirmed SOG/goal events and never infer unknown rink direction."""
+    if payload.get("gameState") not in ("OFF","FINAL") or number(payload.get("gameType"))!=2:
+        return {}
+    game=pid(payload.get("id"))
+    gd=payload.get("gameDate")
+    home,away=payload.get("homeTeam",{}),payload.get("awayTeam",{})
+    h,a=canonical(home.get("abbrev")),canonical(away.get("abbrev"))
+    if not game or not gd or not h or not a or h==a:
+        return {}
+    teams={pid(home.get("id")):h,pid(away.get("id")):a}
+    if None in teams or len(teams)!=2:
+        return {}
+    players=defaultdict(Counter)
+    pp=defaultdict(Counter)
+    allowed={h:Counter(),a:Counter()}
+    seen=set()
+    for e in payload.get("plays",[]):
+        kind=e.get("typeDescKey")
+        if kind not in ("shot-on-goal","goal") or (e.get("periodDescriptor") or {}).get("periodType")=="SO":
+            continue
+        eid=pid(e.get("eventId"))
+        if not eid or eid in seen:
+            continue
+        d=e.get("details") or {}
+        team=teams.get(pid(d.get("eventOwnerTeamId")))
+        shooter=pid(d.get("scoringPlayerId") if kind=="goal" else d.get("shootingPlayerId"))
+        if not team or not shooter:
+            continue
+        seen.add(eid)
+        opponent=a if team==h else h
+        key=(team,shooter)
+        t=pp[key]; t["total"]+=1
+        situation=str(e.get("situationCode") or "")
+        empty=None
+        if len(situation)==4 and situation.isdigit() and situation[0] in "01" and situation[3] in "01":
+            away_n,home_n=int(situation[1]),int(situation[2])
+            if 3<=away_n<=6 and 3<=home_n<=6:
+                empty=situation[0]=="0" if team==h else situation[3]=="0"
+                t["known"]+=1
+                if ((home_n,away_n) if team==h else (away_n,home_n)) in ((5,4),(5,3),(4,3)) and not empty:
+                    t["pp"]+=1
+        if empty is True:
+            continue
+        p=players[key]; count=allowed[opponent]
+        p["total"]+=1;count["total"]+=1
+        side=e.get("homeTeamDefendingSide")
+        x,y=number(d.get("xCoord")),number(d.get("yCoord"))
+        if side not in ("left","right") or x is None or y is None or empty is None:
+            continue
+        if (side=="right" and team==h) or (side=="left" and team==a):
+            x,y=-x,-y
+        z=zone(x,y)
+        if z:
+            p[z]+=1;count[z]+=1
+    return dict(id=game,date=str(gd)[:10],away=a,home=h,players=dict(players),pp=dict(pp),allowed=allowed)
+
+
+def official_summary(games, player_games, opponent_games, league_ids, day):
+    """Separate bounded recent-game samples; never pass off a reference sample as season-wide."""
+    safe={g["id"]:g for g in games if g and g["date"]<day}
+    players=defaultdict(Counter)
+    pp=defaultdict(Counter)
+    for key,ids in player_games.items():
+        for gid in ids:
+            g=safe.get(gid)
+            if g:
+                players[key].update(g["players"].get(key,{}))
+                pp[key].update(g["pp"].get(key,{}))
+    def valid(c):
+        return c and c.get("total",0)>0 and sum(c.get(z,0) for z in ZONES)/c["total"]>=.9
+    rates={}; samples={}
+    for team,ids in opponent_games.items():
+        counts=[safe[gid]["allowed"].get(team) for gid in ids if gid in safe]
+        counts=[c for c in counts if valid(c)]
+        if len(counts)>=4:
+            rates[team]={z:mean([c.get(z,0) for c in counts]) for z in ZONES}
+            samples[team]=len(counts)
+    ref=[(t,c) for gid in league_ids if gid in safe for t,c in safe[gid]["allowed"].items() if valid(c)]
+    teams=len({t for t,_ in ref})
+    league={z:mean([c.get(z,0) for _,c in ref]) for z in ZONES} if teams>=16 else {}
+    return dict(players=dict(players),pp=dict(pp),rates=rates,rate_samples=samples,league=league,
+                league_n=teams,reference_games=len({gid for gid in league_ids if gid in safe}),
+                fallback=True,covered={gid:(g["date"],g["away"],g["home"]) for gid,g in safe.items()})
+
+
+def position_peers(opponent, group, boxes, day):
+    """Fallback sample: every dressed skater in the same position group, no fabricated rank."""
+    samples=[]; averages=[]; failed=0
+    for gid,box in boxes:
+        try:
+            gd=str(box.get("gameDate") or "")[:10]
+            if not gd or gd>=day or box.get("gameState") not in ("OFF","FINAL"):
+                raise ValueError()
+            away=box["awayTeam"]["abbrev"];home=box["homeTeam"]["abbrev"]
+            side="homeTeam" if opponent==away else "awayTeam" if opponent==home else None
+            if side is None:
+                raise ValueError()
+            attack=home if side=="homeTeam" else away
+            raw=box["playerByGameStats"][side]["defense" if group=="D" else "forwards"]
+            clean=[]
+            for r in raw:
+                sog=number(r.get("sog")); minutes=toi(r.get("toi"))
+                if sog is None or sog<0 or not sog.is_integer() or minutes is None:
+                    raise ValueError()
+                if minutes>0:
+                    clean.append(int(sog))
+            if clean:
+                samples.extend(clean)
+                averages.append(dict(date=gd,opp=attack,shots=round(mean(clean),1)))
+        except (KeyError,ValueError,TypeError):
+            failed+=1
+    return dict(samples=samples,averages=sorted(averages,key=lambda r:r["date"],reverse=True),
+                failed=failed)

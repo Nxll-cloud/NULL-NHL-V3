@@ -69,6 +69,31 @@ class ScoutingTests(unittest.TestCase):
             self.assertEqual(sr.best_prices([q],"Player","A","B","A",False,now),{})
         self.assertAlmostEqual(sr.implied(130),100/230)
 
+    def test_official_fallback_rotates_attack_and_excludes_shootout(self):
+        e=dict(eventId=1,typeDescKey="shot-on-goal",periodDescriptor={"periodType":"REG"},
+               situationCode="1451",homeTeamDefendingSide="right",
+               details={"shootingPlayerId":42,"eventOwnerTeamId":1,"xCoord":-80,"yCoord":0})
+        p=dict(id=10,gameDate="2026-12-23",gameType=2,gameState="OFF",
+               homeTeam={"id":1,"abbrev":"A"},awayTeam={"id":2,"abbrev":"B"},
+               plays=[e,e,dict(e,eventId=2,periodDescriptor={"periodType":"SO"})])
+        g=sr.official_game(p,lambda t:t)
+        self.assertEqual(g["players"][("A",42)]["Net front"],1)
+        self.assertEqual(g["allowed"]["B"]["Net front"],1)
+        self.assertEqual(g["pp"][("A",42)]["pp"],1)
+        data=sr.official_summary([g],{("A",42):[10]},{"B":[10]},[10],"2026-12-24")
+        self.assertEqual(data["players"][("A",42)]["Net front"],1)
+        self.assertFalse(data["league"])  # never call one game the league baseline
+        leaked=sr.official_summary([g],{("A",42):[10]},{"B":[10]},[10],"2026-12-23")
+        self.assertFalse(leaked["covered"])
+
+    def test_official_same_position_sample(self):
+        box=dict(gameDate="2026-12-22",gameState="OFF",awayTeam={"abbrev":"B"},homeTeam={"abbrev":"A"},
+                 playerByGameStats={"awayTeam":{"defense":[{"sog":2,"toi":"20:00"},{"sog":0,"toi":"15:00"}]}})
+        sample=sr.position_peers("A","D",[(1,box)],"2026-12-26")
+        self.assertEqual(sample["samples"],[2,0])
+        self.assertEqual(sample["averages"][0]["shots"],1)
+        self.assertFalse(sr.position_peers("A","D",[(1,box)],"2026-12-22")["samples"])
+
     def test_safe_empty_render_and_lazy_tab(self):
         p=dict(name="<Player>",team="A",position="D",opp="B",away="B",home="A")
         html=sr.report_html(p,[],2.5,{},None,None,None,"D",None,None,None,"7 PM ET")
