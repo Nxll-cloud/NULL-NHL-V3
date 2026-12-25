@@ -12,6 +12,7 @@ with safe_section('Live high-volume skaters'):
     _dash_live_fragment()
 
 import zero_goal_skaters as _zg
+import strong_signals as _zg_signal
 import odds_intelligence_v46 as _zg_oi
 def _zg_render():
     st.markdown(v5.tab_head('NULL’S PLAYBOOK · FIRST OF THE SEASON','Zero Goal Skaters','Skaters without a goal before the selected slate, with model chances and available anytime-goal prices.'),unsafe_allow_html=True)
@@ -53,6 +54,7 @@ def _zg_render():
     scored={str(k) for k in scorer.get('players',{})} if not scorer.get('demo') else set()
     f=_zg.build(ranked,games,quotes,np_day,chances,scored)
     if f.empty:
+        _zg_signal.render(st,'Strongest signal · First goal of the season',None,_zg_signal.ZERO_RULE,'Selected slate',getattr(_np_injured,'verified',False))
         st.info('No verified zero-goal skaters in the loaded slate rankings. Load the slate on Home if rankings are missing.')
         return
     st.caption(f'{len(f)} qualifying skaters before filters · Current roster/ranking coverage only (not confirmed dressed lineups).')
@@ -72,6 +74,8 @@ def _zg_render():
     if hide_scored: f=f[~f['Scored on slate']]
     sort=st.selectbox('Sort by',['Goal prob %','L5 SOG/G','SOG/G','SOG','GP','Best odds'],key='zg_sort')
     f=f.sort_values(sort,ascending=False,na_position='last')
+    _zg_signal.render(st,'Strongest signal · First goal of the season',_zg_signal.zero_signal(f.to_dict('records')),
+        _zg_signal.ZERO_RULE,'Current matchup and table filters',getattr(_np_injured,'verified',False))
     st.caption(f'{len(f)} skaters matching filters')
     st.dataframe(f.drop(columns=['Player ID']),hide_index=True,use_container_width=True,
         column_config={'Skater':st.column_config.TextColumn(pinned=True),

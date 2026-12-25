@@ -1,5 +1,6 @@
 """Scouting tab: selected slate only, descriptive SOG analysis, no goal-model writes."""
 import scouting_reports as _sr
+import strong_signals as _sr_signal
 import odds_board_v61 as _sr_ob
 from nhl_data import get_game_log as _sr_game_log, get_roster as _sr_roster, fetch_json as _sr_fetch
 from odds_scorers_v59 import norm_name as _sr_name
@@ -107,6 +108,7 @@ def _sr_render():
             st.warning('The NHL schedule is temporarily unavailable.')
             return
     if not games:
+        _sr_signal.render(st,'Strongest signal · Shot volume and matchup',None,_sr_signal.SCOUT_RULE,'Selected slate',getattr(_np_injured,'verified',False))
         st.info('No NHL games scheduled for the selected date. Choose another slate date above.')
         return
     matchups={}
@@ -209,6 +211,7 @@ def _sr_render():
                 key=lambda gid:(data['covered'][gid][0],gid),reverse=True)[:7]
             opponents[opp]=_sr_boxes_cached(tuple(ids))
     html=[]
+    signal_rows=[]
     for p in players:
         r=candidates[p]
         unique=sum(1 for other in candidates.values() if other['away']==r['away'] and other['home']==r['home'] and _sr_name(other['name'])==_sr_name(r['name']))==1
@@ -244,8 +247,12 @@ def _sr_render():
         league_rate=sum(lg.values()) if lg else None
         if stats.get(p) is None:
             st.warning(f"{r['name']}: official NHL game log unavailable.")
+        signal_rows.append(dict(name=r['name'],game=f"{r['away']} @ {r['home']}",start=r['start'],
+            metrics=_sr.metrics(stats.get(p) or [],line,opp_rate,league_rate),zones=z))
         html.append(_sr.report_html(r,stats.get(p) or [],line,prices.get(line,{}),z,tiers,rank,group,
             _sr.pp_share(data,r['team'],p),opp_rate,league_rate,format_game_time(r['start']),failed))
+    _sr_signal.render(st,'Strongest signal · Shot volume and matchup',_sr_signal.scouting_signal(signal_rows),
+        _sr_signal.SCOUT_RULE,'Among the selected skaters, independent of SOG threshold',getattr(_np_injured,'verified',False))
     st.markdown(_sr.CSS+'<div class="sr-grid">'+''.join(html)+'</div>',unsafe_allow_html=True)
     st.caption('Loaded-roster ranks may be incomplete before the slate snapshot finishes. NHL official regular-season game logs and boxscores; only games before the chosen date. Shot outlook is an uncalibrated Poisson estimate (65% season, 35% last 10; capped opponent adjustment when covered), not the anytime-goal model. Prices require an exact Over line, matching event and player name, pregame state, and a quote updated within two hours. Thresholds without a price are analysis-only. No selection is a guarantee.')
 _sr_render()

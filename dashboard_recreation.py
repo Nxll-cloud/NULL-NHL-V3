@@ -11,6 +11,7 @@ import odds_board_v61 as board
 import edgelab_prices_v60 as elp
 import vulnerability_advanced as va
 import live_nextgoal_v56 as ng
+import strong_signals as _live_signal
 from odds_intelligence_v46 import normalized_name, load_model_chances
 from nhl_data import get_game_log
 
@@ -62,6 +63,7 @@ def render_live(results, pp):
     st.caption('Live skaters with no goal in their current game. Sorted by the existing next-goal model, not a proprietary live score.')
     rows = live_rows(results, pp)
     if not rows:
+        _live_signal.render(st,'Strongest live signal · Next goal',None,_live_signal.LIVE_RULE,'Verified live games')
         st.info('No qualifying skaters in verified live play-by-play. Pregame and final games are excluded.')
         return
     f = pd.DataFrame(rows)
@@ -72,6 +74,8 @@ def render_live(results, pp):
     if game != 'All games':
         f = f[f.Game == game]
     f = f[f.SOG >= minimum].sort_values(sort, ascending=False, na_position='last')
+    _live_signal.render(st,'Strongest live signal · Next goal',_live_signal.live_signal(f.to_dict('records')),
+        _live_signal.LIVE_RULE,'Current live matchup and shots filter')
     st.dataframe(f, hide_index=True, use_container_width=True,
                  column_config={'Portrait': st.column_config.ImageColumn('Photo',width='small'),
                                 'Skater':st.column_config.TextColumn(pinned=True),

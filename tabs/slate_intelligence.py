@@ -1,4 +1,5 @@
 import slate_intelligence as _si
+import strong_signals as _si_signal
 def _si_render():
     st.markdown(v5.tab_head('NULL’S PLAYBOOK · SLATE INTELLIGENCE','Slate Intelligence','Daily goal probability, market value and scoring history.'),unsafe_allow_html=True)
     ranked=list((np_snapshot or {}).get('rankings') or [])
@@ -15,6 +16,7 @@ def _si_render():
     frame,audit=_si.build(quotes,games,np_day,ranked,chances)
     st.caption(f'{np_day} · Shared odds feed · 30-minute app refresh · Pregame model only; no live EV.')
     if frame.empty:
+        _si_signal.render(st,'Strongest signal · Goal probability and price',None,_si_signal.SLATE_RULE,'Selected slate',getattr(_np_injured,'verified',False))
         st.info('No validated anytime-goal quotes for this slate. Check the Odds tab and selected feed.')
         return
     c1,c2,c3=st.columns(3)
@@ -28,6 +30,8 @@ def _si_render():
     if search: frame=frame[frame['Player'].str.contains(search,case=False,regex=False)]
     sort=st.selectbox('Sort by',['Model %','Model EV %','Gap (cents)','L5 SOG/game','Books'],key='si_sort')
     frame=frame.sort_values(sort,ascending=False,na_position='last')
+    _si_signal.render(st,'Strongest signal · Goal probability and price',_si_signal.slate_signal(frame.to_dict('records')),
+        _si_signal.SLATE_RULE,'Current matchup and table filters',getattr(_np_injured,'verified',False))
     if frame.empty:
         st.info('No players match these filters.')
         return
