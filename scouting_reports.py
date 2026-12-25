@@ -368,7 +368,7 @@ def bars(rows,line,limit=10):
 
 
 def section(title,body):
-    return f'<section class="sr-panel"><h4>{title}</h4>{body}</section>'
+    return f'<section class="sr-panel"><div class="sr-section-title" role="heading" aria-level="4">{title}</div>{body}</section>'
 
 
 def rink(z):
@@ -394,7 +394,8 @@ def report_html(p,rows,line,prices,z,tiers,rank,group,pp,opp_rate,league_rate,ga
     price=prices.get(best) if best else None
     be=implied(price)
     price_text=f"{price:+d}" if price is not None else "N/A"
-    kpis=f'<div class="sr-kpis"><div><small>Projected SOG</small><strong>{fmt(m["projection"])}</strong><small>baseline model</small></div><div><small>Over {line:g}</small><strong>{fmt(100*chance)+"%" if chance is not None else "N/A"}</strong><small>estimated chance</small></div><div><small>Best observed</small><strong>{price_text}</strong><small>{esc(best) or "No fresh quote"}</small><small>{"Break-even "+fmt(100*be)+"%" if be is not None else ""}</small></div></div>'
+    price_class="sr-plus" if chance is not None and be is not None and chance>be else "sr-minus" if chance is not None and be is not None and chance<be else ""
+    kpis=f'<div class="sr-kpis"><div><small>Projected SOG</small><strong>{fmt(m["projection"])}</strong><small>baseline model</small></div><div><small>Over {line:g}</small><strong>{fmt(100*chance)+"%" if chance is not None else "N/A"}</strong><small>estimated chance</small></div><div><small>Best observed</small><strong class="{price_class}">{price_text}</strong><small>{esc(best) or "No fresh quote"}</small><small>{"Break-even "+fmt(100*be)+"%" if be is not None else ""}</small></div></div>'
     hit=f'<p><b>{m["hits"]}/{m["sample"]}</b> over {line:g} in prior games</p>' if m["sample"] else ""
     tiers_html='<p class="sr-muted">Comparable matchup sample unavailable. Load detailed data.</p>'
     if isinstance(tiers,dict):
@@ -450,7 +451,7 @@ def report_html(p,rows,line,prices,z,tiers,rank,group,pp,opp_rate,league_rate,ga
         return f'<div class="sr-usage"><span>{label}</span><i><em style="width:{width:.1f}%"></em></i><b>{fmt(a)}</b><small>{fmt(b)} szn</small></div>'
     trend=f'{m["trend"]:+.1f}%' if m["trend"] is not None else 'N/A'
     usage_html=usage("TOI last 3",m["toi3"],m["toi_season"])+usage("SOG last 3",m["shots3"],m["season"])+f'<p>Man-advantage shots (5v4, 5v3, 4v3): <b>{fmt(pp*100) + "%" if pp is not None else "N/A"}</b></p><p>Recent form: <b>{trend}</b> (last five vs earlier games).</p>'
-    return (f'<article class="sr-card"><header><small>{esc(p["away"])} @ {esc(p["home"])} · {esc(game_time)}</small><h3>{esc(p["name"])}</h3><span>{esc(p["team"])} · {esc(p["position"])} · {m["gp"]} verified prior GP</span></header>'
+    return (f'<article class="sr-card"><header><small>{esc(p["away"])} @ {esc(p["home"])} · {esc(game_time)}</small><div class="sr-name" role="heading" aria-level="3">{esc(p["name"])}</div><span>{esc(p["team"])} · {esc(p["position"])} · {m["gp"]} verified prior GP</span></header>'
             +section("Shot outlook",kpis+hit+bars(rows,line))
             +section("Ice profile",rink(z))
             +section("Opponent vs comparable shooters",tiers_html)
@@ -463,12 +464,12 @@ CSS = """<style>
 .sr-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:15px;align-items:start}
 .sr-card{min-width:0;background:var(--v5-glass,#111827);color:var(--v5-ink,#f1f5f9);border:1px solid var(--v5-line,#344154);border-radius:19px;padding:12px;font-size:13px;font-variant-numeric:tabular-nums;overflow:hidden}
 .sr-card header{border-left:4px solid var(--v5-neon,#40bfff);padding:7px 12px 10px;margin-bottom:12px}
-.sr-card header h3{font-size:24px!important;margin:3px 0!important;line-height:1.12;color:inherit!important;overflow-wrap:anywhere}
+.sr-card .sr-name{font-size:23px!important;font-weight:750;letter-spacing:-.025em;margin:5px 0 4px!important;line-height:1.12;color:inherit!important;overflow-wrap:anywhere}
 .sr-card small,.sr-muted,.sr-card header span{color:var(--v5-mut,#a6b6c7);font-size:11px;line-height:1.4}
 .sr-panel{padding:12px;margin-bottom:10px;border:1px solid var(--v5-line,#344154);border-radius:13px;background:color-mix(in srgb,var(--v5-glass,#111827) 75%,transparent)}
-.sr-panel:last-child{margin-bottom:0}.sr-panel h4{font-size:14px!important;margin:0 0 10px!important;color:inherit!important}.sr-card p{font-size:12px!important;margin:8px 0!important;line-height:1.4}
+.sr-panel:last-child{margin-bottom:0}.sr-card .sr-section-title{font-size:14px!important;font-weight:700;margin:0 0 10px!important;line-height:1.25;color:inherit!important}.sr-card p{font-size:12px!important;margin:8px 0!important;line-height:1.4}
 .sr-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-bottom:10px;text-align:left}
-.sr-kpis>div{border-radius:8px;padding:7px 5px;border:1px solid var(--v5-line,#344154);min-width:0}
+.sr-kpis>div{min-height:82px;border-radius:8px;padding:7px 5px;border:1px solid var(--v5-line,#344154);min-width:0}
 .sr-kpis small,.sr-zone small{display:block;overflow-wrap:anywhere}.sr-kpis strong{font-size:clamp(17px,1.5vw,22px)!important;display:block;line-height:1.25;white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important}.sr-tier b{display:block;font-size:20px}.sr-tier.active{border-color:#26c6ad}
 .sr-chart{display:flex;position:relative;gap:4px;height:122px;align-items:end;padding:0;isolation:isolate}
 .sr-barcell{flex:1;min-width:0;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;text-align:center}
