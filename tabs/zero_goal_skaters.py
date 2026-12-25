@@ -54,8 +54,8 @@ def _zg_render():
     scored={str(k) for k in scorer.get('players',{})} if not scorer.get('demo') else set()
     f=_zg.build(ranked,games,quotes,np_day,chances,scored)
     if f.empty:
-        _zg_signal.render(st,'Strongest signal · First goal of the season',None,_zg_signal.ZERO_RULE,'Selected slate',getattr(_np_injured,'verified',False),empty_reason='No scheduled games loaded for this date.' if not games else 'Waiting for slate rankings. Load the slate on Home.' if not ranked else 'No verified season-zero skaters in loaded rankings.')
-        st.info('No verified zero-goal skaters in the loaded slate rankings. Load the slate on Home if rankings are missing.')
+        _zg_signal.render(st,'Strongest signal · First goal of the season',None,_zg_signal.ZERO_RULE,'Selected slate',getattr(_np_injured,'verified',False),empty_reason='No scheduled games loaded for this date.' if not games else ('Building the player rankings. This signal updates automatically.' if globals().get('np_live_rank_status') in ('loading','busy') else 'Waiting for verified slate rankings. Check shared ranking status.') if not ranked else 'No verified season-zero skaters in loaded rankings.')
+        st.info('No verified zero-goal skaters in the loaded slate rankings. The shared ranking job supplies this table automatically.')
         return
     st.caption(f'{len(f)} qualifying skaters before filters · Current roster/ranking coverage only (not confirmed dressed lineups).')
     game_options=['All games']+sorted(f['Game'].unique())
@@ -76,7 +76,7 @@ def _zg_render():
     f=f.sort_values(sort,ascending=False,na_position='last')
     _zg_signal.render(st,'Strongest signal · First goal of the season',_zg_signal.zero_screen(f.to_dict('records')),
         _zg_signal.ZERO_RULE,'Current matchup and table filters',getattr(_np_injured,'verified',False),
-        empty_reason='No eligible pregame season-zero skater with model or recent shot data. Check filters or load rankings on Home.')
+        empty_reason='No eligible pregame season-zero skater with model or recent shot data. Check filters and shared ranking status.')
     st.caption(f'{len(f)} skaters matching filters')
     st.dataframe(f.drop(columns=['Player ID']),hide_index=True,use_container_width=True,
         column_config={'Skater':st.column_config.TextColumn(pinned=True),

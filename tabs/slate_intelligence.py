@@ -32,7 +32,7 @@ def _si_render():
     frame=frame.sort_values(sort,ascending=False,na_position='last')
     _si_signal.render(st,'Strongest signal · Goal probability and price',_si_signal.slate_screen(frame.to_dict('records')),
         _si_signal.SLATE_RULE,'Current matchup and table filters',getattr(_np_injured,'verified',False),
-        empty_reason='No eligible pregame player with matched identity and model or shot data. Check your filters and load the slate on Home.')
+        empty_reason=('Building the player rankings. This signal updates automatically when the shared ranking job finishes.' if not ranked and globals().get('np_live_rank_status') in ('loading','busy') else 'No eligible pregame player with matched identity and model or shot data. Check the ranking status and filters.'))
     if frame.empty:
         st.info('No players match these filters.')
         return

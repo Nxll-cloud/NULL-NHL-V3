@@ -37,13 +37,17 @@ def fill_birthdates(ranked, errors, fetch=None):
         errors.append(f"Birthdates: {type(exc).__name__}")
         return [dict(r, **{"Birth date": lp.norm_date(r.get("Birth date"))}) for r in ranked]
 
-def compute(day, include_history=True):
-    games = get_schedule(day)
+def build_slate(day, include_history=True, games=None, max_workers=6):
+    """Build the existing ranking payload without writing a snapshot.
+
+    Live fallback uses fewer workers, no historical matchup logs and no disk writes.
+    """
+    games = get_schedule(day) if games is None else list(games)
     if not games:
-        return save_snapshot(day, [], [], [], [])
+        return {"day": day, "games": [], "rankings": [], "history": [], "errors": []}
     teams = sorted({g[t] for g in games for t in ("Home", "Away") if g.get(t)})
     rows, errors, defense = [], [], {}
-    with ThreadPoolExecutor(max_workers=6) as pool:
+    with ThreadPoolExecutor(max_workers=max_workers) as pool:
         jobs = {pool.submit(load_team, team, day, SEASON): team for team in teams}
         for future in as_completed(jobs):
             team = jobs[future]
@@ -55,7 +59,7 @@ def compute(day, include_history=True):
                 errors.append(f"{team}: {type(exc).__name__}: {exc}")
     if not rows:
         raise RuntimeError("No player records fetched; retaining previous snapshot")
-    with ThreadPoolExecutor(max_workers=6) as pool:
+    with ThreadPoolExecutor(max_workers=max_workers) as pool:
         jobs = {pool.submit(defense_summary, team, day, SEASON): team for team in teams}
         for future in as_completed(jobs):
             team = jobs[future]
@@ -83,8 +87,13 @@ def compute(day, include_history=True):
     # pandas/numpy scalars and NaN must not corrupt the JSON snapshot.
     def clean(obj):
         return __import__('json').loads(pd.Series([obj]).to_json(orient='values'))[0]
-    path = save_snapshot(day, clean(games), clean(ranked), clean(history), errors)
-    print(f"Saved {len(ranked)} players, {len(history)} historical profiles to {path}")
+    return {"day": day, "games": clean(games), "rankings": clean(ranked), "history": clean(history), "errors": errors}
+
+
+def compute(day, include_history=True):
+    data=build_slate(day, include_history=include_history)
+    path = save_snapshot(day, data["games"], data["rankings"], data["history"], data["errors"])
+    print(f'Saved {len(data["rankings"])} players, {len(data["history"])} historical profiles to {path}')
     return path
 
 if __name__ == "__main__":
@@ -93,3 +102,4 @@ if __name__ == "__main__":
     parser.add_argument("--skip-history", action="store_true")
     args = parser.parse_args()
     compute(args.day, include_history=not args.skip_history)
+

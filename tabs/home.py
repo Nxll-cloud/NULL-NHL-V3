@@ -4,8 +4,12 @@ import html as _np_html
 if np_snapshot is not None:
     if np_snapshot.get('errors'):
         st.caption(f'⚠️ {len(np_snapshot["errors"])} data retrieval warnings in saved snapshot')
+elif globals().get('np_live_rank_status') in ('loading','busy'):
+    st.caption('No saved snapshot yet. The shared live ranking job has started.')
+elif globals().get('np_live_rank_status')=='ready':
+    st.caption('Using verified live rankings until the scheduled snapshot arrives.')
 else:
-    st.warning('No scheduled snapshot for this date yet. Live fallback may take 30 seconds or longer. Run the GitHub workflow to precompute it.')
+    st.warning('No saved snapshot for this date. Live rank fallback is available for the current and next seven days.')
 history_status(np_day, quiet=True)  # V5.3.1: Home never shows history/coverage status
 try:
     np_games=np_snapshot['games'] if np_snapshot is not None else schedule_cached(np_day)
@@ -211,8 +215,10 @@ if _home_targets:
                         _rows.append(ui.target_row(_ix,_p['player'],_code,_p.get('player_id',''),_p['matches'],_p['form'],len(_p['day']),len(_p['team_matches']),len(_p['arena_matches']),season=SEASON))
                     st.markdown(''.join(_rows),unsafe_allow_html=True)
 if not np_ready:
-    if np_games:
-        st.info('Loading the full slate. First load can take a few minutes.')
+    if np_games and globals().get('np_live_rank_status') in ('loading','busy'):
+        st.info('Loading the full slate. This first calculation may take a few minutes and refreshes automatically.')
+    elif np_games:
+        st.info('Player rankings are not available yet. Check the shared ranking status above.')
 else:
     try:
         np_view=assign_statistical_ranks(np_ranked.copy())
@@ -261,3 +267,4 @@ elif _np_key and _np_source != 'Uploaded CSV':
 else:
     st.info('No odds feed configured for this source. Add PROPLINE_API_KEY to Streamlit Secrets or upload a CSV in Odds.')
 st.markdown(ui.footer("NULL’S PLAYBOOK · HOME · MATCHUP CENTER · ODDS · RESEARCH · NUMBERS · TRACK RECORD"),unsafe_allow_html=True)
+

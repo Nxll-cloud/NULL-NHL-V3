@@ -72,7 +72,7 @@ def _code_names(code, names, seen):
 # test_v74_memory_bounds.py fails if app.py or tabs/*.py gains a fragment / callback / background submit not listed here;
 # fragments registered this run and widget callbacks are also picked up automatically (best effort, see _live_roots).
 ROOTS = (
-    'np_scorer_watch', '_history_status_poll', '_history_status_body', 'history_status', 'historical_cached', 'history_executor',
+    'np_scorer_watch', 'np_rank_poll', '_history_status_poll', '_history_status_body', 'history_status', 'historical_cached', 'history_executor',
     '_mc_open', '_mc_back',
     '_ng_refresh', '_ng_set', '_ng_step', '_ng_play', '_pause', '_ng_live_fragment', '_ng_panels', '_ng_strip_body', '_ng_demo_body',
     '_num_shift', '_num_goto', '_num_from_input', '_num_apply',
@@ -246,3 +246,4 @@ def end_of_run(ns, keep=()):
 
 
 LAST_RUN = {}   # stats of the most recent begin/end_of_run in this process (diagnostics / tests)
+

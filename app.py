@@ -140,6 +140,7 @@ import situational_v58 as sit
 import xg_v59 as xgm
 import resource_guard_v61 as np_rguard
 import startup_v78 as _np_startup
+import live_rankings as _np_live_rankings
 np_rguard.freeze_imports()   # V6.1 resource limits: once per process; post-run gc.collect(2) then skips import-time objects
 # V5.8: display-only 'Scored tonight' badges in every model view (markdown/html/dataframe pass-through proxy).
 st = sctn.MarkingStreamlit(st)
@@ -220,6 +221,7 @@ if st.session_state.get('signals_day')==np_day:
 np_show_track=np_flags.show_track_record(st.secrets)
 _np_tab_labels=['🏠 Home','🎯 Matchup Center','⚡ Odds','📊 Research','🔮 Numbers']+(['📈 Track Record'] if np_show_track else [])+['🧪 EdgeLab','⏱ Live Next Goal','🚩 Edge Flags','📰 Storylines','🧠 Prediction Models','📋 Slate Intelligence','🥅 Zero Goal Skaters','🔬 Scouting Reports']
 _np_scorer_slot=st.container()
+_np_rank_slot=st.container()
 _np_eager_tabs=_np_startup.eager_mode(os.environ.get('PLAYBOOK_EAGER_TABS'))
 try:
     _np_tabs=st.tabs(_np_tab_labels) if _np_eager_tabs else st.tabs(_np_tab_labels, key=_np_startup.PRIMARY_TAB_KEY, on_change='rerun')
@@ -465,6 +467,45 @@ def history_status(day, quiet=False):
     if history_pending(day):
         return _history_status_poll(day, quiet)
     return _history_status_body(day, quiet)
+
+
+# Full-slate fallback: the saved-snapshot path stays authoritative. Only start
+# a bounded, process-shared job for an upcoming slate with no saved rankings.
+@st.cache_resource(show_spinner=False,max_entries=1)
+def np_rank_jobs():
+    return _np_live_rankings.RankJobs()
+
+
+@st.fragment(run_every='10s')
+def np_rank_poll(day,games):
+    status,_=np_rank_jobs().request(day,games)
+    if status in ('ready','failed'):
+        st.rerun()
+    st.info('Building this slate’s verified player rankings in the background. Model and zero-goal signals will update automatically.')
+
+
+np_live_rank_status='not_needed'
+with safe_section('Live slate rankings'):
+    if np_snapshot is None and 0<=(np_selected_date-np_eastern_today()).days<=7:
+        _np_rank_games=schedule_cached(np_day) or []
+        if _np_live_rankings.eligible(np_day,np_eastern_today().isoformat(),_np_rank_games,np_snapshot):
+            np_live_rank_status,_np_live_rank_data=np_rank_jobs().request(np_day,_np_rank_games)
+            if np_live_rank_status=='ready':
+                _raw_ranked=pd.DataFrame(_np_live_rank_data['rankings'])
+                st.session_state['_signals_ranked_raw']=_raw_ranked
+                st.session_state['_signals_ranked_raw_day']=np_day
+                st.session_state['signals_ranked']=injf.compact_statistical_ranks(injf.filter_dataframe(_raw_ranked,_np_injured))
+                st.session_state['signals_day']=np_day
+                st.session_state['v42_last_rank']={'key':(np_day,3,True),'at':datetime.now(timezone.utc),'snapshot':False}
+                with _np_rank_slot:
+                    st.caption(f"Live slate rankings: {len(st.session_state['signals_ranked'])} skaters loaded" +
+                               (f" · {len(_np_live_rank_data['errors'])} retrieval warnings" if _np_live_rank_data.get('errors') else ""))
+            elif np_live_rank_status in ('loading','busy'):
+                with _np_rank_slot:
+                    np_rank_poll(np_day,_np_rank_games)
+            elif np_live_rank_status=='failed':
+                with _np_rank_slot:
+                    st.warning('Live player rankings could not be loaded. The app retains any last verified data and retries after the short cooldown.')
 
 
 # V5.1: Load sportsbook data once for all tabs, not only inside Odds.
