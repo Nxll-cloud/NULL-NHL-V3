@@ -401,13 +401,26 @@ def report_html(p,rows,line,prices,z,tiers,rank,group,pp,opp_rate,league_rate,ga
         sample=tiers["samples"]
         n=len(sample)
         if n:
-            tiers_html=(f'<p>{"Defensemen" if group=="D" else "Forwards"} vs {esc(p["opp"])} · {n} dressed skaters across {len(tiers["averages"])} prior games.</p>'
+            tiers_html=(f'<p>{"Defensemen" if group=="D" else "Forwards"} vs {esc(p["opp"])} · {n} skater-game observations across {len(tiers["averages"])} prior games.</p>'
                 f'<div class="sr-kpis"><div><small>Peer SOG/game</small><strong>{fmt(mean(sample))}</strong></div>'
                 f'<div><small>Over {line:g}</small><strong>{sum(s>line for s in sample)}/{n}</strong></div></div>'
                 '<p class="sr-muted">Per-game peer average (not individual results):</p>'+bars(tiers["averages"],line,7)
-                +'<p class="sr-muted">Official NHL boxscores; pregame season rank unavailable, so no rank tiers are inferred.</p>')
+                +'<p class="sr-muted">Official NHL boxscores. Same-position sample includes zero-shot skaters.</p>')
         else:
             tiers_html='<p class="sr-muted">No verified same-position boxscore sample.</p>'
+        archived=tiers.get("archived")
+        if archived and any(archived):
+            labels=("No. 1","No. 2","No. 3+" if group=="D" else "No. 3–6")
+            tiles=[]
+            for i,records in enumerate(archived):
+                tiles.append(f'<div class="sr-tier {"active" if rank and rank_group(rank,group)==i else ""}"><small>{labels[i]}</small><b>{fmt(mean([x["shots"] for x in records]))}</b><small>SOG/game · n={len(records)}</small></div>')
+            match=rank_group(rank,group) if rank else None
+            tiers_html+=f'<p><b>Archived shooter ranks</b> · {tiers["archived_games"]} complete prior lineups.</p><div class="sr-kpis">{"".join(tiles)}</div><p class="sr-muted">Ranks use season SOG before each game. Current loaded-roster rank: {rank or "N/A"}.</p>'
+            if match is not None and archived[match]:
+                records=sorted(archived[match],key=lambda r:r["date"],reverse=True)
+                tiers_html+=f'<p><b>{sum(x["shots"]>line for x in records)}/{len(records)}</b> matching-tier observations above {line:g}.</p>'+bars(records,line,7)
+        else:
+            tiers_html+='<p class="sr-muted">Complete pregame rank snapshots unavailable; no rank tiers are inferred.</p>'
     elif tiers:
         labels=("No. 1","No. 2","No. 3+" if group=="D" else "No. 3–6")
         tiles=[]
@@ -425,7 +438,7 @@ def report_html(p,rows,line,prices,z,tiers,rank,group,pp,opp_rate,league_rate,ga
     if m["trend"] is not None:
         (positive if m["trend"]>=0 else negative).append(f'Last five: {fmt(m["last5"])} SOG vs {fmt(m["earlier"])} previously.')
     if opp_rate is not None and league_rate is not None:
-        (positive if opp_rate>=league_rate else negative).append(f'{esc(p["opp"])} allows {fmt(opp_rate)} mapped non-empty-net SOG/game vs {fmt(league_rate)} league average.')
+        (positive if opp_rate>=league_rate else negative).append(f'{esc(p["opp"])} allows {fmt(opp_rate)} mapped non-empty-net SOG/game vs {fmt(league_rate)} {"league reference sample" if p.get("fallback") else "league average"}.')
     loc=m["home"] if p["team"]==p["home"] else m["road"]
     n=m["home_n"] if p["team"]==p["home"] else m["road_n"]
     if loc is not None and m["season"] is not None and n>=3:
@@ -456,7 +469,7 @@ CSS = """<style>
 .sr-panel:last-child{margin-bottom:0}.sr-panel h4{font-size:14px!important;margin:0 0 10px!important;color:inherit!important}.sr-card p{font-size:12px!important;margin:8px 0!important;line-height:1.4}
 .sr-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-bottom:10px;text-align:left}
 .sr-kpis>div{border-radius:8px;padding:7px 5px;border:1px solid var(--v5-line,#344154);min-width:0}
-.sr-kpis small,.sr-zone small{display:block;overflow-wrap:anywhere}.sr-kpis strong{font-size:clamp(19px,2vw,27px);display:block;line-height:1.25}.sr-tier b{display:block;font-size:20px}.sr-tier.active{border-color:#26c6ad}
+.sr-kpis small,.sr-zone small{display:block;overflow-wrap:anywhere}.sr-kpis strong{font-size:clamp(17px,1.5vw,22px)!important;display:block;line-height:1.25;white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important}.sr-tier b{display:block;font-size:20px}.sr-tier.active{border-color:#26c6ad}
 .sr-chart{display:flex;position:relative;gap:4px;height:122px;align-items:end;padding:0;isolation:isolate}
 .sr-barcell{flex:1;min-width:0;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;text-align:center}
 .sr-bararea{height:88px;display:flex;align-items:end;width:100%}.sr-bararea i{display:block;border-radius:5px 5px 1px 1px;width:100%;opacity:.9}
@@ -467,7 +480,7 @@ CSS = """<style>
 .sr-zone.good{background:rgba(21,157,139,.23);border-color:#269c90}.sr-zone.bad{background:rgba(220,86,110,.18);border-color:#b76175}
 .sr-zone.left_circle{grid-area:lc}.sr-zone.net_front{grid-area:nf}.sr-zone.right_circle{grid-area:rc}.sr-zone.slot{grid-area:sl}.sr-zone.left_point{grid-area:lp}.sr-zone.middle_point{grid-area:mp}.sr-zone.right_point{grid-area:rp}
 .sr-plus{color:#26c6ad}.sr-minus{color:#fa8499}.sr-usage{display:grid;grid-template-columns:76px 1fr auto auto;align-items:center;gap:5px;margin:8px 0}.sr-usage i{height:6px;background:rgba(115,132,155,.3);border-radius:5px}.sr-usage em{display:block;height:6px;background:var(--v5-neon,#40bfff);border-radius:5px}
-@media(max-width:700px){.sr-grid{grid-template-columns:minmax(0,1fr)}.sr-card{padding:10px}.sr-kpis strong{font-size:23px}}
+@media(max-width:700px){.sr-grid{grid-template-columns:minmax(0,1fr)}.sr-card{padding:10px}.sr-kpis strong{font-size:21px!important}}
 </style>"""
 
 
@@ -586,3 +599,55 @@ def position_peers(opponent, group, boxes, day):
             failed+=1
     return dict(samples=samples,averages=sorted(averages,key=lambda r:r["date"],reverse=True),
                 failed=failed)
+
+
+def snapshot_tiers(opponent,group,boxes,day,loader):
+    """Historical pre-slate rankings from the app's own strict-cutoff NHL snapshots.
+    Rank only actually dressed, verified-stat skaters. Reject incomplete lineups."""
+    tiers=[[],[],[]]
+    games=0
+    for gid,box in boxes:
+        try:
+            gd=str(box.get("gameDate") or "")[:10]
+            if not gd or gd>=day or box.get("gameState") not in ("OFF","FINAL"):
+                continue
+            a,h=box["awayTeam"]["abbrev"],box["homeTeam"]["abbrev"]
+            side="homeTeam" if opponent==a else "awayTeam" if opponent==h else None
+            if not side:
+                continue
+            team=h if side=="homeTeam" else a
+            snap=loader(gd) or {}
+            if not any(pid(g.get("Game ID") or g.get("game_id"))==gid for g in snap.get("games",[])):
+                continue
+            prior={}
+            for r in snap.get("rankings",[]):
+                t=number(r.get("Season SOG"))
+                p=pid(r.get("Player ID"))
+                if r.get("Team")==team and p and r.get("Data status")=="Historical log available" and t is not None and t>=0:
+                    prior[p]=t
+            lineup=[]
+            missing=0
+            for r in box["playerByGameStats"][side]["defense" if group=="D" else "forwards"]:
+                mins,sog,p=toi(r.get("toi")),number(r.get("sog")),pid(r.get("playerId"))
+                if mins is None or sog is None or not p or sog<0 or not sog.is_integer():
+                    raise ValueError()
+                if mins<=0:
+                    continue
+                if p not in prior:
+                    missing+=1
+                    continue
+                name=r.get("name") or {}
+                name=name.get("default") if isinstance(name,dict) else name
+                lineup.append((p,prior[p],int(sog),str(name or p)))
+            if len(lineup)<(5 if group=="D" else 10) or missing>0:
+                continue
+            lineup.sort(key=lambda r:(-r[1],r[0]))
+            games+=1
+            for i,(_,score,sog,name) in enumerate(lineup,1):
+                tier=rank_group(i,group)
+                if tier is None or any(rank_group(j,group)!=tier for j,r in enumerate(lineup,1) if r[1]==score):
+                    continue
+                tiers[tier].append(dict(date=gd,opp=team,name=name,shots=sog))
+        except (KeyError,ValueError,TypeError):
+            continue
+    return tiers,games

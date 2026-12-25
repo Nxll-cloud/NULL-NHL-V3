@@ -145,7 +145,7 @@ def _sr_render():
                     avg=_sr.number(r.get('Shots/G L10'))
                 candidates[p]=dict(id=p,name=name,team=team,position=position,away=away,home=home,
                     opp=home if team==away else away,start=g.get('Start (UTC)') or g.get('start'),
-                    order=avg if avg is not None else -1)
+                    order=avg if avg is not None else -1,season_shots=_sr.number(r.get('Season SOG')))
     if not candidates:
         st.info('No eligible skaters in this selection. Load the slate on Home or select an individual matchup; past slates require a saved ranking snapshot.')
         return
@@ -228,7 +228,13 @@ def _sr_render():
             if tied==1:
                 rank=above+1
         if data.get('fallback'):
+            r={**r,'fallback':True}
+            if cohort and all(o['season_shots'] is not None for o in cohort) and r['season_shots'] is not None:
+                score=r['season_shots']
+                if sum(o['season_shots']==score for o in cohort)==1:
+                    rank=1+sum(o['season_shots']>score for o in cohort)
             tiers=_sr.position_peers(r['opp'],group,opponents.get(r['opp'],[]),np_day)
+            tiers['archived'],tiers['archived_games']=_sr.snapshot_tiers(r['opp'],group,opponents.get(r['opp'],[]),np_day,load_snapshot)
             failed=tiers['failed']
         else:
             tiers,failed=_sr.comparable(data,r['opp'],group,opponents.get(r['opp'],[])) if data else (None,0)

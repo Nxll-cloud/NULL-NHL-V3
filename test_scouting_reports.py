@@ -94,6 +94,19 @@ class ScoutingTests(unittest.TestCase):
         self.assertEqual(sample["averages"][0]["shots"],1)
         self.assertFalse(sr.position_peers("A","D",[(1,box)],"2026-12-22")["samples"])
 
+    def test_archived_shooter_tiers_require_complete_dressed_group(self):
+        box=dict(gameDate="2026-12-22",gameState="OFF",awayTeam={"abbrev":"B"},homeTeam={"abbrev":"A"},
+                 playerByGameStats={"awayTeam":{"defense":[{"playerId":i,"sog":i,"toi":"20:00"} for i in range(1,7)]}})
+        rows=[{"Player ID":i,"Team":"B","Season SOG":100-i,"Data status":"Historical log available"} for i in range(1,7)]
+        snap={"games":[{"Game ID":1}],"rankings":rows}
+        tiers,n=sr.snapshot_tiers("A","D",[(1,box)],"2026-12-26",lambda d:snap)
+        self.assertEqual(n,1)
+        self.assertEqual(tiers[0][0]["shots"],1)
+        self.assertEqual(tiers[1][0]["shots"],2)
+        self.assertEqual(len(tiers[2]),4)
+        snap["rankings"]=rows[:-1]
+        self.assertEqual(sr.snapshot_tiers("A","D",[(1,box)],"2026-12-26",lambda d:snap)[1],0)
+
     def test_safe_empty_render_and_lazy_tab(self):
         p=dict(name="<Player>",team="A",position="D",opp="B",away="B",home="A")
         html=sr.report_html(p,[],2.5,{},None,None,None,"D",None,None,None,"7 PM ET")
