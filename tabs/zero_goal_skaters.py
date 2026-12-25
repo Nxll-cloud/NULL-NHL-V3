@@ -54,7 +54,7 @@ def _zg_render():
     scored={str(k) for k in scorer.get('players',{})} if not scorer.get('demo') else set()
     f=_zg.build(ranked,games,quotes,np_day,chances,scored)
     if f.empty:
-        _zg_signal.render(st,'Strongest signal · First goal of the season',None,_zg_signal.ZERO_RULE,'Selected slate',getattr(_np_injured,'verified',False))
+        _zg_signal.render(st,'Strongest signal · First goal of the season',None,_zg_signal.ZERO_RULE,'Selected slate',getattr(_np_injured,'verified',False),empty_reason='No scheduled games loaded for this date.' if not games else 'Waiting for slate rankings. Load the slate on Home.' if not ranked else 'No verified season-zero skaters in loaded rankings.')
         st.info('No verified zero-goal skaters in the loaded slate rankings. Load the slate on Home if rankings are missing.')
         return
     st.caption(f'{len(f)} qualifying skaters before filters · Current roster/ranking coverage only (not confirmed dressed lineups).')
@@ -74,8 +74,9 @@ def _zg_render():
     if hide_scored: f=f[~f['Scored on slate']]
     sort=st.selectbox('Sort by',['Goal prob %','L5 SOG/G','SOG/G','SOG','GP','Best odds'],key='zg_sort')
     f=f.sort_values(sort,ascending=False,na_position='last')
-    _zg_signal.render(st,'Strongest signal · First goal of the season',_zg_signal.zero_signal(f.to_dict('records')),
-        _zg_signal.ZERO_RULE,'Current matchup and table filters',getattr(_np_injured,'verified',False))
+    _zg_signal.render(st,'Strongest signal · First goal of the season',_zg_signal.zero_screen(f.to_dict('records')),
+        _zg_signal.ZERO_RULE,'Current matchup and table filters',getattr(_np_injured,'verified',False),
+        empty_reason='No eligible pregame season-zero skater with model or recent shot data. Check filters or load rankings on Home.')
     st.caption(f'{len(f)} skaters matching filters')
     st.dataframe(f.drop(columns=['Player ID']),hide_index=True,use_container_width=True,
         column_config={'Skater':st.column_config.TextColumn(pinned=True),

@@ -57,6 +57,42 @@ class StrongSignalTests(unittest.TestCase):
         self.assertTrue(s.scouting_signal([b],NOW)["watch"])
         self.assertIsNone(s.scouting_signal([dict(a,start="2026-12-25T20:00:00Z")],NOW))
 
+    def test_slate_watch_identifies_missing_and_failed_gates(self):
+        a=self.slate(**{"Model %":None,"L5 SOG/game":1.5,"Model EV %":None})
+        r=s.slate_screen([a],NOW)
+        self.assertTrue(r["watch"])
+        self.assertIn("Data pending",r["status"])
+        self.assertIn(("Last 5 SOG/game","1.5","2.0","Below"),r["checks"])
+        self.assertIn("Goal model",s.card_html("Strongest",r,s.SLATE_RULE,"all"))
+        self.assertIsNone(s.slate_screen([dict(a,Identity="Unmatched / ambiguous")],NOW))
+        self.assertFalse(s.slate_screen([self.slate()],NOW).get("watch",False))
+
+    def test_zero_watch_prioritizes_checks_and_rejects_scorers(self):
+        a=self.zero(**{"Goal prob %":8})
+        b=self.zero(Skater="B",**{"Goal prob %":25,"GP":3,"L5 SOG/G":.5})
+        r=s.zero_screen([a,b],NOW)
+        self.assertEqual(r["name"],"A")
+        self.assertIn("4/5 checks met",r["status"])
+        self.assertIsNone(s.zero_screen([dict(a,**{"Scored on slate":True})],NOW))
+        self.assertFalse(s.zero_screen([self.zero()],NOW).get("watch",False))
+
+    def test_live_watch_and_scouting_coverage(self):
+        r=s.live_screen([{"Skater":"A","Game":"A @ B","SOG":2,"HD (slot)":None,"Next goal %":12.5}])
+        self.assertTrue(r["watch"])
+        self.assertIn("Data pending",r["status"])
+        a=dict(name="A",game="A @ B",start=START,metrics=dict(gp=20,projection=2.2,last5=2.1,last10=2.5),zones=None)
+        r=s.scouting_screen([a],NOW)
+        self.assertTrue(r["watch"])
+        self.assertIn("Data pending",r["status"])
+        self.assertIn("Projected SOG",s.card_html("Strongest",r,s.SCOUT_RULE,"all"))
+        h=s.card_html("Strongest",r,s.SCOUT_RULE,"all",False)
+        self.assertIn("unverified",h)
+        self.assertNotIn("Projected SOG</small>",h)
+
+    def test_empty_reasons(self):
+        self.assertIsNone(s.slate_screen([],NOW))
+        self.assertIn("No scheduled games",s.card_html("Strongest",None,s.SLATE_RULE,"all",False,"No scheduled games."))
+
     def test_card_escapes_names_and_injury_gate(self):
         signal=s.slate_signal([self.slate(Player="<script>")],NOW)
         html=s.card_html("Strongest",signal,s.SLATE_RULE,"all")

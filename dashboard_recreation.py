@@ -63,7 +63,7 @@ def render_live(results, pp):
     st.caption('Live skaters with no goal in their current game. Sorted by the existing next-goal model, not a proprietary live score.')
     rows = live_rows(results, pp)
     if not rows:
-        _live_signal.render(st,'Strongest live signal · Next goal',None,_live_signal.LIVE_RULE,'Verified live games')
+        _live_signal.render(st,'Strongest live signal · Next goal',None,_live_signal.LIVE_RULE,'Verified live games',empty_reason='No verified live skaters yet. This signal only runs during games.')
         st.info('No qualifying skaters in verified live play-by-play. Pregame and final games are excluded.')
         return
     f = pd.DataFrame(rows)
@@ -74,8 +74,8 @@ def render_live(results, pp):
     if game != 'All games':
         f = f[f.Game == game]
     f = f[f.SOG >= minimum].sort_values(sort, ascending=False, na_position='last')
-    _live_signal.render(st,'Strongest live signal · Next goal',_live_signal.live_signal(f.to_dict('records')),
-        _live_signal.LIVE_RULE,'Current live matchup and shots filter')
+    _live_signal.render(st,'Strongest live signal · Next goal',_live_signal.live_screen(f.to_dict('records')),
+        _live_signal.LIVE_RULE,'Current live matchup and shots filter',empty_reason='No verified live skaters match the current filters.')
     st.dataframe(f, hide_index=True, use_container_width=True,
                  column_config={'Portrait': st.column_config.ImageColumn('Photo',width='small'),
                                 'Skater':st.column_config.TextColumn(pinned=True),

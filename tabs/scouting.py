@@ -108,7 +108,7 @@ def _sr_render():
             st.warning('The NHL schedule is temporarily unavailable.')
             return
     if not games:
-        _sr_signal.render(st,'Strongest signal · Shot volume and matchup',None,_sr_signal.SCOUT_RULE,'Selected slate',getattr(_np_injured,'verified',False))
+        _sr_signal.render(st,'Strongest signal · Shot volume and matchup',None,_sr_signal.SCOUT_RULE,'Selected slate',getattr(_np_injured,'verified',False),empty_reason='No scheduled games loaded for this date.')
         st.info('No NHL games scheduled for the selected date. Choose another slate date above.')
         return
     matchups={}
@@ -251,8 +251,9 @@ def _sr_render():
             metrics=_sr.metrics(stats.get(p) or [],line,opp_rate,league_rate),zones=z))
         html.append(_sr.report_html(r,stats.get(p) or [],line,prices.get(line,{}),z,tiers,rank,group,
             _sr.pp_share(data,r['team'],p),opp_rate,league_rate,format_game_time(r['start']),failed))
-    _sr_signal.render(st,'Strongest signal · Shot volume and matchup',_sr_signal.scouting_signal(signal_rows),
-        _sr_signal.SCOUT_RULE,'Among the selected skaters, independent of SOG threshold',getattr(_np_injured,'verified',False))
+    _sr_signal.render(st,'Strongest signal · Shot volume and matchup',_sr_signal.scouting_screen(signal_rows),
+        _sr_signal.SCOUT_RULE,'Among the selected skaters, independent of SOG threshold',getattr(_np_injured,'verified',False),
+        empty_reason='No selected pregame skater has usable shot-volume data. Choose an upcoming game and check the game logs.')
     st.markdown(_sr.CSS+'<div class="sr-grid">'+''.join(html)+'</div>',unsafe_allow_html=True)
     st.caption('Loaded-roster ranks may be incomplete before the slate snapshot finishes. NHL official regular-season game logs and boxscores; only games before the chosen date. Shot outlook is an uncalibrated Poisson estimate (65% season, 35% last 10; capped opponent adjustment when covered), not the anytime-goal model. Prices require an exact Over line, matching event and player name, pregame state, and a quote updated within two hours. Thresholds without a price are analysis-only. No selection is a guarantee.')
 _sr_render()
