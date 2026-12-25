@@ -7,6 +7,7 @@ TAB_NAMES = {
     '🧪 EdgeLab': 'edgelab', '⏱ Live Next Goal': 'nextgoal', '🚩 Edge Flags': 'edgeflags',
     '📰 Storylines': 'storylines', '🧠 Prediction Models': 'predmodels',
     '📋 Slate Intelligence': 'slate_intelligence', '🥅 Zero Goal Skaters': 'zero_goal_skaters',
+    '🔬 Scouting Reports': 'scouting',
 }
 
 # Home supplies shared ranking/track context and records the same locked cards as before.
@@ -46,3 +47,4 @@ def tab_plan(labels, open_flags, *, eager=False):
 
 def needs_firstgoal(plan):
     return bool({'odds', 'research', 'predmodels'} & set(plan))
+

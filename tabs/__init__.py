@@ -8,7 +8,7 @@ from functools import lru_cache
 from pathlib import Path
 
 TAB_DIR = Path(__file__).resolve().parent
-TABS = ('live', 'home', 'odds', 'research', 'numbers', 'matchup', 'edgelab', 'track', 'predmodels', 'nextgoal', 'edgeflags', 'storylines', 'slate_intelligence', 'zero_goal_skaters')
+TABS = ('live', 'home', 'odds', 'research', 'numbers', 'matchup', 'edgelab', 'track', 'predmodels', 'nextgoal', 'edgeflags', 'storylines', 'slate_intelligence', 'zero_goal_skaters', 'scouting')
 
 
 @lru_cache(maxsize=64)   # V6.1: bounded (one entry per tab file version)
@@ -20,3 +20,4 @@ def _code(name, mtime):
 def run_tab(name, ns):
     path = TAB_DIR / f'{name}.py'
     exec(_code(name, path.stat().st_mtime), ns)
+

@@ -218,7 +218,7 @@ if st.session_state.get('signals_day')==np_day:
 # V7.8: create the original navigation before any shared odds/goalie calls.
 # The original eager rendering is a rollback option, including older Streamlit builds.
 np_show_track=np_flags.show_track_record(st.secrets)
-_np_tab_labels=['🏠 Home','🎯 Matchup Center','⚡ Odds','📊 Research','🔮 Numbers']+(['📈 Track Record'] if np_show_track else [])+['🧪 EdgeLab','⏱ Live Next Goal','🚩 Edge Flags','📰 Storylines','🧠 Prediction Models','📋 Slate Intelligence','🥅 Zero Goal Skaters']
+_np_tab_labels=['🏠 Home','🎯 Matchup Center','⚡ Odds','📊 Research','🔮 Numbers']+(['📈 Track Record'] if np_show_track else [])+['🧪 EdgeLab','⏱ Live Next Goal','🚩 Edge Flags','📰 Storylines','🧠 Prediction Models','📋 Slate Intelligence','🥅 Zero Goal Skaters','🔬 Scouting Reports']
 _np_scorer_slot=st.container()
 _np_eager_tabs=_np_startup.eager_mode(os.environ.get('PLAYBOOK_EAGER_TABS'))
 try:
@@ -839,6 +839,9 @@ with _np_tab_map['📋 Slate Intelligence']:
 with _np_tab_map['🥅 Zero Goal Skaters']:
     np_run_tab('zero_goal_skaters', 'Zero Goal Skaters')
 
+with _np_tab_map['🔬 Scouting Reports']:
+    np_run_tab('scouting', 'Scouting Reports')
+
 # V7.4 memory guard: this run's page is already sent. Drop the script-level data that no fragment, callback or helper can
 # still reach, so an open, reloaded or recently closed browser tab no longer pins ~26 MB of it (memory_guard_v74).
 try:
@@ -846,4 +849,5 @@ try:
     _np_memguard.end_of_run(globals())
 except Exception:   # never let the cleanup break a finished page
     pass
+
 
