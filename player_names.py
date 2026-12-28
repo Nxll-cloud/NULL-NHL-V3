@@ -51,6 +51,15 @@ NAME_VARIANTS = {
     'tim stuetzle': 'tim stutzle',
     'tim stutzel': 'tim stutzle',
     'tim stetson': 'tim stutzle',
+    # Odds-board duplicates observed on the live PropLine slate (2026-12-28).
+    # Dmitri/Dmitry is NOT a general alias (see test_voronkov); only Kulikov.
+    # Max/Maxwell is not merged by the 4-letter prefix rule; only Crozier.
+    # 'Charle Edouard D Astous' splits the surname because the apostrophe was sent as a space.
+    'dmitri kulikov': 'dmitry kulikov',
+    'maxwell crozier': 'max crozier',
+    'charles edouard dastous': 'charle edouard dastous',
+    'charle edouard d astous': 'charle edouard dastous',
+    'charles edouard d astous': 'charle edouard dastous',
 }
 
 # Matching key -> official display spelling (moved from odds_scorers_v59, plus Tim Stützle).
@@ -61,6 +70,9 @@ CANONICAL_NAMES = {
     'anton silaev': 'Anton Silaev', 'arseny gritsyuk': 'Arseny Gritsyuk',
     'aliaksei protas': 'Aliaksei Protas', 'elias nils pettersson': 'Elias Nils Pettersson',
     'tim stutzle': 'Tim Stützle',
+    'dmitry kulikov': 'Dmitry Kulikov',
+    'max crozier': 'Max Crozier',
+    'charle edouard dastous': "Charle-Edouard D'Astous",
 }
 
 # Official NHL spellings this module guarantees for display (canonical form per player ID).
