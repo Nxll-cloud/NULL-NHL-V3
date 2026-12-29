@@ -1,0 +1,227 @@
+"""Regression tests for full Odds-tab player-name deduplication across all variant classes."""
+from datetime import datetime, timezone
+
+import pandas as pd
+
+import odds_board_v61 as ob
+import odds_scorers_v59 as oddsc
+import player_names as pn
+from playbook_odds import compare_odds
+
+DAY = '2026-12-29'
+NOW = datetime(2026, 12, 29, 20, 0, tzinfo=timezone.utc)
+GAMES = [
+    {'Game ID': 2026020626, 'Away': 'CBJ', 'Home': 'MTL', 'Start (UTC)': '2026-12-30T00:00:00Z', 'Status': 'FUT'},
+    {'Game ID': 2026020627, 'Away': 'DAL', 'Home': 'OTT', 'Start (UTC)': '2026-12-30T00:00:00Z', 'Status': 'FUT'},
+    {'Game ID': 2026020629, 'Away': 'DET', 'Home': 'NYR', 'Start (UTC)': '2026-12-30T00:00:00Z', 'Status': 'FUT'},
+    {'Game ID': 2026020630, 'Away': 'CAR', 'Home': 'PIT', 'Start (UTC)': '2026-12-30T00:00:00Z', 'Status': 'FUT'},
+    {'Game ID': 2026020634, 'Away': 'NJD', 'Home': 'UTA', 'Start (UTC)': '2026-12-30T02:00:00Z', 'Status': 'FUT'},
+    {'Game ID': 2026020635, 'Away': 'PHI', 'Home': 'SEA', 'Start (UTC)': '2026-12-30T02:40:00Z', 'Status': 'FUT'},
+    {'Game ID': 2026020636, 'Away': 'TOR', 'Home': 'ANA', 'Start (UTC)': '2026-12-30T03:00:00Z', 'Status': 'FUT'},
+]
+RANKINGS = [
+    {'Player': 'Mike Matheson', 'Player ID': 8476875, 'Team': 'MTL', 'Jersey': 8},
+    {'Player': 'Nick Suzuki', 'Player ID': 8480018, 'Team': 'MTL', 'Jersey': 14},
+    {'Player': 'Zachary Bolduc', 'Player ID': 8482737, 'Team': 'MTL', 'Jersey': 76},
+    {'Player': 'Arber Xhekaj', 'Player ID': 8482964, 'Team': 'MTL', 'Jersey': 72},
+    {'Player': 'Florian Xhekaj', 'Player ID': 8484213, 'Team': 'MTL', 'Jersey': 63},
+    {'Player': 'Artem Zub', 'Player ID': 8482245, 'Team': 'OTT', 'Jersey': 2},
+    {'Player': 'Albert Johansson', 'Player ID': 8481607, 'Team': 'DET', 'Jersey': 20},
+    {'Player': 'Anton Johansson', 'Player ID': 8483692, 'Team': 'DET', 'Jersey': 42},
+    {'Player': 'Justin Faulk', 'Player ID': 8475753, 'Team': 'DET', 'Jersey': 72},
+    {'Player': 'Sidney Crosby', 'Player ID': 8471675, 'Team': 'PIT', 'Jersey': 87},
+    {'Player': 'Tommy Novak', 'Player ID': 8478438, 'Team': 'PIT', 'Jersey': 18},
+    {'Player': 'Kaedan Korczak', 'Player ID': 8481527, 'Team': 'PIT', 'Jersey': 6},
+    {'Player': 'Arseny Gritsyuk', 'Player ID': 8481721, 'Team': 'NJD', 'Jersey': 81},
+    {'Player': 'Dmitri Simashev', 'Player ID': 8484386, 'Team': 'UTA', 'Jersey': 26},
+    {'Player': 'Jack Hughes', 'Player ID': 8481559, 'Team': 'NJD', 'Jersey': 86},
+    {'Player': 'Luke Hughes', 'Player ID': 8482684, 'Team': 'NJD', 'Jersey': 43},
+    {'Player': 'Cam York', 'Player ID': 8481546, 'Team': 'PHI', 'Jersey': 8},
+    {'Player': 'Frederick Gaudreau', 'Player ID': 8477919, 'Team': 'SEA', 'Jersey': 89},
+    {'Player': 'Mackie Samoskevich', 'Player ID': 8482713, 'Team': 'SEA', 'Jersey': 11},
+    {'Player': 'Matty Beniers', 'Player ID': 8482665, 'Team': 'SEA', 'Jersey': 10},
+    {'Player': 'A.J. Greer', 'Player ID': 8478421, 'Team': 'ANA', 'Jersey': 18},
+]
+JERSEYS = ob.jersey_index(RANKINGS)
+
+
+def _q(player, book, price, *, home, away, market='player_goal_scorer_anytime', selection='Yes',
+       line='', team='', start='2026-12-30T00:00:00Z', updated='2026-12-29T18:00:00Z'):
+    return {'event_id': f'{away}-{home}', 'player': player, 'team': team, 'market': market,
+            'selection': selection, 'line': line, 'sportsbook': book, 'american_odds': price,
+            'updated_at': updated, 'home_team': home, 'away_team': away,
+            'commence_time': start, 'source': 'PropLine'}
+
+
+def _rows(quotes, market_filter=ob.ANYTIME_GOAL, jerseys=JERSEYS):
+    canon = ob.normalize(pd.DataFrame(quotes), GAMES, DAY, now=NOW, market_filter=market_filter)[0]
+    return ob.build_rows(canon, jerseys=jerseys)
+
+
+def test_nicknames_merge_to_official_nhl_names_and_keep_jerseys():
+    quotes = [
+        _q('Mike Matheson (MTL)', 'Bovada', 650, home='Montreal Canadiens', away='Columbus Blue Jackets'),
+        _q('Michael Matheson', 'BET99', 625, home='Montreal Canadiens', away='Columbus Blue Jackets'),
+        _q('Matheson, Mike', 'BetRivers', 640, home='Montreal Canadiens', away='Columbus Blue Jackets'),
+        _q('Nick Suzuki', 'FanDuel', 175, home='Montreal Canadiens', away='Columbus Blue Jackets', team='MTL'),
+        _q('Nicholas Suzuki', 'Sportzino', 180, home='Montreal Canadiens', away='Columbus Blue Jackets'),
+        _q('Zachary Bolduc (MTL)', 'Bovada', 350, home='Montreal Canadiens', away='Columbus Blue Jackets'),
+        _q('Zack Bolduc', 'BetMGM', 360, home='Montreal Canadiens', away='Columbus Blue Jackets'),
+    ]
+    rows = _rows(quotes)
+    by = {r['label']: r for r in rows}
+    assert set(by) == {'Mike Matheson', 'Nick Suzuki', 'Zachary Bolduc'}
+    assert by['Mike Matheson']['jersey'] == 8 and by['Mike Matheson']['prices'] == {'Bovada': 650, 'BET99': 625, 'BetRivers': 640}
+    assert by['Nick Suzuki']['jersey'] == 14 and by['Nick Suzuki']['prices'] == {'FanDuel': 175, 'Sportzino': 180}
+    assert by['Zachary Bolduc']['jersey'] == 76 and by['Zachary Bolduc']['prices'] == {'Bovada': 350, 'BetMGM': 360}
+
+
+def test_middle_names_and_two_letter_initials_merge_safely():
+    quotes = [
+        _q('Sidney Crosby', 'FanDuel', 165, home='Pittsburgh Penguins', away='Carolina Hurricanes', team='PIT'),
+        _q('Sidney Patrick Crosby', 'Heritage Sports', 170, home='Pittsburgh Penguins', away='Carolina Hurricanes'),
+        _q('Justin Faulk', 'DraftKings', 500, home='New York Rangers', away='Detroit Red Wings', team='DET'),
+        _q('Justin Michael Faulk', 'Jazz Sports', 525, home='New York Rangers', away='Detroit Red Wings'),
+        _q('A.J. Greer', 'FanDuel', 450, home='Anaheim Ducks', away='Toronto Maple Leafs', team='ANA', start='2026-12-30T03:00:00Z'),
+        _q('Anthony John Greer', 'Heritage Sports', 475, home='Anaheim Ducks', away='Toronto Maple Leafs', start='2026-12-30T03:00:00Z'),
+    ]
+    rows = _rows(quotes)
+    by = {r['label']: r for r in rows}
+    assert set(by) == {'Sidney Crosby', 'Justin Faulk', 'A.J. Greer'}
+    assert by['Sidney Crosby']['jersey'] == 87 and by['Sidney Crosby']['n'] == 2
+    assert by['Justin Faulk']['jersey'] == 72 and by['Justin Faulk']['n'] == 2
+    assert by['A.J. Greer']['jersey'] == 18 and by['A.J. Greer']['n'] == 2
+    # Vancouver Elias Petterssons remain excluded from the middle-name rule.
+    assert not oddsc.names_alias('Elias Pettersson', 'Elias Nils Pettersson')
+
+
+def test_initial_surname_merges_only_when_unique_on_team_and_game():
+    # Unique on team/game: S. Crosby merges into Sidney Crosby; Crosby, S. also merges.
+    rows = _rows([
+        _q('Sidney Crosby', 'FanDuel', 165, home='Pittsburgh Penguins', away='Carolina Hurricanes', team='PIT'),
+        _q('S. Crosby', 'BetRivers', 170, home='Pittsburgh Penguins', away='Carolina Hurricanes', team='PIT'),
+        _q('Crosby, S.', 'Unibet', 168, home='Pittsburgh Penguins', away='Carolina Hurricanes'),
+    ])
+    assert len(rows) == 1
+    assert rows[0]['label'] == 'Sidney Crosby' and rows[0]['jersey'] == 87
+    assert rows[0]['prices'] == {'FanDuel': 165, 'BetRivers': 170, 'Unibet': 168}
+
+    # Ambiguous on team: A. Johansson must NOT merge when Albert & Anton Johansson are both on DET.
+    ambig_rows = _rows([
+        _q('Albert Johansson', 'FanDuel', 900, home='New York Rangers', away='Detroit Red Wings', team='DET'),
+        _q('Anton Johansson', 'DraftKings', 1100, home='New York Rangers', away='Detroit Red Wings', team='DET'),
+        _q('A. Johansson', 'BetRivers', 950, home='New York Rangers', away='Detroit Red Wings', team='DET'),
+    ])
+    assert len(ambig_rows) == 3
+
+    # Even if only Albert Johansson is quoted, roster index shows two A. Johanssons on DET -> do NOT merge.
+    roster_ambig = _rows([
+        _q('Albert Johansson', 'FanDuel', 900, home='New York Rangers', away='Detroit Red Wings', team='DET'),
+        _q('A. Johansson', 'BetRivers', 950, home='New York Rangers', away='Detroit Red Wings', team='DET'),
+    ])
+    assert len(roster_ambig) == 2
+
+    # Opposite teams: S. Crosby on CAR must NOT merge with Sidney Crosby on PIT.
+    opp_rows = _rows([
+        _q('Sidney Crosby', 'FanDuel', 165, home='Pittsburgh Penguins', away='Carolina Hurricanes', team='PIT'),
+        _q('S. Crosby', 'BetRivers', 500, home='Pittsburgh Penguins', away='Carolina Hurricanes', team='CAR'),
+    ])
+    assert len(opp_rows) == 2
+
+
+def test_generational_suffixes_and_spaced_apostrophe_particles():
+    assert pn.match_key('John Smith Jr.') == pn.match_key('John Smith, Jr.') == pn.match_key('John Smith II') == 'john smith'
+    assert pn.match_key('Smith Jr., John') == 'john smith'
+    assert pn.canonical_display('Smith, Jr.') == 'Smith, Jr.'
+    assert oddsc.names_alias("Ryan O'Reilly", 'Ryan O Reilly')
+    assert oddsc.names_alias("Zachary L'Heureux", 'Zach L Heureux')
+
+    rows = _rows([
+        _q('John Smith', 'FanDuel', 300, home='Pittsburgh Penguins', away='Carolina Hurricanes', team='PIT'),
+        _q('John Smith Jr.', 'DraftKings', 310, home='Pittsburgh Penguins', away='Carolina Hurricanes', team='PIT'),
+        _q('John Smith, Jr.', 'BetRivers', 305, home='Pittsburgh Penguins', away='Carolina Hurricanes'),
+    ], jerseys=None)
+    assert len(rows) == 1 and rows[0]['n'] == 3
+
+
+def test_player_specific_transliterations_and_typos_preserve_voronkov_and_crozier_guards():
+    # Guards stay intact
+    assert not oddsc.names_alias('Dmitri Otherplayer', 'Dmitry Otherplayer')
+    assert not oddsc.names_alias('Max Someone', 'Maxwell Someone')
+
+    quotes = [
+        _q('Artem Zub', 'FanDuel', 750, home='Ottawa Senators', away='Dallas Stars', team='OTT'),
+        _q('Artyom Zub (OTT)', 'Bovada', 800, home='Ottawa Senators', away='Dallas Stars'),
+        _q('Dmitri Simashev', 'FanDuel', 900, home='Utah Mammoth', away='New Jersey Devils', team='UTA', start='2026-12-30T02:00:00Z'),
+        _q('Dimitri Simashev', 'BetRivers', 920, home='Utah Mammoth', away='New Jersey Devils', start='2026-12-30T02:00:00Z'),
+        _q('Dmitriy Simashev (UTA)', 'Bovada', 950, home='Utah Mammoth', away='New Jersey Devils', start='2026-12-30T02:00:00Z'),
+        _q('Kaedan Korczak', 'FanDuel', 1200, home='Pittsburgh Penguins', away='Carolina Hurricanes', team='PIT'),
+        _q('Kaedan Korcak (PIT)', 'Bovada', 1250, home='Pittsburgh Penguins', away='Carolina Hurricanes'),
+        _q('Mackie Samoskevich (SEA)', 'Bovada', 340, home='Seattle Kraken', away='Philadelphia Flyers', start='2026-12-30T02:40:00Z'),
+        _q('Matthew Samoskevich', 'BET99', 350, home='Seattle Kraken', away='Philadelphia Flyers', start='2026-12-30T02:40:00Z'),
+    ]
+    rows = _rows(quotes)
+    by = {r['label']: r for r in rows}
+    assert set(by) == {'Artem Zub', 'Dmitri Simashev', 'Kaedan Korczak', 'Mackie Samoskevich'}
+    assert by['Artem Zub']['jersey'] == 2 and by['Artem Zub']['n'] == 2
+    assert by['Dmitri Simashev']['jersey'] == 26 and by['Dmitri Simashev']['n'] == 3
+    assert by['Kaedan Korczak']['jersey'] == 6 and by['Kaedan Korczak']['n'] == 2
+    assert by['Mackie Samoskevich']['jersey'] == 11 and by['Mackie Samoskevich']['n'] == 2
+
+
+def test_brothers_and_same_book_tie_breaking_and_all_three_odds_pipelines():
+    # Brothers stay separate
+    bro = _rows([
+        _q('Arber Xhekaj', 'FanDuel', 900, home='Montreal Canadiens', away='Columbus Blue Jackets', team='MTL'),
+        _q('Florian Xhekaj', 'FanDuel', 850, home='Montreal Canadiens', away='Columbus Blue Jackets', team='MTL'),
+        _q('Jack Hughes', 'FanDuel', 135, home='Utah Mammoth', away='New Jersey Devils', team='NJD', start='2026-12-30T02:00:00Z'),
+        _q('Luke Hughes', 'FanDuel', 650, home='Utah Mammoth', away='New Jersey Devils', team='NJD', start='2026-12-30T02:00:00Z'),
+    ])
+    assert {r['label'] for r in bro} == {'Arber Xhekaj', 'Florian Xhekaj', 'Jack Hughes', 'Luke Hughes'}
+
+    # Same book in both halves: newest updated_at wins deterministically on the board
+    dup_book = _rows([
+        _q('Nick Suzuki', 'FanDuel', 175, home='Montreal Canadiens', away='Columbus Blue Jackets',
+           team='MTL', updated='2026-12-29T18:00:00Z'),
+        _q('Nicholas Suzuki', 'FanDuel', 185, home='Montreal Canadiens', away='Columbus Blue Jackets',
+           updated='2026-12-29T18:30:00Z'),
+        _q('N. Suzuki', 'DraftKings', 180, home='Montreal Canadiens', away='Columbus Blue Jackets', team='MTL'),
+    ])
+    assert len(dup_book) == 1
+    assert dup_book[0]['prices'] == {'FanDuel': 185, 'DraftKings': 180}
+
+    # Market scanner (playbook_odds.compare_odds) merges initial + nickname too
+    df = pd.DataFrame([
+        _q('Nick Suzuki', 'FanDuel', 175, home='Montreal Canadiens', away='Columbus Blue Jackets', team='MTL'),
+        _q('Nicholas Suzuki', 'BET99', 185, home='Montreal Canadiens', away='Columbus Blue Jackets'),
+        _q('N. Suzuki', 'DraftKings', 180, home='Montreal Canadiens', away='Columbus Blue Jackets', team='MTL'),
+    ])
+    _, summary = compare_odds(df, join_player_names=True)
+    assert len(summary) == 1 and summary.iloc[0]['sportsbooks_compared'] == 3
+
+    # Projected scorers (odds_scorers_v59.aggregate) merges nickname + initial without pid
+    agg = oddsc.aggregate([
+        {'player': 'Mike Matheson', 'team': 'MTL', 'game': 'CBJ @ MTL', 'book': 'FanDuel', 'american': 650, 'updated': ''},
+        {'player': 'Michael Matheson', 'team': '', 'game': 'CBJ @ MTL', 'book': 'BET99', 'american': 625, 'updated': ''},
+        {'player': 'M. Matheson', 'team': 'MTL', 'game': 'CBJ @ MTL', 'book': 'DraftKings', 'american': 640, 'updated': ''},
+    ])
+    assert len(agg) == 1 and agg[0]['n_books'] == 3
+    assert agg[0]['books'] == {'FanDuel': 650, 'DraftKings': 640, 'BET99': 625}
+
+
+def test_multi_prop_lines_and_bounded_caches():
+    quotes = [
+        _q('Arseny Gritsyuk', 'FanDuel', -110, home='Utah Mammoth', away='New Jersey Devils',
+           market='player_shots_on_goal', selection='Over', line='1.5', team='NJD', start='2026-12-30T02:00:00Z'),
+        _q('Arseniy Gritsyuk (NJD)', 'Bovada', -105, home='Utah Mammoth', away='New Jersey Devils',
+           market='player_shots_on_goal', selection='Over', line='1.5', start='2026-12-30T02:00:00Z'),
+        _q('Arseny Gritsyuk', 'DraftKings', 150, home='Utah Mammoth', away='New Jersey Devils',
+           market='player_points', selection='Over', line='0.5', team='NJD', start='2026-12-30T02:00:00Z'),
+    ]
+    rows = _rows(quotes, market_filter='All player props')
+    assert len(rows) == 2
+    sog = next(r for r in rows if r['market'] == 'Shots On Goal')
+    assert sog['label'] == 'Arseny Gritsyuk · Over 1.5' and sog['jersey'] == 81
+    assert sog['prices'] == {'FanDuel': -110, 'Bovada': -105}
+    for info in pn.cache_info().values():
+        assert info.maxsize is not None and info.maxsize <= 16384

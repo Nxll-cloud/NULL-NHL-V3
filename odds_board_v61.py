@@ -969,21 +969,23 @@ def jersey_index(rankings, roster_maps=None):
     return out
 
 
-def lookup_jersey(player, team, index):
-    """Sweater number for this player+team, or None when unknown or ambiguous."""
+def _roster_hits(player, team, index, game_teams=()):
+    """Matching jersey_index entries for player (+ optional team / game_teams)."""
     if not index or not player:
-        return None
+        return []
     team = (hpg._team(team) or str(team or '').strip().upper())
     nkey = oddsc.norm_name(player)
-    tail = nkey.split()[1:]
+    parts = nkey.split()
+    last = parts[-1] if len(parts) >= 2 else ''
     hits = []
     for e in index:
-        if not e.get('nkey'):
+        ek = e.get('nkey')
+        if not ek:
             continue
-        if e['nkey'] != nkey:
-            # V7.9 fast path: names_alias() is False unless both normalized names have 2+ words and the same words
-            # after the first, so skip that full comparison when the (memoized) surnames already differ.
-            if not tail or oddsc.norm_name(e.get('name') or '').split()[1:] != tail:
+        if ek != nkey:
+            ep = ek.split()
+            # Fast surname skip: names_alias() requires matching surname (or spaced apostrophe particle).
+            if not last or len(ep) < 2 or (ep[-1] != last and not last.endswith(ep[-1]) and not ep[-1].endswith(last)):
                 continue
             if not oddsc.names_alias(player, e.get('name') or ''):
                 continue
@@ -993,8 +995,51 @@ def lookup_jersey(player, team, index):
     if team:
         scoped = [e for e in hits if e.get('team') == team]
         hits = scoped or []
+    elif game_teams:
+        scoped = [e for e in hits if e.get('team') in game_teams]
+        if scoped:
+            hits = scoped
+    return hits
+
+
+def lookup_jersey(player, team, index):
+    """Sweater number for this player+team, or None when unknown or ambiguous."""
+    hits = _roster_hits(player, team, index)
     nums = {e['jersey'] for e in hits if e.get('jersey') is not None}
     return nums.pop() if len(nums) == 1 else None
+
+
+def _lookup_official_name(player, team, index, game_teams=()):
+    """Official NHL roster spelling from jersey_index when uniquely matched, else ''."""
+    hits = _roster_hits(player, team, index, game_teams=game_teams)
+    names = {e['name'] for e in hits if e.get('name')}
+    return names.pop() if len(names) == 1 else ''
+
+
+def _initial_roster_ambiguous(pa, pb, team, index, game_teams=()):
+    """True when jersey_index shows >1 distinct player on the team/game sharing this initial + surname."""
+    if not index:
+        return False
+    ka, kb = oddsc.norm_name(pa), oddsc.norm_name(pb)
+    parts_a, parts_b = ka.split(), kb.split()
+    if len(parts_a) < 2 or len(parts_b) < 2:
+        return False
+    init = parts_a[0][0]
+    surname = parts_a[1:]
+    team = (hpg._team(team) or str(team or '').strip().upper())
+    matched_keys = set()
+    for e in index:
+        ek = e.get('nkey') or ''
+        ep = ek.split()
+        if len(ep) < 2 or ep[1:] != surname or not ep[0].startswith(init):
+            continue
+        et = e.get('team') or ''
+        if team and et and et != team:
+            continue
+        if not team and game_teams and et and et not in game_teams:
+            continue
+        matched_keys.add((ek, et))
+    return len(matched_keys) > 1
 
 
 def _quote_jersey(c):
@@ -1046,9 +1091,17 @@ def _merge_alias_groups(groups, jerseys=None):
     def compatible(a, b):
         ca, cb = a[1]['c'], b[1]['c']
         ta, tb = ca.get('team_code'), cb.get('team_code')
-        return ((not ta or not tb or ta == tb)
-                and oddsc.names_alias(ca.get('player') or ca['label'], cb.get('player') or cb['label'])
-                and not _jersey_conflict(ca, cb, jerseys, memo=_jersey_memo))
+        if ta and tb and ta != tb:
+            return False
+        pa, pb = ca.get('player') or ca['label'], cb.get('player') or cb['label']
+        if oddsc.names_alias(pa, pb):
+            matched = True
+        elif oddsc.initial_surname_match(pa, pb):
+            game_teams = tuple(t for t in (ca.get('away'), ca.get('home')) if t)
+            matched = not _initial_roster_ambiguous(pa, pb, ta or tb, jerseys, game_teams=game_teams)
+        else:
+            matched = False
+        return matched and not _jersey_conflict(ca, cb, jerseys, memo=_jersey_memo)
 
     for candidates in by_market.values():
         for cluster in oddsc.name_groups(candidates, compatible):
@@ -1079,8 +1132,17 @@ def build_rows(canon, tight=TIGHT_DEFAULT, disc=DISC_DEFAULT, jerseys=None):
     rows = []
     for g in groups.values():
         c, prices = g['c'], g['prices']
+        game_teams = tuple(t for t in (c.get('away'), c.get('home')) if t)
         if c['kind'] != 'line' and g.get('names'):
             shown = oddsc.display_name(*g['names'], c.get('player') or c.get('label'))
+            if shown and jerseys:
+                official = _lookup_official_name(shown, c.get('team_code'), jerseys, game_teams=game_teams)
+                if official:
+                    # Prefer official NHL spelling (e.g. 'Mike Matheson' over 'Michael Matheson'),
+                    # while preserving quote diacritics when the match key is already identical
+                    # (e.g. 'Frédérick Gaudreau' vs ASCII 'Frederick Gaudreau').
+                    if oddsc.norm_name(official) != oddsc.norm_name(shown) or sum(ord(ch) > 127 for ch in official) >= sum(ord(ch) > 127 for ch in shown):
+                        shown = official
             if shown:
                 c = dict(c, label=shown + c['label'][len(c['player']):], player=shown)
         sp = spread_cents(prices.values())

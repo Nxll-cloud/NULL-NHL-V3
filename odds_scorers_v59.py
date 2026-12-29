@@ -270,22 +270,105 @@ def book_player_name(raw, *, jersey=None, player_id=None, position=None):
     return 'Elias Pettersson (unverified)'
 
 
+# Common English / NHL given-name equivalences (strictly excludes Dmitri/Dmitry and Max/Maxwell per tests).
+_FIRST_NAME_EQUIV = (
+    frozenset({'mike', 'mikey', 'michael'}),
+    frozenset({'nick', 'nicky', 'nicholas', 'nicolas'}),
+    frozenset({'jake', 'jacob'}),
+    frozenset({'zach', 'zack', 'zachary'}),
+    frozenset({'gabe', 'gabriel'}),
+    frozenset({'ben', 'benny', 'benjamin'}),
+    frozenset({'tom', 'tommy', 'thomas'}),
+    frozenset({'cam', 'cameron'}),
+    frozenset({'fred', 'freddy', 'freddie', 'frederick'}),
+    frozenset({'matt', 'matty', 'matthew'}),
+    frozenset({'phil', 'philip', 'phillip'}),
+    frozenset({'chris', 'christopher'}),
+    frozenset({'dan', 'danny', 'daniel'}),
+    frozenset({'dave', 'david'}),
+    frozenset({'sam', 'sammy', 'samuel'}),
+    frozenset({'josh', 'joshua'}),
+    frozenset({'jon', 'jonny', 'johnny', 'jonathan'}),
+    frozenset({'joe', 'joey', 'joseph'}),
+    frozenset({'rob', 'robby', 'robbie', 'bob', 'bobby', 'robert'}),
+    frozenset({'pat', 'patty', 'patrick'}),
+    frozenset({'tim', 'timmy', 'timothy'}),
+    frozenset({'tony', 'anthony'}),
+    frozenset({'steve', 'steven', 'stephen'}),
+    frozenset({'greg', 'gregory'}),
+    frozenset({'jeff', 'jeffrey'}),
+    frozenset({'nate', 'nathan', 'nathaniel'}),
+    frozenset({'mitch', 'mitchell'}),
+    frozenset({'andy', 'drew', 'andrew'}),
+    frozenset({'vinny', 'vinnie', 'vincent'}),
+    frozenset({'charlie', 'charles'}),
+    frozenset({'will', 'willy', 'bill', 'billy', 'william'}),
+    frozenset({'alex', 'alexander', 'alexandre', 'aleksander'}),
+    frozenset({'alexei', 'alexey', 'aleksei', 'aleksey'}),
+)
+_FIRST_NAME_GROUP = {name: i for i, grp in enumerate(_FIRST_NAME_EQUIV) for name in grp}
+
+
+def _first_names_match(fa, fb):
+    if fa == fb:
+        return True
+    ga, gb = _FIRST_NAME_GROUP.get(fa), _FIRST_NAME_GROUP.get(fb)
+    if ga is not None and ga == gb:
+        return True
+    short, long = (fa, fb) if len(fa) <= len(fb) else (fb, fa)
+    return len(short) >= 4 and long.startswith(short) and short != long
+
+
 def names_alias(a, b):
-    """True when two display names are the same player after norm_name, including first-name prefixes
-    (Tim Stützle / Tim Stutzle, J.T. Miller / JT Miller, Mitch Marner / Mitchell Marner).
-    Last names must match. The shorter first name must be at least 4 letters and a prefix of the longer
-    (Mitch/Mitchell, Alex/Alexander). Reuses norm_name; does not invent a second normalizer."""
+    """True when two display names are the same player after norm_name, including:
+    - 4-letter first-name prefixes (Mitch/Mitchell, Alex/Alexander)
+    - Common given-name equivalences (Mike/Michael, Nick/Nicholas, Cam/Cameron, Gabe/Gabriel, etc.)
+    - Middle name / middle initial ('Sidney Crosby' <-> 'Sidney Patrick Crosby')
+    - Two-letter initials matching First + Middle ('A.J. Greer' <-> 'Anthony John Greer')
+    - Spaced apostrophe surname particles ('Ryan O Reilly' <-> "Ryan O'Reilly")
+    Last names must match. Reuses norm_name; does not invent a second normalizer."""
     na, nb = norm_name(a), norm_name(b)
     if not na or not nb:
         return False
     if na == nb:
         return True
     pa, pb = na.split(), nb.split()
+    if len(pa) < 2 or len(pb) < 2:
+        return False
+    if pa[1:] == pb[1:]:
+        return _first_names_match(pa[0], pb[0])
+    # Never collapse the two Vancouver Elias Petterssons via the middle-name rule.
+    if (pa[0] == 'elias' and pa[-1] == 'pettersson') or (pb[0] == 'elias' and pb[-1] == 'pettersson'):
+        return False
+    if (len(pa) == 2 and len(pb) == 3) or (len(pa) == 3 and len(pb) == 2):
+        short_p, long_p = (pa, pb) if len(pa) == 2 else (pb, pa)
+        # First + Middle + Last vs First + Last (e.g. Sidney Patrick Crosby <-> Sidney Crosby)
+        if short_p[1] == long_p[2] and _first_names_match(short_p[0], long_p[0]):
+            return True
+        # Two-letter initials + Last vs First + Middle + Last (e.g. A.J. Greer <-> Anthony John Greer)
+        if short_p[1] == long_p[2] and len(short_p[0]) == 2 and short_p[0] == long_p[0][0] + long_p[1][0]:
+            return True
+        # Spaced apostrophe surname particle (e.g. Ryan O Reilly <-> Ryan O'Reilly)
+        if long_p[1] in ('d', 'l', 'o') and long_p[1] + long_p[2] == short_p[1] and _first_names_match(short_p[0], long_p[0]):
+            return True
+    return False
+
+
+def initial_surname_match(a, b):
+    """True when one name is a single-initial + surname ('D. Kulikov') matching a full name ('Dmitry Kulikov')
+    with the exact same surname and starting letter. Only call inside uniqueness-checked grouping (name_groups)."""
+    na, nb = norm_name(a), norm_name(b)
+    if not na or not nb or na == nb:
+        return False
+    pa, pb = na.split(), nb.split()
     if len(pa) < 2 or len(pb) < 2 or pa[1:] != pb[1:]:
         return False
     fa, fb = pa[0], pb[0]
-    short, long = (fa, fb) if len(fa) <= len(fb) else (fb, fa)
-    return len(short) >= 4 and long.startswith(short) and short != long
+    if len(fa) == 1 and len(fb) > 1:
+        return fb.startswith(fa)
+    if len(fb) == 1 and len(fa) > 1:
+        return fa.startswith(fb)
+    return False
 
 
 def name_groups(items, compatible):
@@ -315,7 +398,9 @@ def name_groups(items, compatible):
 
 
 def display_name(*names):
-    """Prefer a diacritic form (Stützle), then punctuation (J.T.), then the longer name (Mitchell).
+    """Prefer a full first name over a single initial ('Dmitry Kulikov' > 'D. Kulikov'), a standard
+    First Last over a 3-word middle-name expansion ('Sidney Crosby' > 'Sidney Patrick Crosby'),
+    then diacritics (Stützle), then punctuation (J.T.), then the longer name (Mitchell).
 
     Team/jersey suffixes are stripped first so 'Adam Beckman (COL)' and 'Elias Nils Pettersson #25'
     display as the clean name.
@@ -324,8 +409,21 @@ def display_name(*names):
     opts = [o for o in opts if o]
     if not opts:
         return ''
+    normed_parts = [norm_name(o).split() for o in opts]
+    two_word_fl = {(p[0], p[1]) for p in normed_parts if len(p) == 2}
+
     def score(n):
-        return (sum(ord(c) > 127 for c in n), n.count('.'), len(n), n)
+        p = norm_name(n).split()
+        is_single_initial = len(p) >= 2 and len(p[0]) == 1
+        is_middle_expansion = len(p) == 3 and (p[0], p[2]) in two_word_fl
+        return (
+            0 if is_single_initial else 1,
+            0 if is_middle_expansion else 1,
+            sum(ord(c) > 127 for c in n),
+            n.count('.'),
+            len(n),
+            n,
+        )
     shown = max(opts, key=score)
     shown = _CANONICAL_NAMES.get(norm_name(shown), shown)
     return pnames.display_spelling(shown)
@@ -363,8 +461,44 @@ def aggregate(quotes):
         g['team'] = g['team'] or q.get('team') or suffix_team or ''
         for k in ('pid', 'position'):
             g[k] = g[k] or q.get(k) or ''
+    # Merge alias / unique initial+surname groups within each game (same safety rules as the Odds board).
+    by_game_groups = {}
+    for key, g in groups.items():
+        by_game_groups.setdefault(g.get('game') or '', []).append((key, g))
+
+    def _agg_compatible(a, b):
+        ga, gb = a[1], b[1]
+        ta, tb = ga.get('team') or '', gb.get('team') or ''
+        pa, pb = ga.get('pid') or '', gb.get('pid') or ''
+        if ta and tb and ta != tb:
+            return False
+        if pa and pb and pa != pb:
+            return False
+        na, nb = ga.get('player') or '', gb.get('player') or ''
+        return names_alias(na, nb) or initial_surname_match(na, nb)
+
+    merged_groups = []
+    for candidates in by_game_groups.values():
+        for cluster in name_groups(candidates, _agg_compatible):
+            _, root = cluster[0]
+            for _, g in cluster[1:]:
+                root['player'] = display_name(root['player'], g['player']) or root['player']
+                root['team'] = root['team'] or g['team']
+                for k in ('pid', 'position'):
+                    root[k] = root[k] or g[k]
+                root['updated'] = max(root['updated'], g['updated'])
+                for b, a_price in g['books'].items():
+                    if b not in root['books'] or decimal(a_price) > decimal(root['books'][b]):
+                        root['books'][b] = a_price
+                for b, evq in g['ev_quotes'].items():
+                    prev = root['ev_quotes'].get(b)
+                    if prev is None or evq['updated'] > prev['updated']:
+                        root['ev_quotes'][b] = evq
+                    elif evq['updated'] == prev['updated'] and evq != prev:
+                        root['ev_quotes'][b] = {'yes': None, 'no': None, 'updated': evq['updated']}
+            merged_groups.append(root)
     rows = []
-    for g in groups.values():
+    for g in merged_groups:
         imp = {b: implied(a) for b, a in g['books'].items()}
         fair = [no_vig(p) for p in imp.values()]
         best_b = max(g['books'], key=lambda b: (decimal(g['books'][b]), b in BOOK_ORDER, b))

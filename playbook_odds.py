@@ -35,7 +35,7 @@ def _join_player_names(df):
         (an, at, aj), _ = a
         (bn, bt, bj), _ = b
         return ((not at or not bt or at == bt) and (aj is None or bj is None or aj == bj)
-                and (an == bn or names.names_alias(an, bn)))
+                and (an == bn or names.names_alias(an, bn) or names.initial_surname_match(an, bn)))
 
     labels, teams, groups = [''] * len(df), [''] * len(df), [-1] * len(df)
     group_id = 0

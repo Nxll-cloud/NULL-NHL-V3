@@ -60,6 +60,19 @@ NAME_VARIANTS = {
     'charles edouard dastous': 'charle edouard dastous',
     'charle edouard d astous': 'charle edouard dastous',
     'charles edouard d astous': 'charle edouard dastous',
+    # Odds-board duplicates observed on live PropLine (2026-12-29) where a general rule would be unsafe:
+    # Cyrillic/Finnish transliterations, player-specific nickname (Mackie), and sportsbook surname typos.
+    'artyom zub': 'artem zub',
+    'vitaly pinchuk': 'vitali pinchuk',
+    'alexander kaskimaki': 'aleksanteri kaskimaki',
+    'arseniy gritsyuk': 'arseny gritsyuk',
+    'arseniy gritsiuk': 'arseny gritsyuk',
+    'dimitri simashev': 'dmitri simashev',
+    'dmitriy simashev': 'dmitri simashev',
+    'dmitry simashev': 'dmitri simashev',
+    'matthew samoskevich': 'mackie samoskevich',
+    'anton frundell': 'anton frondell',
+    'kaedan korcak': 'kaedan korczak',
 }
 
 # Matching key -> official display spelling (moved from odds_scorers_v59, plus Tim Stützle).
@@ -73,12 +86,23 @@ CANONICAL_NAMES = {
     'dmitry kulikov': 'Dmitry Kulikov',
     'max crozier': 'Max Crozier',
     'charle edouard dastous': "Charle-Edouard D'Astous",
+    'artem zub': 'Artem Zub',
+    'vitali pinchuk': 'Vitali Pinchuk',
+    'aleksanteri kaskimaki': 'Aleksanteri Kaskimaki',
+    'dmitri simashev': 'Dmitri Simashev',
+    'mackie samoskevich': 'Mackie Samoskevich',
+    'anton frondell': 'Anton Frondell',
+    'kaedan korczak': 'Kaedan Korczak',
 }
 
 # Official NHL spellings this module guarantees for display (canonical form per player ID).
 OFFICIAL_BY_ID = {8482116: 'Tim Stützle'}
 
-_TRANSLATE = str.maketrans({'’': "'", '‘': "'", '‐': '-', '‑': '-', 'Ł': 'L', 'ł': 'l', 'Ø': 'O', 'ø': 'o'})
+_TRANSLATE = str.maketrans({
+    '’': "'", '‘': "'", '‐': '-', '‑': '-', 'Ł': 'L', 'ł': 'l', 'Ø': 'O', 'ø': 'o',
+    'Æ': 'AE', 'æ': 'ae', 'Œ': 'OE', 'œ': 'oe', 'ß': 'ss', 'Đ': 'D', 'đ': 'd', 'Ð': 'D', 'ð': 'd',
+})
+_GEN_SUFFIXES = frozenset({'jr', 'sr', 'ii', 'iii', 'iv', 'v'})
 
 
 def _clean(name):
@@ -94,7 +118,12 @@ def _key_of_clean(s):
     # Collapse spaced initials (J. T. Miller / J T Miller) without consuming the surname.
     s = re.sub(r'^([a-z])\.?\s+([a-z])\.?(?=\s+\S)', r'\1\2', s)
     s = re.sub(r'[^a-z ]', '', s.replace('-', ' '))
-    key = ' '.join(s.split())
+    parts = s.split()
+    # Strip trailing generational suffixes (Jr., Sr., II, III, IV) only when a full First + Last precedes them,
+    # so standalone 'Smith, Jr.' keeps its key and display unchanged.
+    if len(parts) >= 3 and parts[-1] in _GEN_SUFFIXES:
+        parts = parts[:-1]
+    key = ' '.join(parts)
     return NAME_VARIANTS.get(key, key)
 
 
