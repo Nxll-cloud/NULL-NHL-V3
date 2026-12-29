@@ -45,7 +45,7 @@ def test_pregame_and_single_game_filters_still_narrow():
 def test_odds_tab_defaults_are_all_games_and_fetch_is_not_windowed():
     src = open('tabs/odds.py', encoding='utf-8').read()
     app = open('app.py', encoding='utf-8').read()
-    board = open('odds_board_v61.py', encoding='utf-8').read()
+    board = open('odds_board_v61.py', encoding='utf-8').read() + open('odds_board_display_v61.py', encoding='utf-8').read()
     assert "index=0,key='v61_obd_game'" in src
     assert "default=_obd.GAME_ALL,key='v61_obd_state'" in src or "key='v61_obd_state'" in src
     assert 'pregame_only=_obd_pre' in src and 'game_key=_obd_gkey' in src
