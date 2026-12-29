@@ -40,7 +40,7 @@ def name_key(value):
 
 @lru_cache(maxsize=16384)   # V7.9: bounded (team names + book player names of a slate)
 def _name_key_str(value):
-    v = unicodedata.normalize('NFKD', text(value)).casefold()
+    v = unicodedata.normalize('NFKD', text(value).translate(player_names._TRANSLATE)).casefold()
     v = ''.join(c for c in v if not unicodedata.combining(c))
     # V8.3: resolve known player spelling variants through the shared player_names lookup table.
     return player_names.resolve_key(' '.join(re.findall(r'[a-z]+', v)))

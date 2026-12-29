@@ -225,3 +225,110 @@ def test_multi_prop_lines_and_bounded_caches():
     assert sog['prices'] == {'FanDuel': -110, 'Bovada': -105}
     for info in pn.cache_info().values():
         assert info.maxsize is not None and info.maxsize <= 16384
+
+
+def test_kovacevic_and_podkolzin_merge_across_all_three_odds_tab_paths():
+    """Johnathan/Jonathan Kovacevic (NJD #8) and Vasily/Vasili Podkolzin (EDM #92) merge in board, scanner, and scorers."""
+    import edgelab_prices_v60 as elp
+
+    # Full Unicode NFKD + extended Latin folding across every Odds-page name key path
+    for variant in ('Jonathan Kovačević', 'Johnathan Kovacevic', 'Kovačević, Jonathan'):
+        assert pn.match_key(variant).endswith('kovacevic')
+        assert oddsc.norm_name(variant).endswith('kovacevic')
+    assert pn.fold_key('Đorđe Kovačević') == 'dorde kovacevic'
+    assert elp.name_key('Đorđe Kovačević') == 'dorde kovacevic'
+    assert elp.name_key('Jonas Røndbjerg') == 'jonas rondbjerg'
+
+    extra_games = GAMES + [
+        {'Game ID': 2026020640, 'Away': 'EDM', 'Home': 'BOS', 'Start (UTC)': '2026-12-30T00:30:00Z', 'Status': 'FUT'},
+    ]
+    extra_rankings = RANKINGS + [
+        {'Player': 'Johnathan Kovacevic', 'Player ID': 8480192, 'Team': 'NJD', 'Jersey': 8, 'Position': 'D'},
+        {'Player': 'Vasily Podkolzin', 'Player ID': 8481529, 'Team': 'EDM', 'Jersey': 92, 'Position': 'RW'},
+    ]
+    j_idx = ob.jersey_index(extra_rankings)
+
+    kov_quotes = [
+        _q('Johnathan Kovacevic', 'DraftKings', 2800, home='Utah Mammoth', away='New Jersey Devils', start='2026-12-30T02:00:00Z'),
+        _q('Johnathan Kovacevic', 'Fanatics', 2800, home='Utah Mammoth', away='New Jersey Devils', start='2026-12-30T02:00:00Z'),
+        _q('Jonathan Kovacevic', 'BetRivers', 800, home='Utah Mammoth', away='New Jersey Devils', start='2026-12-30T02:00:00Z'),
+        _q('Jonathan Kovačević', 'Unibet', 800, home='Utah Mammoth', away='New Jersey Devils', start='2026-12-30T02:00:00Z'),
+        _q('Kovacevic, Jonathan', 'Bally Bet', 800, home='Utah Mammoth', away='New Jersey Devils', start='2026-12-30T02:00:00Z'),
+        _q('J. Kovacevic', 'betPARX', 820, home='Utah Mammoth', away='New Jersey Devils', start='2026-12-30T02:00:00Z'),
+    ]
+    pod_quotes = [
+        _q('Vasily Podkolzin (EDM)', 'Bovada', 450, home='Boston Bruins', away='Edmonton Oilers', start='2026-12-30T00:30:00Z'),
+        _q('Vasili Podkolzin', 'BetRivers', 460, home='Boston Bruins', away='Edmonton Oilers', start='2026-12-30T00:30:00Z'),
+    ]
+
+    # 1. Multi-book Odds Board (also verifies blank team_code is filled from roster -> NJD #8, EDM #92)
+    canon = ob.normalize(pd.DataFrame(kov_quotes + pod_quotes), extra_games, DAY, now=NOW, market_filter=ob.ANYTIME_GOAL)[0]
+    rows = ob.build_rows(canon, jerseys=j_idx)
+    by = {r['label']: r for r in rows}
+    assert set(by) == {'Johnathan Kovacevic', 'Vasily Podkolzin'}
+    assert by['Johnathan Kovacevic']['team_code'] == 'NJD' and by['Johnathan Kovacevic']['jersey'] == 8
+    assert by['Johnathan Kovacevic']['n'] == 6
+    assert by['Vasily Podkolzin']['team_code'] == 'EDM' and by['Vasily Podkolzin']['jersey'] == 92
+    assert by['Vasily Podkolzin']['n'] == 2
+    assert ob.audit_duplicates(rows, jerseys=j_idx) == []
+
+    # 2. Market Scanner (playbook_odds.compare_odds with roster)
+    _, summary = compare_odds(pd.DataFrame(kov_quotes + pod_quotes), join_player_names=True, roster=extra_rankings)
+    sby = {r['player']: r for _, r in summary.iterrows()}
+    assert set(sby) == {'Johnathan Kovacevic', 'Vasily Podkolzin'}
+    assert sby['Johnathan Kovacevic']['sportsbooks_compared'] == 6 and sby['Johnathan Kovacevic']['team'] == 'NJD'
+    assert sby['Vasily Podkolzin']['sportsbooks_compared'] == 2 and sby['Vasily Podkolzin']['team'] == 'EDM'
+
+    # 3. Projected Scorers (odds_scorers_v59.aggregate with roster)
+    agg_in = [{'player': q['player'], 'team': q['team'], 'game': 'NJD @ UTA',
+               'book': q['sportsbook'], 'american': q['american_odds'], 'updated': q['updated_at']}
+              for q in kov_quotes]
+    agg = oddsc.aggregate(agg_in, roster=extra_rankings)
+    assert len(agg) == 1
+    assert agg[0]['player'] == 'Johnathan Kovacevic' and agg[0]['team'] == 'NJD' and agg[0]['n_books'] == 6
+
+
+def test_roster_identity_catches_unseen_one_char_typo_across_all_paths_and_audit_detects_unmerged():
+    """A 1-char first-name typo on a unique-surname defenseman resolves to the same NHL roster ID in all 3 paths."""
+    rankings = RANKINGS + [
+        {'Player': 'Johnathan Kovacevic', 'Player ID': 8480192, 'Team': 'NJD', 'Jersey': 8, 'Position': 'D'},
+        {'Player': 'Brenden Dillon', 'Player ID': 8475455, 'Team': 'NJD', 'Jersey': 5, 'Position': 'D'},
+    ]
+    j_idx = ob.jersey_index(rankings)
+    # 'Brendan Dillon' vs 'Brenden Dillon' is not in _FIRST_NAME_EQUIV -> caught by RosterIndex 1-edit-distance!
+    quotes = [
+        _q('Brenden Dillon', 'DraftKings', 1400, home='Utah Mammoth', away='New Jersey Devils', start='2026-12-30T02:00:00Z'),
+        _q('Brendan Dillon', 'BetRivers', 1350, home='Utah Mammoth', away='New Jersey Devils', start='2026-12-30T02:00:00Z'),
+        # Brothers stay separate
+        _q('Jack Hughes', 'FanDuel', 135, home='Utah Mammoth', away='New Jersey Devils', team='NJD', start='2026-12-30T02:00:00Z'),
+        _q('Luke Hughes', 'FanDuel', 650, home='Utah Mammoth', away='New Jersey Devils', team='NJD', start='2026-12-30T02:00:00Z'),
+        # Guarded Dmitri/Dmitry stays separate for non-listed players
+        _q('Dmitri Otherplayer', 'FanDuel', 500, home='Utah Mammoth', away='New Jersey Devils', team='NJD', start='2026-12-30T02:00:00Z'),
+        _q('Dmitry Otherplayer', 'DraftKings', 520, home='Utah Mammoth', away='New Jersey Devils', team='NJD', start='2026-12-30T02:00:00Z'),
+    ]
+    rows = _rows(quotes, jerseys=j_idx)
+    by = {r['label']: r for r in rows}
+    assert 'Brenden Dillon' in by and 'Brendan Dillon' not in by
+    assert by['Brenden Dillon']['team_code'] == 'NJD' and by['Brenden Dillon']['jersey'] == 5 and by['Brenden Dillon']['n'] == 2
+    assert 'Jack Hughes' in by and 'Luke Hughes' in by
+    assert 'Dmitri Otherplayer' in by and 'Dmitry Otherplayer' in by
+    assert ob.audit_duplicates(rows, jerseys=j_idx) == []
+
+    # Same merge in compare_odds and aggregate when roster is passed
+    _, summary = compare_odds(pd.DataFrame(quotes[:2]), join_player_names=True, roster=rankings)
+    assert len(summary) == 1 and summary.iloc[0]['player'] == 'Brenden Dillon' and summary.iloc[0]['sportsbooks_compared'] == 2
+    agg = oddsc.aggregate([
+        {'player': 'Brenden Dillon', 'team': '', 'game': 'NJD @ UTA', 'book': 'DraftKings', 'american': 1400, 'updated': ''},
+        {'player': 'Brendan Dillon', 'team': '', 'game': 'NJD @ UTA', 'book': 'BetRivers', 'american': 1350, 'updated': ''},
+    ], roster=rankings)
+    assert len(agg) == 1 and agg[0]['player'] == 'Brenden Dillon' and agg[0]['team'] == 'NJD' and agg[0]['n_books'] == 2
+
+    # Verify audit_duplicates flags an intentionally unmerged duplicate row pair
+    fake_dups = [
+        {'kind': 'prop', 'game_key': '2026020634', 'away': 'NJD', 'home': 'UTA', 'market': 'Anytime goal',
+         'label': 'Johnathan Kovacevic', 'team_code': 'NJD', 'jersey': 8},
+        {'kind': 'prop', 'game_key': '2026020634', 'away': 'NJD', 'home': 'UTA', 'market': 'Anytime goal',
+         'label': 'Jonathan Kovacevic', 'team_code': '', 'jersey': None},
+    ]
+    findings = ob.audit_duplicates(fake_dups, jerseys=j_idx)
+    assert len(findings) == 1 and findings[0]['reason'] == 'same_roster_id'

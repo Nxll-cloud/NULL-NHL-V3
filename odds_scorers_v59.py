@@ -275,20 +275,33 @@ _FIRST_NAME_EQUIV = (
     frozenset({'mike', 'mikey', 'michael'}),
     frozenset({'nick', 'nicky', 'nicholas', 'nicolas'}),
     frozenset({'jake', 'jacob'}),
-    frozenset({'zach', 'zack', 'zachary'}),
+    frozenset({'zach', 'zack', 'zachary', 'zackary'}),
     frozenset({'gabe', 'gabriel'}),
     frozenset({'ben', 'benny', 'benjamin'}),
     frozenset({'tom', 'tommy', 'thomas'}),
     frozenset({'cam', 'cameron'}),
-    frozenset({'fred', 'freddy', 'freddie', 'frederick'}),
-    frozenset({'matt', 'matty', 'matthew'}),
+    frozenset({'fred', 'freddy', 'freddie', 'frederik', 'frederick'}),
+    frozenset({'matt', 'matty', 'mathew', 'matthew'}),
     frozenset({'phil', 'philip', 'phillip'}),
     frozenset({'chris', 'christopher'}),
     frozenset({'dan', 'danny', 'daniel'}),
     frozenset({'dave', 'david'}),
     frozenset({'sam', 'sammy', 'samuel'}),
     frozenset({'josh', 'joshua'}),
-    frozenset({'jon', 'jonny', 'johnny', 'jonathan'}),
+    frozenset({'jon', 'jonny', 'johnny', 'jonathan', 'johnathan'}),
+    frozenset({'vasili', 'vasily'}),
+    frozenset({'vitali', 'vitaly'}),
+    frozenset({'andrei', 'andrey'}),
+    frozenset({'sergei', 'sergey'}),
+    frozenset({'evgeni', 'evgeny', 'yevgeni', 'yevgeny'}),
+    frozenset({'valeri', 'valery'}),
+    frozenset({'artem', 'artyom'}),
+    frozenset({'egor', 'yegor'}),
+    frozenset({'ilia', 'ilya'}),
+    frozenset({'kiril', 'kirill'}),
+    frozenset({'nikolai', 'nikolaj'}),
+    frozenset({'georgi', 'georgy', 'georgii'}),
+    frozenset({'semyon', 'semen'}),
     frozenset({'joe', 'joey', 'joseph'}),
     frozenset({'rob', 'robby', 'robbie', 'bob', 'bobby', 'robert'}),
     frozenset({'pat', 'patty', 'patrick'}),
@@ -352,6 +365,163 @@ def names_alias(a, b):
         if long_p[1] in ('d', 'l', 'o') and long_p[1] + long_p[2] == short_p[1] and _first_names_match(short_p[0], long_p[0]):
             return True
     return False
+
+
+GUARDED_FIRST_PAIRS = frozenset({frozenset({'dmitri', 'dmitry'}), frozenset({'max', 'maxwell'})})
+
+
+def edit_distance_one(a, b):
+    """True when two lowercase strings differ by at most one single-character insert, delete, or substitution."""
+    if a == b:
+        return True
+    la, lb = len(a), len(b)
+    if abs(la - lb) > 1:
+        return False
+    if la == lb:
+        return sum(x != y for x, y in zip(a, b)) == 1
+    short, long = (a, b) if la < lb else (b, a)
+    i = j = diffs = 0
+    while i < len(short) and j < len(long):
+        if short[i] == long[j]:
+            i += 1
+            j += 1
+        else:
+            diffs += 1
+            if diffs > 1:
+                return False
+            j += 1
+    return True
+
+
+def _entry_id(e):
+    return e.get('pid') or (e.get('nkey'), e.get('team'), e.get('jersey'))
+
+
+class RosterIndex:
+    """Fast O(1) surname/nkey-indexed NHL roster resolver shared by every Odds-tab pipeline."""
+
+    def __init__(self, entries=None):
+        self.by_nkey = {}
+        self.by_last = {}
+        self._memo = {}
+        if isinstance(entries, RosterIndex):
+            self.by_nkey = entries.by_nkey
+            self.by_last = entries.by_last
+            return
+        for r in (entries or []):
+            if not isinstance(r, dict):
+                continue
+            name = str(r.get('name') or r.get('Player') or r.get('player') or '').strip()
+            if not name:
+                continue
+            raw_team = r.get('team') if 'team' in r else r.get('Team')
+            team = team_names.canonical_abbr(raw_team) or str(raw_team or '').strip().upper()
+            raw_pid = r.get('pid') if 'pid' in r else (r.get('Player ID') if 'Player ID' in r else r.get('player_id'))
+            try:
+                pid = int(float(raw_pid)) if raw_pid is not None and str(raw_pid).strip() != '' else None
+            except (TypeError, ValueError):
+                pid = None
+            raw_j = r.get('jersey') if 'jersey' in r else r.get('Jersey')
+            try:
+                jersey = int(float(raw_j)) if raw_j is not None and str(raw_j).strip() != '' else None
+            except (TypeError, ValueError):
+                jersey = None
+            pos = str(r.get('position') or r.get('Position') or '').strip()
+            shown = book_player_name(name, jersey=jersey, player_id=pid, position=pos)
+            nkey = r.get('nkey') or norm_name(shown)
+            if not nkey:
+                continue
+            entry = {'name': shown, 'nkey': nkey, 'team': team, 'jersey': jersey, 'pid': pid, 'position': pos}
+            self.by_nkey.setdefault(nkey, []).append(entry)
+            parts = nkey.split()
+            if len(parts) >= 2:
+                self.by_last.setdefault(parts[-1], []).append(entry)
+
+    def __bool__(self):
+        return bool(self.by_nkey)
+
+    def _scope(self, cands, team, game_teams):
+        if not cands:
+            return []
+        if team:
+            cands = [e for e in cands if not e['team'] or e['team'] == team]
+            scoped = [e for e in cands if e['team'] == team]
+            return scoped
+        if game_teams:
+            scoped = [e for e in cands if e['team'] in game_teams]
+            if scoped:
+                return scoped
+        return cands
+
+    def resolve(self, player, team='', game_teams=()):
+        """Resolve (player, team, game_teams) to a unique roster entry dict, or None."""
+        if not self.by_nkey or not player:
+            return None
+        team_c = team_names.canonical_abbr(team) or str(team or '').strip().upper()
+        gt = tuple(team_names.canonical_abbr(t) or str(t or '').strip().upper() for t in (game_teams or ()) if t)
+        ck = (player, team_c, gt)
+        if ck in self._memo:
+            return self._memo[ck]
+        res = self._resolve_uncached(player, team_c, gt)
+        if len(self._memo) < 16384:   # bounded
+            self._memo[ck] = res
+        return res
+
+    def _resolve_uncached(self, player, team, game_teams):
+        nkey = norm_name(player)
+        if not nkey:
+            return None
+        # 1. Exact nkey hit
+        hits = self._scope(self.by_nkey.get(nkey) or [], team, game_teams)
+        if hits:
+            ids = {_entry_id(e) for e in hits}
+            return hits[0] if len(ids) == 1 else None
+        parts = nkey.split()
+        if len(parts) < 2:
+            return None
+        last = parts[-1]
+        # Candidate pool: same last token (plus spaced-apostrophe particle match if any)
+        pool = list(self.by_last.get(last) or [])
+        if len(parts) == 3 and parts[1] in ('d', 'l', 'o'):
+            pool.extend(self.by_last.get(parts[1] + last) or [])
+        if not pool:
+            return None
+        # 2. names_alias match
+        alias_hits = self._scope([e for e in pool if names_alias(player, e['name'])], team, game_teams)
+        if alias_hits:
+            ids = {_entry_id(e) for e in alias_hits}
+            return alias_hits[0] if len(ids) == 1 else None
+        # 3. Unique-surname-in-game/team + 1-char first-name spelling variant (same starting letter, len >= 4)
+        first, surname = parts[0], parts[1:]
+        if len(first) < 4:
+            return None
+        same_sur = self._scope([e for e in pool if e['nkey'].split()[1:] == surname], team, game_teams)
+        ids = {_entry_id(e) for e in same_sur}
+        if len(ids) != 1:
+            return None
+        cand = same_sur[0]
+        cfirst = cand['nkey'].split()[0]
+        if len(cfirst) < 4 or cfirst[0] != first[0]:
+            return None
+        if frozenset({first, cfirst}) in GUARDED_FIRST_PAIRS:
+            return None
+        return cand if edit_distance_one(first, cfirst) else None
+
+    def initial_ambiguous(self, pa, pb, team='', game_teams=()):
+        """True when >1 distinct roster player on this team/game shares the initial + surname."""
+        if not self.by_last:
+            return False
+        parts_a = norm_name(pa).split()
+        parts_b = norm_name(pb).split()
+        if len(parts_a) < 2 or len(parts_b) < 2:
+            return False
+        init, surname = parts_a[0][0], parts_a[1:]
+        pool = self.by_last.get(surname[-1]) or []
+        team_c = team_names.canonical_abbr(team) or str(team or '').strip().upper()
+        gt = tuple(team_names.canonical_abbr(t) or str(t or '').strip().upper() for t in (game_teams or ()) if t)
+        cands = [e for e in pool if e['nkey'].split()[1:] == surname and e['nkey'].split()[0].startswith(init)]
+        cands = self._scope(cands, team_c, gt)
+        return len({_entry_id(e) for e in cands}) > 1
 
 
 def initial_surname_match(a, b):
@@ -430,10 +600,11 @@ def display_name(*names):
 
 
 # ------------------------------------------------------------------------------------------------ aggregation
-def aggregate(quotes):
+def aggregate(quotes, roster=None):
     """quotes [{player, team, game, book, american, updated, pid?, position?}] -> one row per (game, player):
     {player, team, game, pid, position, books {book: american}, implied {book: p}, consensus, mean, raw_consensus,
     best {'book','american'}, n_books, updated}. Same-book duplicates keep the latest/higher price."""
+    ri = RosterIndex(roster) if roster else None
     groups = {}
     for q in quotes or []:
         a = parse_american(q.get('american'))
@@ -466,6 +637,26 @@ def aggregate(quotes):
     for key, g in groups.items():
         by_game_groups.setdefault(g.get('game') or '', []).append((key, g))
 
+    def _game_teams_of(glabel):
+        parts = [p.strip() for p in str(glabel or '').split('@')]
+        return tuple(team_names.canonical_abbr(p) or p.upper() for p in parts if p) if len(parts) == 2 else ()
+
+    def _merge_two(root, g):
+        root['player'] = display_name(root['player'], g['player']) or root['player']
+        root['team'] = root['team'] or g['team']
+        for k in ('pid', 'position'):
+            root[k] = root[k] or g[k]
+        root['updated'] = max(root['updated'], g['updated'])
+        for b, a_price in g['books'].items():
+            if b not in root['books'] or decimal(a_price) > decimal(root['books'][b]):
+                root['books'][b] = a_price
+        for b, evq in g['ev_quotes'].items():
+            prev = root['ev_quotes'].get(b)
+            if prev is None or evq['updated'] > prev['updated']:
+                root['ev_quotes'][b] = evq
+            elif evq['updated'] == prev['updated'] and evq != prev:
+                root['ev_quotes'][b] = {'yes': None, 'no': None, 'updated': evq['updated']}
+
     def _agg_compatible(a, b):
         ga, gb = a[1], b[1]
         ta, tb = ga.get('team') or '', gb.get('team') or ''
@@ -475,28 +666,51 @@ def aggregate(quotes):
         if pa and pb and pa != pb:
             return False
         na, nb = ga.get('player') or '', gb.get('player') or ''
-        return names_alias(na, nb) or initial_surname_match(na, nb)
+        if names_alias(na, nb):
+            return True
+        gt = _game_teams_of(ga.get('game') or gb.get('game'))
+        if initial_surname_match(na, nb):
+            return not (ri and ri.initial_ambiguous(na, nb, ta or tb, game_teams=gt))
+        if ri:
+            ra, rb = ri.resolve(na, ta, game_teams=gt), ri.resolve(nb, tb, game_teams=gt)
+            if ra is not None and rb is not None and _entry_id(ra) == _entry_id(rb):
+                return True
+        return False
 
     merged_groups = []
-    for candidates in by_game_groups.values():
+    for glabel, candidates in by_game_groups.items():
+        gt = _game_teams_of(glabel)
+        game_rows = []
         for cluster in name_groups(candidates, _agg_compatible):
             _, root = cluster[0]
             for _, g in cluster[1:]:
-                root['player'] = display_name(root['player'], g['player']) or root['player']
-                root['team'] = root['team'] or g['team']
-                for k in ('pid', 'position'):
-                    root[k] = root[k] or g[k]
-                root['updated'] = max(root['updated'], g['updated'])
-                for b, a_price in g['books'].items():
-                    if b not in root['books'] or decimal(a_price) > decimal(root['books'][b]):
-                        root['books'][b] = a_price
-                for b, evq in g['ev_quotes'].items():
-                    prev = root['ev_quotes'].get(b)
-                    if prev is None or evq['updated'] > prev['updated']:
-                        root['ev_quotes'][b] = evq
-                    elif evq['updated'] == prev['updated'] and evq != prev:
-                        root['ev_quotes'][b] = {'yes': None, 'no': None, 'updated': evq['updated']}
-            merged_groups.append(root)
+                _merge_two(root, g)
+            game_rows.append(root)
+        # Runtime guard: merge any remaining rows in the same game resolving to the same roster identity.
+        if ri:
+            by_rid = {}
+            guarded = []
+            for root in game_rows:
+                entry = ri.resolve(root['player'], root.get('team') or '', game_teams=gt)
+                if entry is not None:
+                    rid = _entry_id(entry)
+                    prev = by_rid.get(rid)
+                    if prev is not None:
+                        _merge_two(prev, root)
+                        continue
+                    by_rid[rid] = root
+                    official = entry.get('name') or ''
+                    if official and (norm_name(official) != norm_name(root['player']) or sum(ord(ch) > 127 for ch in official) >= sum(ord(ch) > 127 for ch in root['player'])):
+                        root['player'] = official
+                    if not root.get('team') and entry.get('team'):
+                        root['team'] = entry['team']
+                    if not root.get('pid') and entry.get('pid'):
+                        root['pid'] = str(entry['pid'])
+                    if not root.get('position') and entry.get('position'):
+                        root['position'] = entry['position']
+                guarded.append(root)
+            game_rows = guarded
+        merged_groups.extend(game_rows)
     rows = []
     for g in merged_groups:
         imp = {b: implied(a) for b, a in g['books'].items()}
@@ -560,12 +774,26 @@ def slate_index(games, rankings):
 
 
 def _people_for(idx, name, teams=(), has_team=False):
-    """Ranking rows matching name (norm_name, then names_alias) optionally restricted to a game's teams."""
+    """Ranking rows matching name (norm_name, names_alias, or unique-surname roster identity) restricted to a game's teams."""
     people = idx.get('people') or {}
     n = norm_name(name)
     cands = list(people.get(n) or [])
     if not cands:
         cands = [c for k, rows in people.items() if names_alias(n, k) for c in rows]
+    if not cands:
+        parts = n.split()
+        if len(parts) >= 2 and len(parts[0]) >= 4:
+            first, surname = parts[0], parts[1:]
+            same_sur = [c for k, rows in people.items() if k.split()[1:] == surname for c in rows]
+            if teams:
+                scoped = [c for c in same_sur if c['team'] in teams]
+                same_sur = scoped or ([] if has_team else same_sur)
+            ids = {c.get('pid') or (c.get('team'), c.get('player')) for c in same_sur}
+            if len(ids) == 1:
+                c = same_sur[0]
+                cfirst = norm_name(c.get('player') or '').split()[0]
+                if len(cfirst) >= 4 and cfirst[0] == first[0] and frozenset({first, cfirst}) not in GUARDED_FIRST_PAIRS and edit_distance_one(first, cfirst):
+                    cands = [c]
     if teams:
         scoped = [c for c in cands if c['team'] in teams]
         cands = scoped or ([] if has_team else cands)

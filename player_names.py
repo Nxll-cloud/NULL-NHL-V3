@@ -150,7 +150,8 @@ def resolve_key(key):
 
 def fold_key(value):
     """storylines_v58.norm-style key (NFKD, ASCII, lowercase, non-alphanumerics -> space) + lookup resolution."""
-    s = unicodedata.normalize('NFKD', str(value or '')).encode('ascii', 'ignore').decode().lower()
+    s = str(value or '').translate(_TRANSLATE)
+    s = unicodedata.normalize('NFKD', s).encode('ascii', 'ignore').decode().lower()
     return resolve_key(re.sub(r'[^a-z0-9]+', ' ', s).strip())
 
 

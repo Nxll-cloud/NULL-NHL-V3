@@ -964,8 +964,13 @@ def jersey_index(rankings, roster_maps=None):
         if not name or num is None:
             continue
         team = (hpg._team(r.get('Team') or r.get('team')) or str(r.get('Team') or r.get('team') or '').strip().upper())
-        name = oddsc.book_player_name(name, jersey=num, player_id=r.get('Player ID'))
-        out.append({'name': name, 'nkey': oddsc.norm_name(name), 'team': team, 'jersey': num})
+        raw_pid = r.get('Player ID') if 'Player ID' in r else r.get('player_id')
+        try:
+            pid = int(float(raw_pid)) if raw_pid is not None and str(raw_pid).strip() != '' else None
+        except (TypeError, ValueError):
+            pid = None
+        name = oddsc.book_player_name(name, jersey=num, player_id=pid)
+        out.append({'name': name, 'nkey': oddsc.norm_name(name), 'team': team, 'jersey': num, 'pid': pid})
     return out
 
 
@@ -1009,11 +1014,18 @@ def lookup_jersey(player, team, index):
     return nums.pop() if len(nums) == 1 else None
 
 
+def _roster_identity(player, team, index, game_teams=()):
+    """Resolve player (+ optional team / game_teams) to a unique jersey_index entry, or None."""
+    if not index or not player:
+        return None
+    ri = index if isinstance(index, oddsc.RosterIndex) else oddsc.RosterIndex(index)
+    return ri.resolve(player, team, game_teams=game_teams)
+
+
 def _lookup_official_name(player, team, index, game_teams=()):
     """Official NHL roster spelling from jersey_index when uniquely matched, else ''."""
-    hits = _roster_hits(player, team, index, game_teams=game_teams)
-    names = {e['name'] for e in hits if e.get('name')}
-    return names.pop() if len(names) == 1 else ''
+    entry = _roster_identity(player, team, index, game_teams=game_teams)
+    return entry.get('name') or '' if entry else ''
 
 
 def _initial_roster_ambiguous(pa, pb, team, index, game_teams=()):
@@ -1074,12 +1086,14 @@ def _jersey_conflict(a, b, index, memo=None):
     return False
 
 
-def _merge_alias_groups(groups, jerseys=None):
-    """Second pass: merge prop groups whose names are aliases (Mitch/Mitchell) on the same game + market + line.
+def _merge_alias_groups(groups, jerseys=None, _ri=None):
+    """Second pass: merge prop groups whose names are aliases (Mitch/Mitchell), unique initial+surname,
+    or resolve to the same NHL roster identity on the same game + market + line.
     Teams must be compatible (same code, or one missing). Conflicting jersey numbers block the merge.
     Line markets are left alone."""
     by_market, merged = {}, {}
     _jersey_memo = {}   # V7.9: lookup_jersey results for this pass (same index throughout)
+    ri = _ri if _ri is not None else (oddsc.RosterIndex(jerseys) if jerseys else None)
     for ident, g in groups.items():
         c = g['c']
         if c['kind'] == 'line':
@@ -1088,32 +1102,60 @@ def _merge_alias_groups(groups, jerseys=None):
         scope = (c['game_key'], c['market'], (c.get('selection') or '').casefold(), c.get('line') or '')
         by_market.setdefault(scope, []).append((ident, g))
 
+    def _fold_into(root, g):
+        root['names'].extend(g['names'])
+        qa, qb = _quote_jersey(root['c']), _quote_jersey(g['c'])
+        root['c'] = dict(root['c'], team_code=root['c'].get('team_code') or g['c'].get('team_code') or '',
+                         quote_jersey=qa if qa is not None else qb)
+        for book, price in g['prices'].items():
+            _put_price(root, book, price, g['when'].get(book), g['src'].get(book, ''))
+
     def compatible(a, b):
         ca, cb = a[1]['c'], b[1]['c']
         ta, tb = ca.get('team_code'), cb.get('team_code')
         if ta and tb and ta != tb:
             return False
         pa, pb = ca.get('player') or ca['label'], cb.get('player') or cb['label']
+        game_teams = tuple(t for t in (ca.get('away'), ca.get('home')) if t)
         if oddsc.names_alias(pa, pb):
             matched = True
         elif oddsc.initial_surname_match(pa, pb):
-            game_teams = tuple(t for t in (ca.get('away'), ca.get('home')) if t)
-            matched = not _initial_roster_ambiguous(pa, pb, ta or tb, jerseys, game_teams=game_teams)
+            matched = not (ri and ri.initial_ambiguous(pa, pb, ta or tb, game_teams=game_teams))
+        elif ri:
+            ra = ri.resolve(pa, ta, game_teams=game_teams)
+            rb = ri.resolve(pb, tb, game_teams=game_teams)
+            matched = (ra is not None and rb is not None and oddsc._entry_id(ra) == oddsc._entry_id(rb))
         else:
             matched = False
         return matched and not _jersey_conflict(ca, cb, jerseys, memo=_jersey_memo)
 
     for candidates in by_market.values():
+        scope_roots = []
         for cluster in oddsc.name_groups(candidates, compatible):
             ident, root = cluster[0]
-            merged[ident] = root
             for _, g in cluster[1:]:
-                root['names'].extend(g['names'])
-                qa, qb = _quote_jersey(root['c']), _quote_jersey(g['c'])
-                root['c'] = dict(root['c'], team_code=root['c'].get('team_code') or g['c'].get('team_code') or '',
-                                 quote_jersey=qa if qa is not None else qb)
-                for book, price in g['prices'].items():
-                    _put_price(root, book, price, g['when'].get(book), g['src'].get(book, ''))
+                _fold_into(root, g)
+            scope_roots.append((ident, root))
+        # Cheap runtime guard: any two rows in the same scope resolving to the same roster identity merge.
+        if ri and len(scope_roots) > 1:
+            by_rid = {}
+            for ident, root in scope_roots:
+                rc = root['c']
+                gt = tuple(t for t in (rc.get('away'), rc.get('home')) if t)
+                entry = ri.resolve(rc.get('player') or rc['label'], rc.get('team_code'), game_teams=gt)
+                if entry is not None:
+                    rid = oddsc._entry_id(entry)
+                    prev = by_rid.get(rid)
+                    if prev is not None and not _jersey_conflict(prev['c'], rc, jerseys, memo=_jersey_memo):
+                        ta, tb = prev['c'].get('team_code'), rc.get('team_code')
+                        if not ta or not tb or ta == tb:
+                            _fold_into(prev, root)
+                            continue
+                    by_rid[rid] = root
+                merged[ident] = root
+        else:
+            for ident, root in scope_roots:
+                merged[ident] = root
     return merged
 
 
@@ -1128,15 +1170,18 @@ def build_rows(canon, tight=TIGHT_DEFAULT, disc=DISC_DEFAULT, jerseys=None):
             g['names'].append(c.get('player') or c['label'])
         w = elp.stamp(c['updated'])   # V7.9: memoized pd.to_datetime(utc, coerce) (same Timestamp / None)
         _put_price(g, c['book'], c['price'], w, c['source'])
-    groups = _merge_alias_groups(groups, jerseys)
+    ri = oddsc.RosterIndex(jerseys) if jerseys else None
+    groups = _merge_alias_groups(groups, jerseys, _ri=ri)
     rows = []
     for g in groups.values():
         c, prices = g['c'], g['prices']
         game_teams = tuple(t for t in (c.get('away'), c.get('home')) if t)
+        roster_entry = None
         if c['kind'] != 'line' and g.get('names'):
             shown = oddsc.display_name(*g['names'], c.get('player') or c.get('label'))
-            if shown and jerseys:
-                official = _lookup_official_name(shown, c.get('team_code'), jerseys, game_teams=game_teams)
+            if shown and ri:
+                roster_entry = ri.resolve(shown, c.get('team_code'), game_teams=game_teams)
+                official = roster_entry.get('name') if roster_entry else ''
                 if official:
                     # Prefer official NHL spelling (e.g. 'Mike Matheson' over 'Michael Matheson'),
                     # while preserving quote diacritics when the match key is already identical
@@ -1144,16 +1189,90 @@ def build_rows(canon, tight=TIGHT_DEFAULT, disc=DISC_DEFAULT, jerseys=None):
                     if oddsc.norm_name(official) != oddsc.norm_name(shown) or sum(ord(ch) > 127 for ch in official) >= sum(ord(ch) > 127 for ch in shown):
                         shown = official
             if shown:
-                c = dict(c, label=shown + c['label'][len(c['player']):], player=shown)
+                team_filled = c.get('team_code') or (roster_entry.get('team') if roster_entry else '') or ''
+                c = dict(c, label=shown + c['label'][len(c['player']):], player=shown, team_code=team_filled)
         sp = spread_cents(prices.values())
         best, worst = best_books(prices), best_worst(prices)[1]
-        jersey = None if c.get('kind') == 'line' else lookup_jersey(c.get('player') or c.get('label'), c.get('team_code'), jerseys)
+        jersey = None if c.get('kind') == 'line' else (
+            lookup_jersey(c.get('player') or c.get('label'), c.get('team_code'), jerseys)
+            or (roster_entry.get('jersey') if roster_entry else None)
+        )
         rows.append({'game_key': c['game_key'], 'away': c['away'], 'home': c['home'], 'start': c['start'], 'kind': c['kind'],
                      'market': c['market'], 'label': c['label'], 'order': c['order'], 'prices': prices, 'sources': g['src'],
                      'n': len(prices), 'spread': sp, 'flag': flag(sp, len(prices), tight, disc), 'best': best, 'worst': worst,
                      'state': c.get('state') or 'pre', 'team_code': c.get('team_code') or '', 'jersey': jersey})
     rows.sort(key=lambda r: (str(r['start'] or ''), r['game_key'], r['order'], r['label']))
     return rows
+
+
+def audit_duplicates(rows, jerseys=None):
+    """Audit rendered board rows across all games/markets/lines for remaining same-player duplicates.
+
+    Pre-indexes the roster once (O(1) lookup) and groups by (game, market, line_suffix, folded surname)
+    and by resolved roster ID so auditing a full 9,000-row multi-market slate takes milliseconds.
+    """
+    ri = oddsc.RosterIndex(jerseys) if jerseys else None
+    by_rid = {}
+    by_surname = {}
+    findings = []
+    seen_pairs = set()
+
+    def _record(gk, mk, suf, reason, pa, ra, pb, rb):
+        pk = (gk, mk, suf, tuple(sorted((pa, pb))))
+        if pk in seen_pairs:
+            return
+        seen_pairs.add(pk)
+        findings.append({
+            'game_key': gk, 'market': mk, 'line_suffix': suf, 'reason': reason,
+            'a': pa, 'b': pb, 'team_a': ra.get('team_code') or '', 'team_b': rb.get('team_code') or '',
+            'jersey_a': ra.get('jersey'), 'jersey_b': rb.get('jersey'),
+        })
+
+    for r in rows or []:
+        if r.get('kind') != 'prop':
+            continue
+        parts = str(r.get('label') or '').split(' · ', 1)
+        pname, suf = parts[0], (parts[1] if len(parts) > 1 else '')
+        gk, mk = r.get('game_key'), r.get('market')
+        ta = r.get('team_code') or ''
+        gt = tuple(t for t in (r.get('away'), r.get('home')) if t)
+        if ri:
+            entry = ri.resolve(pname, ta, game_teams=gt)
+            if entry is not None:
+                rk = (gk, mk, suf, oddsc._entry_id(entry))
+                prev = by_rid.get(rk)
+                if prev is not None:
+                    pp, pr = prev
+                    tb = pr.get('team_code') or ''
+                    ja, jb = r.get('jersey'), pr.get('jersey')
+                    if (not ta or not tb or ta == tb) and (ja is None or jb is None or ja == jb):
+                        _record(gk, mk, suf, 'same_roster_id', pp, pr, pname, r)
+                else:
+                    by_rid[rk] = (pname, r)
+        toks = oddsc.norm_name(pname).split()
+        if len(toks) >= 2:
+            by_surname.setdefault((gk, mk, suf, toks[-1]), []).append((pname, toks, r))
+
+    for (gk, mk, suf, _last), items in by_surname.items():
+        if len(items) < 2:
+            continue
+        for i in range(len(items)):
+            pa, ka, ra = items[i]
+            for j in range(i + 1, len(items)):
+                pb, kb, rb = items[j]
+                ta, tb = ra.get('team_code') or '', rb.get('team_code') or ''
+                if ta and tb and ta != tb:
+                    continue
+                ja, jb = ra.get('jersey'), rb.get('jersey')
+                if ja is not None and jb is not None and ja != jb:
+                    continue
+                if oddsc.names_alias(pa, pb):
+                    _record(gk, mk, suf, 'names_alias', pa, ra, pb, rb)
+                elif (ka[1:] == kb[1:] and len(ka[0]) >= 4 and len(kb[0]) >= 4 and ka[0][0] == kb[0][0]
+                        and frozenset({ka[0], kb[0]}) not in oddsc.GUARDED_FIRST_PAIRS
+                        and oddsc.edit_distance_one(ka[0], kb[0])):
+                    _record(gk, mk, suf, 'first_name_edit1', pa, ra, pb, rb)
+    return findings
 
 
 def books(rows):

@@ -39,7 +39,7 @@ with st.expander('Market Scanner · compare payouts', expanded=False):
     if selected_frames:
         raw_quotes=pd.concat(selected_frames,ignore_index=True)
         try:
-            price_rows,discrepancies=compare_odds(raw_quotes,join_player_names=True)
+            price_rows,discrepancies=compare_odds(raw_quotes,join_player_names=True,roster=(np_snapshot or {}).get('rankings'))
             audit=quote_audit(raw_quotes,price_rows)
             st.session_state['v46_odds_count']=int(price_rows['sportsbook'].nunique())
             _best_gap=pd.to_numeric(discrepancies.get('decimal_price_improvement_pct'),errors='coerce') if not discrepancies.empty else pd.Series(dtype=float)
