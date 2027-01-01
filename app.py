@@ -336,6 +336,11 @@ def v55_rosters_cached(teams):
     """V5.5: jersey numbers for the Home design (NHL roster feed, parallel, cached 6 h). Never raises."""
     return v5state.safe_many(lambda t: v5state.fetch_roster_numbers(t, requests.get), teams)
 
+@st.cache_data(ttl=6 * 3600, show_spinner=False, max_entries=32)
+def v55_roster_records_cached(teams):
+    """Full public NHL roster records per team (name, team, player_id, jersey, position), cached 6 h. Never raises."""
+    return v5state.safe_many(lambda t: v5state.fetch_roster_records(t, requests.get), teams)
+
 @st.cache_data(ttl=12 * 3600, show_spinner=False, max_entries=16)
 def v61_births_cached(teams, pids):
     """t209: {pid: 'YYYY-MM-DD'} birthdates (NHL roster feed, landing fallback, cached 12 h) for snapshots saved before
@@ -675,8 +680,20 @@ def np_espn_lines(day):
 _np_odds_scorers=None
 if np_flags.show_odds_scorers(st.secrets):
     try:
+        _os_games=(np_snapshot or {}).get('games') or []
+        _os_rank=list((np_snapshot or {}).get('rankings') or [])
+        try:
+            import jersey_v61 as _os_jy, odds_board_v61 as _os_ob
+            _os_g=_os_games or _os_ob.games_from_quotes(_np_live_quotes,np_day)
+            _os_teams=sorted({str(g.get(k) or '').upper() for g in (_os_g or []) for k in ('Away','Home') if g.get(k)})
+            if _os_teams:
+                _os_rmaps=v55_roster_records_cached(tuple(_os_teams))[0]
+                if _os_rmaps:
+                    _os_rank=_os_jy.merge_roster_records(_os_rank,_os_rmaps)
+        except Exception:
+            pass
         _np_odds_scorers=injf.filter_odds_scorers(
-            oddsc.load(np_day,(np_snapshot or {}).get('games') or [],(np_snapshot or {}).get('rankings') or [],
+            oddsc.load(np_day,_os_games,_os_rank,
                        _np_live_quotes,np_espn_scorer_quotes),
             _np_injured)
     except Exception:  # never break Home / Odds

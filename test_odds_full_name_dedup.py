@@ -332,3 +332,115 @@ def test_roster_identity_catches_unseen_one_char_typo_across_all_paths_and_audit
     ]
     findings = ob.audit_duplicates(fake_dups, jerseys=j_idx)
     assert len(findings) == 1 and findings[0]['reason'] == 'same_roster_id'
+
+
+def test_reversed_last_first_without_comma_max_maxim_and_surname_typo_across_all_surfaces():
+    """Live Jan 1 2027 variants:
+    - Reversed 'Last First' without comma ('Michkov Matvei', 'Yurov Danila')
+    - Max vs Maxim ('Max Shabanov' + 'Maxim V. Shabanov' + 'Maxim Shabanov (MIN)') while Max/Maxwell stays separate
+    - 1-char surname typo with identical first name ('Rieger Lorentz' <-> 'Rieger Lorenz')
+    - Clean display without Jr. ('Aleksander Barkov Jr.' -> 'Aleksander Barkov')
+    - Mixed Bovada suffix + comma + '#jersey' tag with consensus, shortest-favorite, and jersey display verification.
+    """
+    import jersey_v61 as jy
+
+    assert not oddsc.names_alias('Max Someone', 'Maxwell Someone')
+    assert oddsc.names_alias('Max Shabanov', 'Maxim Shabanov')
+    assert oddsc.names_alias('Michkov Matvei', 'Matvei Michkov')
+    assert oddsc.surname_typo_match('Rieger Lorentz', 'Rieger Lorenz')
+    assert not oddsc.surname_typo_match('Jack Hughes', 'Luke Hughes')
+
+    games = [
+        {'Game ID': 2026020701, 'Away': 'PHI', 'Home': 'SJS', 'Start (UTC)': '2026-12-30T03:00:00Z', 'Status': 'FUT'},
+        {'Game ID': 2026020702, 'Away': 'MIN', 'Home': 'PIT', 'Start (UTC)': '2026-12-30T00:00:00Z', 'Status': 'FUT'},
+        {'Game ID': 2026020703, 'Away': 'FLA', 'Home': 'NSH', 'Start (UTC)': '2026-12-30T01:00:00Z', 'Status': 'FUT'},
+    ]
+    # Simulate public NHL roster enrichment on top of empty snapshot rankings
+    roster_by_team = {
+        'PHI': [{'Player': 'Matvei Michkov', 'Player ID': 8484387, 'Team': 'PHI', 'Jersey': 39, 'Position': 'R'}],
+        'MIN': [
+            {'Player': 'Danila Yurov', 'Player ID': 8483525, 'Team': 'MIN', 'Jersey': 22, 'Position': 'C'},
+            {'Player': 'Maxim Shabanov', 'Player ID': 8485704, 'Team': 'MIN', 'Jersey': 49, 'Position': 'R'},
+            {'Player': 'Rieger Lorenz', 'Player ID': 8483496, 'Team': 'MIN', 'Jersey': 61, 'Position': 'L'},
+            {'Player': 'Marcus Foligno', 'Player ID': 8475220, 'Team': 'MIN', 'Jersey': 17, 'Position': 'L'},
+            {'Player': 'Nick Foligno', 'Player ID': 8473422, 'Team': 'MIN', 'Jersey': 71, 'Position': 'L'},
+        ],
+        'FLA': [{'Player': 'Aleksander Barkov', 'Player ID': 8477493, 'Team': 'FLA', 'Jersey': 16, 'Position': 'C'}],
+    }
+    enriched = jy.merge_roster_records([], roster_by_team)
+    j_idx = ob.jersey_index(enriched)
+
+    quotes = [
+        # Reversed order without comma + Bovada suffix + comma + #39 jersey tag
+        _q('Matvei Michkov', 'DraftKings', 180, home='San Jose Sharks', away='Philadelphia Flyers', start='2026-12-30T03:00:00Z'),
+        _q('Matvei Michkov (PHI)', 'Bovada', 185, home='San Jose Sharks', away='Philadelphia Flyers', start='2026-12-30T03:00:00Z'),
+        _q('Michkov Matvei', 'BET99', 182, home='San Jose Sharks', away='Philadelphia Flyers', start='2026-12-30T03:00:00Z'),
+        _q('Michkov, Matvei #39', 'FanDuel', 184, home='San Jose Sharks', away='Philadelphia Flyers', start='2026-12-30T03:00:00Z'),
+        # Yurov reversed
+        _q('Danila Yurov', 'DraftKings', 260, home='Pittsburgh Penguins', away='Minnesota Wild', start='2026-12-30T00:00:00Z'),
+        _q('Yurov Danila', 'BET99', 250, home='Pittsburgh Penguins', away='Minnesota Wild', start='2026-12-30T00:00:00Z'),
+        # Max vs Maxim + middle initial + Bovada suffix
+        _q('Maxim Shabanov', 'FanDuel', 300, home='Pittsburgh Penguins', away='Minnesota Wild', start='2026-12-30T00:00:00Z'),
+        _q('Maxim V. Shabanov', 'BET99', 310, home='Pittsburgh Penguins', away='Minnesota Wild', start='2026-12-30T00:00:00Z'),
+        _q('Maxim Shabanov (MIN)', 'Bovada', 305, home='Pittsburgh Penguins', away='Minnesota Wild', start='2026-12-30T00:00:00Z'),
+        _q('Max Shabanov', 'ReBet', 320, home='Pittsburgh Penguins', away='Minnesota Wild', start='2026-12-30T00:00:00Z'),
+        # 1-char surname typo
+        _q('Rieger Lorenz', 'FanDuel', 500, home='Pittsburgh Penguins', away='Minnesota Wild', start='2026-12-30T00:00:00Z'),
+        _q('Rieger Lorentz', 'BetRivers', 520, home='Pittsburgh Penguins', away='Minnesota Wild', start='2026-12-30T00:00:00Z'),
+        # Generational suffix cleanup (even without roster)
+        _q('Aleksander Barkov', 'FanDuel', 140, home='Nashville Predators', away='Florida Panthers', start='2026-12-30T01:00:00Z'),
+        _q('Aleksander Barkov Jr.', 'Sportzino', 145, home='Nashville Predators', away='Florida Panthers', start='2026-12-30T01:00:00Z'),
+        # Brothers stay separate
+        _q('Marcus Foligno', 'FanDuel', 400, home='Pittsburgh Penguins', away='Minnesota Wild', start='2026-12-30T00:00:00Z'),
+        _q('Nick Foligno', 'FanDuel', 420, home='Pittsburgh Penguins', away='Minnesota Wild', start='2026-12-30T00:00:00Z'),
+    ]
+    df = pd.DataFrame(quotes)
+
+    # 1. Multi-book board (with enriched roster)
+    canon = ob.normalize(df, games, DAY, now=NOW, market_filter=ob.ANYTIME_GOAL)[0]
+    rows = ob.build_rows(canon, jerseys=j_idx)
+    by = {r['label']: r for r in rows}
+    assert set(by) == {
+        'Matvei Michkov', 'Danila Yurov', 'Maxim Shabanov',
+        'Rieger Lorenz', 'Aleksander Barkov', 'Marcus Foligno', 'Nick Foligno',
+    }
+    assert by['Matvei Michkov']['jersey'] == 39 and by['Matvei Michkov']['n'] == 4 and by['Matvei Michkov']['team_code'] == 'PHI'
+    assert by['Danila Yurov']['jersey'] == 22 and by['Danila Yurov']['n'] == 2 and by['Danila Yurov']['team_code'] == 'MIN'
+    assert by['Maxim Shabanov']['jersey'] == 49 and by['Maxim Shabanov']['n'] == 4 and by['Maxim Shabanov']['team_code'] == 'MIN'
+    assert by['Rieger Lorenz']['jersey'] == 61 and by['Rieger Lorenz']['n'] == 2 and by['Rieger Lorenz']['team_code'] == 'MIN'
+    assert by['Aleksander Barkov']['jersey'] == 16 and by['Aleksander Barkov']['n'] == 2 and by['Aleksander Barkov']['team_code'] == 'FLA'
+    assert ob.audit_duplicates(rows, jerseys=j_idx) == []
+
+    # Consensus & shortest-favorite boxes use the combined merged books, and HTML renders jerseys
+    tc = ob.tightest_consensus(rows)
+    sf = ob.shortest_favorite(rows)
+    assert tc is not None and tc['label'] == 'Matvei Michkov' and tc['n'] == 4 and tc['spread'] == 5
+    assert sf is not None and sf['label'] == 'Aleksander Barkov' and sf['n'] == 2
+    html = ob.table_html(rows, ob.books(rows), market=ob.market_title(ob.ANYTIME_GOAL))
+    for num in ('#39', '#22', '#49', '#61', '#16'):
+        assert num in html
+
+    # Without roster, Barkov still strips Jr. and all 4 pairs still merge cleanly
+    rows_no_roster = ob.build_rows(canon, jerseys=None)
+    assert {r['label'] for r in rows_no_roster} == {
+        'Matvei Michkov', 'Danila Yurov', 'Maxim Shabanov',
+        'Rieger Lorentz', 'Aleksander Barkov', 'Marcus Foligno', 'Nick Foligno',
+    }
+
+    # 2. Market scanner (compare_odds with enriched roster)
+    _, summary = compare_odds(df, join_player_names=True, roster=enriched)
+    sby = {r['player']: int(r['sportsbooks_compared']) for _, r in summary.iterrows()}
+    assert sby['Matvei Michkov'] == 4
+    assert sby['Danila Yurov'] == 2
+    assert sby['Maxim Shabanov'] == 4
+    assert sby['Rieger Lorenz'] == 2
+    assert sby['Aleksander Barkov'] == 2
+
+    # 3. Projected scorers (oddsc.load passes roster to aggregate)
+    sc = oddsc.load(DAY, games, enriched, df, lambda *a, **kw: ([], []), now=NOW)
+    pby = {r['player']: r['n_books'] for r in sc['rows']}
+    assert pby['Matvei Michkov'] == 4
+    assert pby['Danila Yurov'] == 2
+    assert pby['Maxim Shabanov'] == 4
+    assert pby['Rieger Lorenz'] == 2
+    assert pby['Aleksander Barkov'] == 2

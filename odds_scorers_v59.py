@@ -318,6 +318,7 @@ _FIRST_NAME_EQUIV = (
     frozenset({'will', 'willy', 'bill', 'billy', 'william'}),
     frozenset({'alex', 'alexander', 'alexandre', 'aleksander'}),
     frozenset({'alexei', 'alexey', 'aleksei', 'aleksey'}),
+    frozenset({'max', 'maxim', 'maksim'}),
 )
 _FIRST_NAME_GROUP = {name: i for i, grp in enumerate(_FIRST_NAME_EQUIV) for name in grp}
 
@@ -350,6 +351,9 @@ def names_alias(a, b):
         return False
     if pa[1:] == pb[1:]:
         return _first_names_match(pa[0], pb[0])
+    # Reversed 2-token order without a comma ('Michkov Matvei' <-> 'Matvei Michkov').
+    if len(pa) == 2 and len(pb) == 2 and pa[0] == pb[1] and pa[1] == pb[0]:
+        return True
     # Never collapse the two Vancouver Elias Petterssons via the middle-name rule.
     if (pa[0] == 'elias' and pa[-1] == 'pettersson') or (pb[0] == 'elias' and pb[-1] == 'pettersson'):
         return False
@@ -479,33 +483,50 @@ class RosterIndex:
         parts = nkey.split()
         if len(parts) < 2:
             return None
-        last = parts[-1]
+        # 1b. Reversed 2-token order without comma ('Michkov Matvei' -> 'Matvei Michkov')
+        if len(parts) == 2 and parts[0] != parts[1]:
+            rev_hits = self._scope(self.by_nkey.get(f'{parts[1]} {parts[0]}') or [], team, game_teams)
+            if rev_hits:
+                ids = {_entry_id(e) for e in rev_hits}
+                if len(ids) == 1:
+                    return rev_hits[0]
+        first, surname, last = parts[0], parts[1:], parts[-1]
         # Candidate pool: same last token (plus spaced-apostrophe particle match if any)
         pool = list(self.by_last.get(last) or [])
         if len(parts) == 3 and parts[1] in ('d', 'l', 'o'):
             pool.extend(self.by_last.get(parts[1] + last) or [])
-        if not pool:
-            return None
-        # 2. names_alias match
-        alias_hits = self._scope([e for e in pool if names_alias(player, e['name'])], team, game_teams)
-        if alias_hits:
-            ids = {_entry_id(e) for e in alias_hits}
-            return alias_hits[0] if len(ids) == 1 else None
-        # 3. Unique-surname-in-game/team + 1-char first-name spelling variant (same starting letter, len >= 4)
-        first, surname = parts[0], parts[1:]
-        if len(first) < 4:
-            return None
-        same_sur = self._scope([e for e in pool if e['nkey'].split()[1:] == surname], team, game_teams)
-        ids = {_entry_id(e) for e in same_sur}
-        if len(ids) != 1:
-            return None
-        cand = same_sur[0]
-        cfirst = cand['nkey'].split()[0]
-        if len(cfirst) < 4 or cfirst[0] != first[0]:
-            return None
-        if frozenset({first, cfirst}) in GUARDED_FIRST_PAIRS:
-            return None
-        return cand if edit_distance_one(first, cfirst) else None
+        if pool:
+            # 2. names_alias match
+            alias_hits = self._scope([e for e in pool if names_alias(player, e['name'])], team, game_teams)
+            if alias_hits:
+                ids = {_entry_id(e) for e in alias_hits}
+                return alias_hits[0] if len(ids) == 1 else None
+            # 3. Unique-surname-in-game/team + first-name spelling variant or 3+ char prefix
+            same_sur = self._scope([e for e in pool if e['nkey'].split()[1:] == surname], team, game_teams)
+            ids = {_entry_id(e) for e in same_sur}
+            if len(ids) == 1:
+                cand = same_sur[0]
+                cfirst = cand['nkey'].split()[0]
+                if cfirst and first and cfirst[0] == first[0] and frozenset({first, cfirst}) not in GUARDED_FIRST_PAIRS:
+                    if len(first) >= 4 and len(cfirst) >= 4 and edit_distance_one(first, cfirst):
+                        return cand
+                    short, long = (first, cfirst) if len(first) <= len(cfirst) else (cfirst, first)
+                    if len(short) >= 3 and long.startswith(short):
+                        return cand
+        # 4. Unique 1-char surname typo with matching first name ('Rieger Lorentz' -> 'Rieger Lorenz')
+        if len(parts) == 2 and len(first) >= 4 and len(last) >= 5:
+            cand_sur = []
+            for slast, entries in self.by_last.items():
+                if len(slast) >= 5 and slast[0] == last[0] and edit_distance_one(last, slast):
+                    for e in entries:
+                        ep = e['nkey'].split()
+                        if len(ep) == 2 and len(ep[0]) >= 4 and _first_names_match(first, ep[0]):
+                            cand_sur.append(e)
+            cand_sur = self._scope(cand_sur, team, game_teams)
+            ids = {_entry_id(e) for e in cand_sur}
+            if len(ids) == 1:
+                return cand_sur[0]
+        return None
 
     def initial_ambiguous(self, pa, pb, team='', game_teams=()):
         """True when >1 distinct roster player on this team/game shares the initial + surname."""
@@ -522,6 +543,23 @@ class RosterIndex:
         cands = [e for e in pool if e['nkey'].split()[1:] == surname and e['nkey'].split()[0].startswith(init)]
         cands = self._scope(cands, team_c, gt)
         return len({_entry_id(e) for e in cands}) > 1
+
+
+def surname_typo_match(a, b):
+    """True when two 2-word names share a matching first name (len >= 4) and 1-char-apart surnames
+    (len >= 5, same starting letter), e.g. 'Rieger Lorentz' <-> 'Rieger Lorenz'."""
+    na, nb = norm_name(a), norm_name(b)
+    if not na or not nb or na == nb:
+        return False
+    pa, pb = na.split(), nb.split()
+    if len(pa) != 2 or len(pb) != 2:
+        return False
+    if (pa[0] == 'elias' and pa[1] == 'pettersson') or (pb[0] == 'elias' and pb[1] == 'pettersson'):
+        return False
+    if len(pa[0]) < 4 or len(pb[0]) < 4 or not _first_names_match(pa[0], pb[0]):
+        return False
+    la, lb = pa[1], pb[1]
+    return len(la) >= 5 and len(lb) >= 5 and la[0] == lb[0] and edit_distance_one(la, lb)
 
 
 def initial_surname_match(a, b):
@@ -579,19 +617,25 @@ def display_name(*names):
     opts = [o for o in opts if o]
     if not opts:
         return ''
+    from collections import Counter
+    counts = Counter(opts)
     normed_parts = [norm_name(o).split() for o in opts]
     two_word_fl = {(p[0], p[1]) for p in normed_parts if len(p) == 2}
 
     def score(n):
         p = norm_name(n).split()
+        raw_toks = n.split()
         is_single_initial = len(p) >= 2 and len(p[0]) == 1
         is_middle_expansion = len(p) == 3 and (p[0], p[2]) in two_word_fl
+        has_gen_suffix = len(raw_toks) >= 3 and raw_toks[-1].rstrip('.').lower() in pnames._GEN_SUFFIXES
         return (
             0 if is_single_initial else 1,
             0 if is_middle_expansion else 1,
+            0 if has_gen_suffix else 1,
             sum(ord(c) > 127 for c in n),
             n.count('.'),
             len(n),
+            counts[n],
             n,
         )
     shown = max(opts, key=score)
@@ -673,9 +717,9 @@ def aggregate(quotes, roster=None):
             return not (ri and ri.initial_ambiguous(na, nb, ta or tb, game_teams=gt))
         if ri:
             ra, rb = ri.resolve(na, ta, game_teams=gt), ri.resolve(nb, tb, game_teams=gt)
-            if ra is not None and rb is not None and _entry_id(ra) == _entry_id(rb):
-                return True
-        return False
+            if ra is not None and rb is not None:
+                return _entry_id(ra) == _entry_id(rb)
+        return surname_typo_match(na, nb)
 
     merged_groups = []
     for glabel, candidates in by_game_groups.items():
@@ -928,19 +972,19 @@ def load(day, games, rankings, api_quotes=None, espn_fetch=None, now=None):
     base = {'day': day, 'fetched_at': now.isoformat(timespec='seconds'), 'demo': False, 'warnings': []}
     q = quotes_from_odds_api(api_quotes, idx)
     if q:
-        return _done({**base, 'source': SOURCE_API}, q)
+        return _done({**base, 'source': SOURCE_API}, q, roster=rankings)
     try:
         q, w = (espn_fetch or (lambda d, i: fetch_espn(d, i)))(day, idx)
     except Exception as exc:   # pragma: no cover - fetch_espn never raises; a wrapper might
         q, w = [], [f'ESPN: {type(exc).__name__}']
     base['warnings'] = list(w or [])
     if q:
-        return _done({**base, 'source': SOURCE_ESPN}, q)
+        return _done({**base, 'source': SOURCE_ESPN}, q, roster=rankings)
     return {**base, 'source': None, 'rows': [], 'updated': '', 'books': []}
 
 
-def _done(d, quotes):
-    rows = aggregate(quotes)
+def _done(d, quotes, roster=None):
+    rows = aggregate(quotes, roster=roster)
     return {**d, 'rows': rows, 'updated': max((r['updated'] for r in rows), default=''),
             'books': sorted({b for r in rows for b in r['books']}, key=_book_rank)}
 

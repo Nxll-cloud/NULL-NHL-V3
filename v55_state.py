@@ -30,6 +30,24 @@ def fetch_roster_numbers(team, getter, timeout=10):
     return out
 
 
+def fetch_roster_records(team, getter, timeout=10):
+    """Full public NHL roster records [{Player, Team, Player ID, Jersey, Position}] for one club."""
+    r = getter(NHL_ROSTER.format(team=team), timeout=timeout)
+    r.raise_for_status()
+    j = r.json() or {}
+    tcode = str(team or '').strip().upper()
+    out = []
+    for grp in ('forwards', 'defensemen', 'goalies'):
+        for p in j.get(grp) or []:
+            fn = (p.get('firstName') or {}).get('default') or ''
+            ln = (p.get('lastName') or {}).get('default') or ''
+            name = f'{fn} {ln}'.strip()
+            if name:
+                out.append({'Player': name, 'Team': tcode, 'Player ID': p.get('id'),
+                            'Jersey': p.get('sweaterNumber'), 'Position': p.get('positionCode') or ''})
+    return out
+
+
 def fetch_game_log(pid, season, getter, timeout=10, last=10):
     r = getter(NHL_GAMELOG.format(pid=pid, season=season), timeout=timeout)
     r.raise_for_status()

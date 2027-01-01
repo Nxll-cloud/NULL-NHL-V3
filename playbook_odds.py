@@ -56,9 +56,9 @@ def _join_player_names(df, roster=None):
                 return not (ri and ri.initial_ambiguous(an, bn, at or bt, game_teams=gt))
             if ri:
                 ra, rb = ri.resolve(an, at, game_teams=gt), ri.resolve(bn, bt, game_teams=gt)
-                if ra is not None and rb is not None and names._entry_id(ra) == names._entry_id(rb):
-                    return True
-            return False
+                if ra is not None and rb is not None:
+                    return names._entry_id(ra) == names._entry_id(rb)
+            return names.surname_typo_match(an, bn)
 
         clusters = list(names.name_groups(list(scope.items()), compatible))
         # Runtime guard: merge any remaining clusters in this scope resolving to the same roster identity.

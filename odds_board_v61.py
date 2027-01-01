@@ -1121,12 +1121,13 @@ def _merge_alias_groups(groups, jerseys=None, _ri=None):
             matched = True
         elif oddsc.initial_surname_match(pa, pb):
             matched = not (ri and ri.initial_ambiguous(pa, pb, ta or tb, game_teams=game_teams))
-        elif ri:
-            ra = ri.resolve(pa, ta, game_teams=game_teams)
-            rb = ri.resolve(pb, tb, game_teams=game_teams)
-            matched = (ra is not None and rb is not None and oddsc._entry_id(ra) == oddsc._entry_id(rb))
         else:
-            matched = False
+            ra = ri.resolve(pa, ta, game_teams=game_teams) if ri else None
+            rb = ri.resolve(pb, tb, game_teams=game_teams) if ri else None
+            if ra is not None and rb is not None:
+                matched = (oddsc._entry_id(ra) == oddsc._entry_id(rb))
+            else:
+                matched = oddsc.surname_typo_match(pa, pb)
         return matched and not _jersey_conflict(ca, cb, jerseys, memo=_jersey_memo)
 
     for candidates in by_market.values():
@@ -1214,6 +1215,8 @@ def audit_duplicates(rows, jerseys=None):
     ri = oddsc.RosterIndex(jerseys) if jerseys else None
     by_rid = {}
     by_surname = {}
+    by_tokset = {}
+    by_first = {}
     findings = []
     seen_pairs = set()
 
@@ -1252,6 +1255,9 @@ def audit_duplicates(rows, jerseys=None):
         toks = oddsc.norm_name(pname).split()
         if len(toks) >= 2:
             by_surname.setdefault((gk, mk, suf, toks[-1]), []).append((pname, toks, r))
+        if len(toks) == 2:
+            by_tokset.setdefault((gk, mk, suf, tuple(sorted(toks))), []).append((pname, toks, r))
+            by_first.setdefault((gk, mk, suf, toks[0]), []).append((pname, toks, r))
 
     for (gk, mk, suf, _last), items in by_surname.items():
         if len(items) < 2:
@@ -1272,6 +1278,31 @@ def audit_duplicates(rows, jerseys=None):
                         and frozenset({ka[0], kb[0]}) not in oddsc.GUARDED_FIRST_PAIRS
                         and oddsc.edit_distance_one(ka[0], kb[0])):
                     _record(gk, mk, suf, 'first_name_edit1', pa, ra, pb, rb)
+    for (gk, mk, suf, _ts), items in by_tokset.items():
+        if len(items) < 2:
+            continue
+        for i in range(len(items)):
+            pa, ka, ra = items[i]
+            for j in range(i + 1, len(items)):
+                pb, kb, rb = items[j]
+                ta, tb = ra.get('team_code') or '', rb.get('team_code') or ''
+                ja, jb = ra.get('jersey'), rb.get('jersey')
+                if (ta and tb and ta != tb) or (ja is not None and jb is not None and ja != jb):
+                    continue
+                _record(gk, mk, suf, 'reversed_tokens', pa, ra, pb, rb)
+    for (gk, mk, suf, _fn), items in by_first.items():
+        if len(items) < 2:
+            continue
+        for i in range(len(items)):
+            pa, ka, ra = items[i]
+            for j in range(i + 1, len(items)):
+                pb, kb, rb = items[j]
+                ta, tb = ra.get('team_code') or '', rb.get('team_code') or ''
+                ja, jb = ra.get('jersey'), rb.get('jersey')
+                if (ta and tb and ta != tb) or (ja is not None and jb is not None and ja != jb):
+                    continue
+                if oddsc.surname_typo_match(pa, pb):
+                    _record(gk, mk, suf, 'surname_typo', pa, ra, pb, rb)
     return findings
 
 

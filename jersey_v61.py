@@ -76,6 +76,44 @@ def missing_teams(records):
     return sorted({str(r.get('Team') or '').upper() for r in records or [] if norm(r.get(COLUMN)) is None and r.get('Team')})
 
 
+def merge_roster_records(records, team_rosters):
+    """Enrich snapshot rankings with public NHL roster records: fills missing jerseys on existing rows
+    and appends any roster player absent from rankings (e.g. before daily snapshot, call-ups, 4th-liners)."""
+    out = [dict(r) for r in (records or []) if isinstance(r, dict)]
+    by_pid = {}
+    seen_pids, seen_nt = set(), set()
+    for r in out:
+        pk = pid_key(r.get('Player ID'))
+        if pk:
+            seen_pids.add(pk)
+        t = str(r.get('Team') or '').strip().upper()
+        n = str(r.get('Player') or r.get('player') or '').strip().casefold()
+        if n:
+            seen_nt.add((n, t))
+    extra = []
+    for plist in (team_rosters or {}).values():
+        for p in plist or []:
+            if not isinstance(p, dict):
+                continue
+            pk = pid_key(p.get('Player ID'))
+            j = norm(p.get(COLUMN))
+            if pk and j is not None:
+                by_pid[pk] = j
+            t = str(p.get('Team') or '').strip().upper()
+            n = str(p.get('Player') or '').strip().casefold()
+            if (pk and pk in seen_pids) or (n and (n, t) in seen_nt):
+                continue
+            if pk:
+                seen_pids.add(pk)
+            if n:
+                seen_nt.add((n, t))
+            extra.append(dict(p))
+    if by_pid:
+        out = fill_records(out, by_pid)
+    out.extend(extra)
+    return out
+
+
 def fill_frame(frame, map_fn):
     """Render-time fallback for snapshots saved before the Jersey column. map_fn(teams_tuple) -> {team: {pid: n}}.
     Returns the frame unchanged when nothing is missing; never raises (on failure jersey stays missing)."""

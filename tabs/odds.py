@@ -39,7 +39,18 @@ with st.expander('Market Scanner · compare payouts', expanded=False):
     if selected_frames:
         raw_quotes=pd.concat(selected_frames,ignore_index=True)
         try:
-            price_rows,discrepancies=compare_odds(raw_quotes,join_player_names=True,roster=(np_snapshot or {}).get('rankings'))
+            _ms_rank=list((np_snapshot or {}).get('rankings') or [])
+            try:
+                import jersey_v61 as _ms_jy
+                _ms_games=(np_snapshot or {}).get('games') or _obd.games_from_quotes(raw_quotes,np_day)
+                _ms_teams=sorted({str(g.get(k) or '').upper() for g in (_ms_games or []) for k in ('Away','Home') if g.get(k)})
+                if _ms_teams and 'v55_roster_records_cached' in globals():
+                    _ms_rmaps=v55_roster_records_cached(tuple(_ms_teams))[0]
+                    if _ms_rmaps:
+                        _ms_rank=_ms_jy.merge_roster_records(_ms_rank,_ms_rmaps)
+            except Exception:
+                pass
+            price_rows,discrepancies=compare_odds(raw_quotes,join_player_names=True,roster=_ms_rank)
             audit=quote_audit(raw_quotes,price_rows)
             st.session_state['v46_odds_count']=int(price_rows['sportsbook'].nunique())
             _best_gap=pd.to_numeric(discrepancies.get('decimal_price_improvement_pct'),errors='coerce') if not discrepancies.empty else pd.Series(dtype=float)
@@ -193,10 +204,15 @@ with _obd_slot, safe_section('Multi-book odds board'):
             _obd_games=_obd.games_from_quotes(_obd_quotes,np_day)
     _obd_quotes=injf.filter_quotes(_obd_quotes,_np_injured)
     _obd_canon,_obd_rep=_obd.normalize(_obd_quotes,_obd_games,np_day,market_filter=_obd_market)
-    # Jersey numbers: same snapshot rankings + public NHL roster cache the Numbers tab already uses. No paid calls.
+    # Jersey numbers & full roster identity: snapshot rankings + public NHL roster feed for every team on the slate.
     _obd_rank=list((np_snapshot or {}).get('rankings') or [])
     try:
         import jersey_v61 as _obd_jy
+        _obd_slate_teams=sorted({str(g.get(k) or '').upper() for g in (_obd_games or []) for k in ('Away','Home') if g.get(k)})
+        if _obd_slate_teams and 'v55_roster_records_cached' in globals():
+            _obd_rmaps=v55_roster_records_cached(tuple(_obd_slate_teams))[0]
+            if _obd_rmaps:
+                _obd_rank=_obd_jy.merge_roster_records(_obd_rank,_obd_rmaps)
         _obd_need=_obd_jy.missing_teams(_obd_rank)
         _obd_maps=v55_rosters_cached(tuple(_obd_need))[0] if _obd_need else None
         if _obd_maps:
